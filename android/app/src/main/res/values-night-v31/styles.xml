@@ -1,0 +1,1 @@
+<resources><style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar"><item name="android:windowSplashScreenBackground">#121215</item><item name="android:windowSplashScreenAnimatedIcon">@drawable/strider_emblem</item><item name="android:windowBackground">#121215</item></style></resources>

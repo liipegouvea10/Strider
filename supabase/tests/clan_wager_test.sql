@@ -1,0 +1,22 @@
+begin;
+do $$declare a uuid:=gen_random_uuid();b uuid:=gen_random_uuid();g uuid:=gen_random_uuid();d uuid:=gen_random_uuid();begin
+ insert into auth.users(id) values(a),(b);
+ insert into public.strider_profiles(user_id,moedas) values(a,1000),(b,1000);
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ perform public.strider_save_clan('Teste saída',null,'Neon',g);
+ perform set_config('request.jwt.claim.sub',b::text,true);
+ perform public.strider_join_clan(g);
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ perform public.strider_secure_action(a,'strider_leave_clan',jsonb_build_object('p_clan',g));
+ if exists(select 1 from public.strider_clan_members where clan_id=g and user_id=a) or (select owner_id from public.strider_clans where id=g)<>b then raise exception 'FAIL leave/transfer';end if;
+ perform public.strider_create_duel('day',500,null,d);
+ if exists(select 1 from public.strider_wager_totals where user_id=a and total>0) then raise exception 'FAIL unmatched';end if;
+ perform set_config('request.jwt.claim.sub',b::text,true);
+ perform public.strider_accept_duel(d);perform public.strider_accept_duel(d);
+ if (select total from public.strider_wager_totals where user_id=a)<>500 or (select total from public.strider_wager_totals where user_id=b)<>500 then raise exception 'FAIL counter idempotency';end if;
+ perform public.strider_leave_clan(g);
+ if exists(select 1 from public.strider_clan_members where clan_id=g) or (select owner_id from public.strider_clans where id=g) is not null then raise exception 'FAIL last member';end if;
+ if has_table_privilege('authenticated','public.strider_wager_totals','UPDATE') then raise exception 'FAIL wallet permissions';end if;
+end;$$;
+rollback;
+select 'PASS: saída, sucessão, último membro, apostas confirmadas, idempotência e permissões' as resultado;

@@ -1,0 +1,109 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:strider/ui/loja_destaque.dart';
+import 'package:strider/ui/strider_ui.dart';
+import 'package:strider/mapa/configuracao_mapbox.dart';
+import 'package:strider/mapa/mapa_corrida_mapbox.dart';
+
+void main() {
+  test('rota GeoJSON preserva longitude/latitude e não inventa segmentos', () {
+    expect(geometriaRotaMapbox([])['features'], isEmpty);
+    expect(geometriaRotaMapbox([const LatLng(-23, -43)])['features'], isEmpty);
+    final data = geometriaRotaMapbox([
+      const LatLng(-23, -43),
+      const LatLng(-23.1, -43.1),
+    ]);
+    final geometry = (data['features'] as List).single['geometry'];
+    expect(geometry['coordinates'], [
+      [-43.0, -23.0],
+      [-43.1, -23.1],
+    ]);
+    expect(geometry['type'], 'LineString');
+  });
+  test('configuração aceita apenas token público e recusa segredo', () {
+    expect(ConfiguracaoMapbox.tokenValido(''), isFalse);
+    expect(
+      ConfiguracaoMapbox.tokenValido('sk.credencial-secreta-de-teste'),
+      isFalse,
+    );
+    expect(
+      ConfiguracaoMapbox.tokenValido('pk.token-publico-ficticio-para-teste'),
+      isTrue,
+    );
+  });
+  testWidgets('ambos CTAs da loja abrem o mesmo modal sem alterar navegação', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: StriderUI.theme,
+        home: Builder(
+          builder: (context) {
+            void open() => showModalBottomSheet<void>(
+              context: context,
+              builder: (_) => const SizedBox(
+                height: 200,
+                child: Center(child: Text('Modal da Loja')),
+              ),
+            );
+            return Scaffold(
+              appBar: AppBar(actions: [IconeLojaDestaque(onPressed: open)]),
+              body: BannerLojaStrider(onPressed: open),
+            );
+          },
+        ),
+      ),
+    );
+    for (final finder in [
+      find.byTooltip('Loja Strider'),
+      find.text('Acessar Loja'),
+    ]) {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+      expect(find.text('Modal da Loja'), findsOneWidget);
+      Navigator.of(tester.element(find.text('Modal da Loja'))).pop();
+      await tester.pumpAndSettle();
+    }
+  });
+  testWidgets('banner cabe em 320px com fonte ampliada', (tester) async {
+    tester.view.physicalSize = const Size(320, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: StriderUI.theme,
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+          child: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: BannerLojaStrider(onPressed: () {}),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(
+      find.text('Personalize seu perfil com molduras exclusivas'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets(
+    'sem token informa indisponibilidade sem criar mapa nativo ou pedir localização',
+    (tester) async {
+      if (ConfiguracaoMapbox.configurado) return;
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: MapaCorridaMapbox(posicao: LatLng(-23, -43), rota: []),
+          ),
+        ),
+      );
+      expect(find.textContaining('O GPS continua disponível'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

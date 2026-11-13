@@ -1,0 +1,9 @@
+[functions.strider-public]
+verify_jwt = false
+
+# RevenueCat: webhook valida Authorization/HMAC; refresh verifica o usuário.
+[functions.strider-billing]
+verify_jwt = false
+
+[functions.strider-weather]
+verify_jwt = true

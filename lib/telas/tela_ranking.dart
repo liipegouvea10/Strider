@@ -1,0 +1,370 @@
+import 'package:flutter/material.dart';
+import '../servico_competicao.dart';
+import '../servico_social.dart';
+import '../ui/card_corrida.dart';
+import '../ui/strider_ui.dart';
+
+class TelaRanking extends StatefulWidget {
+  const TelaRanking({super.key, this.embedded = false, this.service});
+  final bool embedded;
+  final ServicoCompeticao? service;
+  @override
+  State<TelaRanking> createState() => _TelaRankingState();
+}
+
+class _TelaRankingState extends State<TelaRanking> {
+  late final _service = widget.service ?? ServicoCompeticao();
+  String _scope = 'global', _period = 'week', _metric = 'distance';
+  String? _clan, _error;
+  bool _loading = false;
+  int _version = 0;
+  Map<String, dynamic>? _data;
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final version = ++_version;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final page = await _service.ler('strider_ranking', {
+        'p_scope': _scope,
+        'p_period': _period,
+        'p_metric': _metric,
+        'p_clan': _clan,
+      });
+      if (mounted && version == _version) {
+        setState(() {
+          _data = page;
+          _clan = page['clan_id'] as String?;
+        });
+      }
+    } catch (e) {
+      if (mounted && version == _version) {
+        setState(() => _error = ServicoSocial.erro(e));
+      }
+    } finally {
+      if (mounted && version == _version) setState(() => _loading = false);
+    }
+  }
+
+  static const scopes = {
+    'friends': 'Amigos',
+    'clan': 'Clã',
+    'global': 'Global',
+    'pro': 'Exclusivo PRO',
+  };
+  static const periods = {
+    'day': 'Diário',
+    'week': 'Semanal',
+    'month': 'Mensal',
+    'all': 'Todos',
+  };
+  static const metrics = {
+    'distance': 'Maior Distância',
+    'pace': 'Pace',
+    'time': 'Tempo ativo',
+    'runs': 'Corridas',
+  };
+
+  Future<void> _filtrar() async {
+    var period = _period, metric = _metric;
+    final applied = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            24,
+            24,
+            24,
+            24 + MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Filtrar ranking',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+              ),
+              const SizedBox(height: 24),
+              const Text('Período'),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: periods.entries
+                    .map(
+                      (e) => ChoiceChip(
+                        label: Text(e.value),
+                        selected: period == e.key,
+                        onSelected: (_) => update(() => period = e.key),
+                      ),
+                    )
+                    .toList(),
+              ),
+              const SizedBox(height: 24),
+              const Text('Métrica'),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: metrics.entries
+                    .map(
+                      (e) => ChoiceChip(
+                        label: Text(e.value),
+                        selected: metric == e.key,
+                        onSelected: (_) => update(() => metric = e.key),
+                      ),
+                    )
+                    .toList(),
+              ),
+              const SizedBox(height: 28),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Aplicar Filtros'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (applied == true && mounted) {
+      setState(() {
+        _period = period;
+        _metric = metric;
+      });
+      await _load();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = (_data?['items'] as List? ?? []).cast<Map>();
+    final me = _data?['me'] as Map?;
+    final clans = (_data?['clans'] as List? ?? []).cast<Map>();
+    return DefaultTabController(
+      length: scopes.length,
+      initialIndex: scopes.keys.toList().indexOf(_scope),
+      child: Scaffold(
+        appBar: widget.embedded ? null : AppBar(title: const Text('Ranking')),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(18, 16, 18, 12),
+              child: Text(
+                'CONQUISTE SEU LUGAR.',
+                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 22),
+              ),
+            ),
+            TabBar(
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
+              indicatorColor: StriderUI.green,
+              indicatorWeight: 2,
+              labelColor: StriderUI.green,
+              unselectedLabelColor: Colors.white54,
+              tabs: scopes.values.map((v) => Tab(text: v)).toList(),
+              onTap: (i) {
+                setState(() => _scope = scopes.keys.elementAt(i));
+                _load();
+              },
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
+              child: Row(
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _filtrar,
+                    icon: const Icon(Icons.tune, size: 18),
+                    label: const Text('Filtrar'),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      '${periods[_period]} • ${metrics[_metric]}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.white60,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (_scope == 'clan' && clans.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 8,
+                ),
+                child: DropdownButtonFormField<String>(
+                  key: ValueKey(_clan),
+                  initialValue: _clan,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Seu clã'),
+                  items: clans
+                      .map(
+                        (c) => DropdownMenuItem(
+                          value: c['id'] as String,
+                          child: Text(
+                            c['name'] as String,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) {
+                    setState(() => _clan = v);
+                    _load();
+                  },
+                ),
+              ),
+            if (_loading) const LinearProgressIndicator(),
+            if (_error != null)
+              TextButton(
+                onPressed: _load,
+                child: Text('$_error Tentar novamente'),
+              ),
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: _load,
+                child: ListView.builder(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 56),
+                  itemCount: _loading || _error != null
+                      ? 0
+                      : items.isEmpty
+                      ? 1
+                      : items.length + 1,
+                  itemBuilder: (context, index) {
+                    if (items.isEmpty) {
+                      return PremiumCard(
+                        child: Text(
+                          _scope == 'clan' && clans.isEmpty
+                              ? 'Entre em um clã para disputar este ranking.'
+                              : _scope == 'pro'
+                              ? 'Os atletas com assinatura PRO ativa aparecem aqui após registrar corridas.'
+                              : 'Ainda não há corridas neste período. Seja o primeiro!',
+                          style: const TextStyle(color: Colors.white60),
+                        ),
+                      );
+                    }
+                    if (index == items.length) {
+                      return const Text(
+                        'Períodos no horário de Brasília. Pace ponderado por distância; apenas corridas sincronizadas.',
+                        style: TextStyle(color: Colors.white38, fontSize: 10),
+                      );
+                    }
+                    return _row(items[index]);
+                  },
+                ),
+              ),
+            ),
+            if (!_loading &&
+                _error == null &&
+                me != null &&
+                (me['position'] as num) > 10)
+              SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 42),
+                  child: _row(me, pinned: true),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _row(Map p, {bool pinned = false}) {
+    final position = (p['position'] as num).toInt();
+    final medal = position == 1
+        ? const Color(0xFFFFD879)
+        : position == 2
+        ? const Color(0xFFCFD8E3)
+        : const Color(0xFFC68A59);
+    final color = position <= 3
+        ? medal
+        : pinned
+        ? StriderUI.green
+        : Colors.white38;
+    final km = p['km'] as num, seconds = p['seconds'] as num;
+    final value = switch (_metric) {
+      'pace' => '${paceFeed(km, seconds)} /km',
+      'time' => tempoFeed(seconds),
+      'runs' => '${p['runs']} corridas',
+      _ => '${km.toStringAsFixed(2)} km',
+    };
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: PremiumCard(
+        accent: color,
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 32,
+              child: Column(
+                children: [
+                  if (position <= 3)
+                    Icon(Icons.emoji_events, color: color, size: 20),
+                  Text(
+                    '#$position',
+                    style: TextStyle(
+                      color: color,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            StriderAvatar(
+              avatar: p['avatar'] as String,
+              prestigio: (p['prestige'] as num?)?.toInt() ?? 0,
+              frameId: p['frame'] as String?,
+              radius: 18,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    pinned ? 'Você · ${p['name']}' : p['name'] as String,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  Text(
+                    value,
+                    style: TextStyle(
+                      color: color,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 16,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
