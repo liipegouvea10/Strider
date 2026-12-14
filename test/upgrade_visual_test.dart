@@ -10,41 +10,31 @@ import 'package:strider/telas/tela_splash.dart';
 import 'package:strider/telas/telas_social.dart';
 
 void main() {
-  testWidgets(
-    'Arena oferece três períodos e seleciona aposta sem publicar o desafio',
-    (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: StriderUI.theme,
-          home: const TelaCriarDuelo(clans: []),
-        ),
-      );
-      expect(find.text('Diário · hoje'), findsOneWidget);
-      expect(find.text('Fim de semana'), findsOneWidget);
-      expect(find.text('Semanal · seg/sex'), findsOneWidget);
-      await tester.ensureVisible(find.text('Fim de semana'));
-      await tester.tap(find.text('Fim de semana'));
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<ChoiceChip>(
-              find.widgetWithText(ChoiceChip, 'Fim de semana'),
-            )
-            .selected,
-        isTrue,
-      );
-      await tester.ensureVisible(find.text('🪙 100'));
-      await tester.tap(find.text('🪙 100'));
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '🪙 100'))
-            .selected,
-        isTrue,
-      );
-      expect(tester.takeException(), isNull);
-    },
-  );
+  testWidgets('Arena oferece quatro períodos sem seletores de apostas', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: StriderUI.theme,
+        home: const TelaCriarDuelo(clans: []),
+      ),
+    );
+    expect(find.text('Diário'), findsOneWidget);
+    expect(find.text('Fim de semana'), findsOneWidget);
+    expect(find.text('Semanal'), findsOneWidget);
+    await tester.ensureVisible(find.text('Fim de semana'));
+    await tester.tap(find.text('Fim de semana'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Fim de semana'))
+          .selected,
+      isTrue,
+    );
+    expect(find.text('MOEDAS VIRTUAIS EM JOGO'), findsNothing);
+    expect(find.byType(ChoiceChip), findsNWidgets(4));
+    expect(tester.takeException(), isNull);
+  });
   testWidgets(
     'visualizador fecha um story expirado sem continuar exibindo a mídia',
     (tester) async {
@@ -195,8 +185,8 @@ void main() {
         home: const TelaSplash(destino: Scaffold(body: Text('Destino'))),
       ),
     );
-    expect(find.text('S'), findsOneWidget);
-    expect(find.text('STRIDER'), findsOneWidget);
+    expect(find.bySemanticsLabel('Logotipo Strider'), findsOneWidget);
+    expect(find.text('Destino'), findsNothing);
     await tester.pump(const Duration(milliseconds: 1600));
     await tester.pumpAndSettle();
     expect(find.text('Destino'), findsOneWidget);

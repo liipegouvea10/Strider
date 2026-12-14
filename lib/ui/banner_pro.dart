@@ -43,7 +43,7 @@ class _BannerProState extends State<BannerPro>
         children: [
           Icon(
             widget.plan.pro ? Icons.verified : Icons.bolt,
-            color: StriderUI.amber,
+            color: StriderUI.emphasis,
             size: 28,
           ),
           const SizedBox(height: 12),
@@ -72,7 +72,7 @@ class _BannerProState extends State<BannerPro>
           FilledButton(
             onPressed: widget.onPressed,
             style: FilledButton.styleFrom(
-              backgroundColor: StriderUI.amber,
+              backgroundColor: StriderUI.emphasis,
               foregroundColor: Colors.black,
             ),
             child: Text(widget.plan.pro ? 'MEU PLANO' : 'Conhecer Planos'),
@@ -83,23 +83,8 @@ class _BannerProState extends State<BannerPro>
     builder: (context, child) => DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: StriderUI.amber.withValues(alpha: .4)),
-        boxShadow: [
-          BoxShadow(
-            color: StriderUI.amber.withValues(alpha: .1),
-            blurRadius: 24,
-            offset: const Offset(0, 8),
-          ),
-        ],
-        gradient: LinearGradient(
-          begin: Alignment(-1 + _controller.value * .4, -1),
-          end: const Alignment(1, 1),
-          colors: const [
-            Color(0xFF55401E),
-            Color(0xFF24231E),
-            Color(0xFF15171B),
-          ],
-        ),
+        border: Border.all(color: StriderUI.outline),
+        gradient: StriderUI.cardGradient,
       ),
       child: child,
     ),

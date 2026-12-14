@@ -1,12 +1,25 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+import { paginasLegais } from "./legal.ts";
+
 const publicKey = "sb_publishable_gsfObncawnN8hiJEf6hwqQ_MkAxUahN";
 const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "apikey, content-type" };
 Deno.serve(async (req: Request) => {
   const url = new URL(req.url);
+  const rota = url.pathname.split("/").filter(Boolean).at(-1) ?? "";
+  if ((req.method === "GET" || req.method === "HEAD") &&
+      Object.hasOwn(paginasLegais, rota)) {
+    return new Response(req.method === "GET" ? paginasLegais[rota] : null, {
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "public, max-age=300",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
   if (req.method === "OPTIONS") return new Response(null, {headers});
   if (req.method === "GET" && url.pathname.endsWith("/invite")) {
-    const kind = url.searchParams.has("duel") ? "duel" : "clan";
+    const kind = url.searchParams.has("duel") ? "duel" : url.searchParams.has("profile") ? "profile" : url.searchParams.has("post") ? "post" : "clan";
     const id = url.searchParams.get(kind) ?? "";
     if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id)) return new Response("Convite inválido", {status:400});
     const agent = req.headers.get("user-agent") ?? "";

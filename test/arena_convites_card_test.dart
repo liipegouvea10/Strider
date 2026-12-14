@@ -81,7 +81,7 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('Convidar Amigo via WhatsApp'));
+    await tester.tap(find.text('Convidar via WhatsApp'));
     await tester.pumpAndSettle();
     expect(shares, 1);
     expect(tester.takeException(), isNull);

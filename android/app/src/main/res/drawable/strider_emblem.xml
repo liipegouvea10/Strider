@@ -1,4 +1,3 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-<path android:fillColor="#19A94D" android:pathData="M28,8 L80,8 Q100,8 100,28 L100,80 Q100,100 80,100 L28,100 Q8,100 8,80 L8,28 Q8,8 28,8 Z"/>
-<path android:fillColor="#000000" android:pathData="M77,32 C66,23 46,23 36,32 C25,42 30,53 44,58 L59,63 C65,66 61,72 54,73 C45,74 38,70 32,66 L25,78 C37,87 59,88 72,77 C85,66 80,54 66,49 L49,43 C43,40 48,36 54,36 C62,35 67,38 71,42 Z"/>
-</vector>
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/strider_notification_runner"
+    android:gravity="fill" />

@@ -80,7 +80,21 @@ class ServicoSocial {
     return r;
   }
 
-  Future<String?> escolherFoto(String kind, {bool camera = false}) async {
+  Future<Map<String, dynamic>> capacidadeClan(String id) async {
+    final conta = uid;
+    if (conta == null) throw StateError('Entre na sua conta para continuar.');
+    final result = await client
+        .rpc('strider_clan_capacity', params: {'p_clan': id})
+        .timeout(const Duration(seconds: 20));
+    if (uid != conta) throw StateError('Sua sessão mudou. Entre novamente.');
+    return Map<String, dynamic>.from(result as Map);
+  }
+
+  Future<String?> escolherFoto(
+    String kind, {
+    bool camera = false,
+    Future<Uint8List?> Function(Uint8List bytes)? ajustar,
+  }) async {
     final owner = uid;
     if (owner == null) {
       throw StateError('Entre na sua conta para enviar fotos.');
@@ -93,8 +107,14 @@ class ServicoSocial {
       requestFullMetadata: false,
     );
     if (file == null) return null;
+    var bytes = await file.readAsBytes();
+    if (ajustar != null) {
+      final ajustada = await ajustar(bytes);
+      if (ajustada == null) return null;
+      bytes = ajustada;
+    }
     final data = await compute(prepararFoto, {
-      'bytes': await file.readAsBytes(),
+      'bytes': bytes,
       'circle': kind == 'avatar' || kind == 'clan',
     });
     if (data.length > 5242880) {
@@ -143,6 +163,15 @@ class ServicoSocial {
 
   static String erro(Object e) {
     final s = e.toString();
+    if (s.contains('Clan member required')) {
+      return 'Apenas integrantes ativos podem acessar o chat e a central deste clã.';
+    }
+    if (s.contains('Message rate limit')) {
+      return 'Você enviou muitas mensagens. Aguarde um minuto para continuar.';
+    }
+    if (s.contains('Invalid message')) {
+      return 'Escreva uma mensagem de até 2.000 caracteres.';
+    }
     if (s.contains('photo_access_denied') ||
         s.contains('camera_access_denied') ||
         s.contains('camera_access_restricted')) {
@@ -151,8 +180,17 @@ class ServicoSocial {
     if (e is FormatException) {
       return 'Não foi possível ler a imagem. Tente uma foto JPEG ou PNG.';
     }
+    if (s.contains('Only friendly duels')) {
+      return 'Os duelos agora são amistosos, sem apostas. Atualize a Arena e tente novamente.';
+    }
     if (s.contains('Insufficient coins')) {
-      return 'Seu saldo disponível não cobre esta aposta.';
+      return 'Saldo de moedas insuficiente.';
+    }
+    if (s.contains('Pending duel invitations limit reached')) {
+      return 'Você tem muitos convites em aberto. Aguarde uma resposta ou cancele um convite.';
+    }
+    if (s.contains('Weekly duel quota reached')) {
+      return 'A cota semanal de duelos de um dos participantes foi atingida.';
     }
     if (s.contains('Duel plan limit reached')) {
       return 'Você atingiu o limite de duelos simultâneos do seu plano. Encerre um duelo ou conheça os planos PRO.';
@@ -162,6 +200,18 @@ class ServicoSocial {
     }
     if (s.contains('already taken')) {
       return 'Este desafio já foi aceito ou encerrado. Atualize a Arena.';
+    }
+    if (s.contains('Clan approval required')) {
+      return 'Solicite entrada e aguarde a aprovação do líder.';
+    }
+    if (s.contains('Already clan member')) {
+      return 'Este corredor já faz parte do clã.';
+    }
+    if (s.contains('Connection required')) {
+      return 'Siga este corredor para enviar um convite.';
+    }
+    if (s.contains('Clan full')) {
+      return 'Grupo fechado — limite máximo de 20 participantes atingido (sem vagas disponíveis).';
     }
     if (s.contains('Maximum three')) return 'O clã já tem três co-gestores.';
     if (s.contains('share members')) {

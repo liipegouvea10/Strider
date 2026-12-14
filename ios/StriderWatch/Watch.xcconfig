@@ -1,0 +1,2 @@
+// Watch target must not inherit the iOS-only Pods-Runner configuration.
+#include "../Flutter/Generated.xcconfig"

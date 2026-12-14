@@ -1,12 +1,10 @@
-# Configuração inicial do Strider para o Codemagic.
-# Execução manual: não publica nas lojas nem exige credenciais de assinatura.
+# Os fluxos são iniciados manualmente no Codemagic.
 workflows:
   flutter-checks:
     name: Strider - Flutter checks
     instance_type: mac_mini_m2
     max_build_duration: 30
     environment:
-      # Mesma versão utilizada na validação local do projeto.
       flutter: 3.47.9
     scripts:
       - name: Instalar dependências Flutter
@@ -15,3 +13,72 @@ workflows:
         script: flutter analyze --no-pub
       - name: Executar testes
         script: flutter test --no-pub
+
+  ios-verificar:
+    name: Strider - Verificar compilação iOS
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      flutter: 3.47.9
+      xcode: latest
+      cocoapods: default
+      vars:
+        IOS_BUNDLE_ID: com.felipegouvea.strider
+    scripts:
+      - name: Preparar configurações iOS
+        script: python3 scripts/ci/preparar_ios.py
+      - name: Instalar dependências
+        script: flutter pub get
+      - name: Compilar iOS sem assinatura
+        script: |
+          flutter build ios --release --no-codesign \
+            --dart-define-from-file=build/ci/ios-runtime.json
+      - name: Guardar o resultado da compilação
+        script: |
+          cd build/ios/iphoneos
+          zip -r ../Strider-ios-sem-assinatura.zip Runner.app
+    artifacts:
+      - build/ios/Strider-ios-sem-assinatura.zip
+      - /tmp/xcodebuild_logs/*.log
+
+  ios-testflight:
+    name: Strider - TestFlight interno
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: strider-apple
+    environment:
+      flutter: 3.47.9
+      xcode: latest
+      cocoapods: default
+      groups:
+        - strider_ios
+      vars:
+        IOS_BUNDLE_ID: com.felipegouvea.strider
+        IOS_SIGNED_BUILD: "true"
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.felipegouvea.strider
+    scripts:
+      - name: Preparar configurações iOS
+        script: python3 scripts/ci/preparar_ios.py
+      - name: Instalar dependências
+        script: flutter pub get
+      - name: Aplicar os perfis do aplicativo e da Live Activity
+        script: |
+          xcode-project use-profiles \
+            --custom-export-options='{"testFlightInternalTestingOnly": true}'
+      - name: Gerar IPA de teste interno
+        script: |
+          flutter build ipa --release \
+            --build-number="$((36 + ${PROJECT_BUILD_NUMBER:-${BUILD_NUMBER:-1}}))" \
+            --export-options-plist=/Users/builder/export_options.plist \
+            --dart-define-from-file=build/ci/ios-runtime.json
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+        submit_to_app_store: false

@@ -1,0 +1,91 @@
+STRIDER WATCH — IMPLEMENTAÇÃO E TESTES
+29/11/2026
+
+ESTADO ATUAL
+- Wear OS: módulo android/wear, Android nativo (Views/Kotlin), Wear OS 3+ / API 30+. Compilação Kotlin e manifests do relógio e do celular executada com sucesso.
+- Apple Watch: fontes SwiftUI/HealthKit/CoreLocation/WatchConnectivity em ios/StriderWatch, mínimo watchOS 10. Receptor iPhone integrado ao Runner. Não foi possível compilar Swift, executar Xcode, assinar ou testar Apple Watch neste computador Windows.
+- O target watchOS deve ser incorporado pelo script abaixo no Mac. A existência das fontes NÃO significa que já exista um build watchOS publicado.
+- Flutter: flutter analyze sem problemas; 185 testes aprovados.
+- Validação Edge: 6 testes Deno aprovados. Regressão PostgreSQL local com todas as migrações aprovada, incluindo importação única, repetição após exclusão, revogação de chave e isolamento de telemetria.
+- Supabase: migração 202611290051_watch_import.sql aplicada e Edge Function strider-watch publicada no projeto kmocmybjhlcqxwujfbsq. Importação só pode ser chamada pelo serviço; o endpoint valida o JWT do usuário, a assinatura e o percurso.
+- Nenhum APK, AAB ou pacote iOS foi gerado nesta etapa. Os builds antigos NÃO contêm esta integração.
+
+COMPORTAMENTO
+1. Instale as novas versões no celular e no relógio pareados. Abra o Strider autenticado no celular uma vez e depois abra Strider Watch.
+2. O relógio recebe apenas o UUID da conta, nunca senha, refresh token ou chave do Supabase.
+3. Aguarde GPS com precisão de até 20 m. Play inicia; Pause pausa; Play retoma; Stop abre confirmação para salvar. Os controles são ícones e possuem rótulos de acessibilidade.
+4. GPS, frequência cardíaca e energia vêm das APIs nativas. Permissão ou sensor ausente resulta em “—”, nunca em dados fictícios. No Wear OS a energia é CALORIES_TOTAL (total do exercício, incluindo componente basal); no watchOS é activeEnergyBurned (ativa). Esses valores não são necessariamente equivalentes entre fabricantes.
+5. Pode correr sem o celular por perto depois do vínculo inicial. O pacote assinado fica em arquivo local no relógio. São até 100 treinos pendentes; quando cheia, a fila impede iniciar outro treino e pede sincronização.
+6. WatchConnectivity/Data Layer recebem os arquivos quando os sistemas permitirem. O celular grava uma caixa de entrada persistente mesmo sem um isolate Flutter. O servidor importa quando o app do celular tem execução e sessão autenticada. Em particular, se o app estiver encerrado/forçado ou o sistema impedir execução, abra o Strider para concluir a importação; não há promessa de crédito no servidor com o app forçadamente parado.
+7. A cópia do relógio só é removida após um recibo do servidor com UUID, conta e SHA-256 correspondentes. Entrega Bluetooth/WC por si só NÃO apaga o treino. Falha de rede preserva as cópias para nova tentativa.
+8. Não troque de conta com uma corrida ativa ou fila pendente. O relógio mantém o dono original até sincronizar; nunca transfere o treino para outra conta. Se necessário, entre novamente na conta original no celular.
+9. Após o commit, o servidor usa o fluxo existente de corrida/recompensas. O app atualiza o histórico e os dados derivados de Semana/Mês, patente, molduras, troféus e duelos. A corrida entra PRIVADA e sem publicação automática. Abra o histórico para compartilhar pelo fluxo já existente.
+10. Duelos mantêm a regra existente: uploads recebidos depois do prazo de contabilização não reabrem resultados nem recebem crédito retroativo. A corrida continua no histórico pessoal.
+11. Recuperação de interrupção: checkpoint local e mesma identificação da corrida; retorno pausado, sem iniciar outra corrida silenciosamente. Encerramento forçado/reinicialização não equivalem a minimizar. Pode faltar o intervalo posterior ao último checkpoint; não há garantia de registro quando o SO encerra o processo.
+12. A validação recalcula distância, tempo ativo, splits de 1 km e fração final, pace e elevação a partir dos pontos. Descarta precisão >20 m, ruído parado e saltos extremos, bloqueia velocidade média >22 km/h e deslocamento sustentado incompatível. GPS simulado identificado pelo sistema é recusado.
+13. O selo “Strider Watch · dispositivo vinculado” identifica assinatura e origem vinculada. NÃO representa atestado de hardware nem torna o dispositivo imune a fraude. Não há bypass dos limites de corrida por possuir relógio.
+14. Telemetria de GPS com timestamps, pausas e frequência cardíaca é privada por RLS; não é incluída em posts públicos. Excluir a corrida remove sua telemetria, mantendo só o recibo necessário contra repetição/recompensa duplicada. Excluir a conta remove os dados relacionados. Caso uma importação seja rejeitada, o arquivo é mantido para diagnóstico, sem conceder benefícios.
+
+ANDROID STUDIO / WEAR OS
+1. Abra android no Android Studio e sincronize Gradle. Instale SDK 36 e imagem Wear OS 3+ com Google Play Services/Health Services. Para Bluetooth/Data Layer real, prefira relógio físico pareado a Android.
+2. Execute o módulo app no celular e wear no relógio. As duas instalações devem ter applicationId com.felipegouvea.strider e o MESMO certificado de assinatura. Debug + release não se comunicam por Data Layer. Se o celular veio da Play Store com Play App Signing, use também a distribuição da Play no relógio (o upload keystore não é o certificado final de instalação).
+3. Autorize localização precisa e atividade física. Até API 35 o sensor usa BODY_SENSORS; API 36+ usa android.permission.health.READ_HEART_RATE. Notificações API 33+ são solicitadas. O serviço foreground é health|location, iniciado pelo usuário com o app visível; não são solicitadas localização “o tempo todo” nem exclusão indiscriminada de bateria.
+4. Verificação nativa sem gerar APK/AAB, dentro de android:
+   .\gradlew.bat :wear:compileDebugKotlin :wear:processDebugMainManifest :app:compileDebugKotlin :app:processDebugMainManifest
+5. Publicação futura, SOMENTE quando solicitada e depois dos testes:
+   .\gradlew.bat :wear:bundleRelease -PstriderWatchVersionCode=100000022
+   Saída esperada pela configuração de buildDir do projeto: build/wear/outputs/bundle/release/wear-release.aab (confira a saída do Gradle).
+   O código 100000022 é uma faixa separada do celular; confirme no Play Console que ainda não foi usado. O celular mantém 1.6.7+22 nesta etapa. Não reutilize versionCodes de nenhum formato.
+6. No Play Console, habilite o formato Wear OS, forneça capturas de relógios redondos/quadrados e envie o AAB wear para a faixa Wear OS de teste. O AAB do celular NÃO instala o módulo wear automaticamente. Ambos precisam ser distribuídos.
+7. Preencha declarações de serviço foreground health/location, permissões de saúde e Segurança dos Dados com os dados reais coletados/sincronizados. Atualize a política de privacidade antes do lançamento para incluir localização, frequência cardíaca e energia, finalidade e exclusão.
+
+MAC / XCODE / APPLE WATCH
+1. Copie o projeto completo para um Mac com Xcode que suporte o SDK necessário. Execute flutter pub get e, em ios, pod install conforme o ambiente Flutter habitual.
+2. Garanta que o Ruby usado tenha a gem xcodeproj (a mesma usada pelo CocoaPods). Faça commit/backup do projeto antes de ativar o target.
+3. Dentro de ios, execute:
+   ruby StriderWatch/install_target.rb
+   O script adiciona StriderWatch, fontes, recursos, entitlements, configurações, dependência do Runner, scheme compartilhado e Embed Watch Content. Não substitui o Runner nem a Live Activity existente. Se o target já existir, o script para para evitar duplicação.
+4. Abra Runner.xcworkspace (não apenas o xcodeproj). Selecione StriderWatch em Signing & Capabilities: mesmo Team do Runner, assinatura automática e App ID filho do ID real do iPhone. O script deriva do Runner; atualmente o repositório usa com.example.strider no iOS. Não mude o ID do app já cadastrado na App Store inadvertidamente.
+5. Revise WKCompanionAppBundleIdentifier/STRIDER_PHONE_BUNDLE_ID: deve ser exatamente o bundle ID do Runner. HealthKit deve estar habilitado no App ID/provisioning do relógio. Adicione/revise Background Modes de Workout processing e Location updates no target watchOS. O iPhone receptor não pede acesso à Saúde nem cria outro serviço de GPS.
+6. Confirme Info.plist com descrições de localização e Saúde, arquivo StriderWatch.entitlements, ícone AppIcon 1024 sem alfa e fonte Rajdhani-Bold incluída nos recursos. Watch.xcconfig inclui somente Generated.xcconfig; não herde Pods-Runner de iOS no watchOS.
+7. Selecione o scheme StriderWatch e um Apple Watch pareado; compile, instale e aceite as permissões. Também compile Runner no iPhone. Negar leitura de Saúde não deve fabricar valores; negar gravação de treino impede iniciar a sessão HealthKit em segundo plano.
+8. Para validar compilação no Mac:
+   xcodebuild -workspace Runner.xcworkspace -scheme StriderWatch -destination 'generic/platform=watchOS' CODE_SIGNING_ALLOWED=NO build
+   Depois faça o build normal assinado no par físico. Esses comandos NÃO foram executados no Windows.
+9. No Organizer, arquive Runner com o app watchOS incorporado e valide o archive antes do envio à App Store Connect. Confira bundle IDs, versões iguais à versão do iPhone, perfis e declarações de privacidade/HealthKit. Distribua pelo TestFlight para testar o par real.
+10. WatchConnectivity transferFile/transferUserInfo exige testes físicos: o simulador não substitui a transferência real do par. Não é necessário configurar Firebase para esta comunicação.
+
+MATRIZ OBRIGATÓRIA DE TESTES FÍSICOS (AINDA PENDENTE)
+- Android + Wear OS redondo e quadrado; iPhone + Apple Watch pequeno e grande.
+- Primeira vinculação; permissões negadas/parciais/revogadas; GPS procurando e pronto; sensor ausente.
+- Iniciar, apagar tela, abrir outro app, pausar por minutos, retomar, confirmar salvar, cancelar confirmação e descartar.
+- Conferir km/tempo/pace/HR/energia com os sensores; splits de 1 km e fração final; pausas sem linha conectando deslocamento.
+- Correr sem celular/internet, reconectar depois; celular bloqueado/minimizado/encerrado; abrir novamente para concluir importação.
+- Desconectar durante envio e durante ACK; reenviar o mesmo pacote várias vezes; confirmar uma corrida e uma recompensa.
+- Encerrar/reabrir processo no meio do treino e após gravar fila; recuperar pausado sem corrida duplicada. Testar reinicialização separadamente.
+- Trocar/logout de conta com filas pendentes: não importar para outra pessoa. Sincronizar na conta original.
+- Excluir uma corrida e reenviar seu arquivo: não recriar nem recompensar; telemetria apagada.
+- Verificar Semana/Mês, patente, troféus, duelos elegíveis e publicação manual no Feed; verificar privacidade e bloqueios existentes.
+- Economia de bateria e desconexões reais, sem prometer operação depois de parada forçada.
+- Somente depois disso considerar pronto para publicação. Compilação e testes automatizados não comprovam GPS e sensores com tela apagada.
+
+ARQUIVOS DESTA ETAPA
+- android/wear/**: aplicativo de relógio, WorkoutService, RecordedWorkout, WatchOutbox, UI e permissões.
+- android/settings.gradle.kts: inclusão do módulo wear.
+- android/app/build.gradle.kts, AndroidManifest.xml, MainActivity.kt: receptor Data Layer/canal.
+- android/app/src/main/kotlin/com/example/strider/watch/**: caixa de entrada e recibos.
+- ios/StriderWatch/**: app SwiftUI, sensores, comunicação, recursos, configs e script do target.
+- ios/Runner/StriderWatchBridge.swift, AppDelegate.swift, Runner.xcodeproj/project.pbxproj: receptor iPhone integrado.
+- lib/watch/receptor_strider_watch.dart, sincronizacao_app.dart: processamento autenticado no ciclo existente.
+- lib/repositorio_sincronizacao.dart, telas/tela_dashboard.dart, telas/detalhes_corrida.dart: dados de origem e aviso de sincronização.
+- supabase/functions/strider-watch/**, supabase/config.toml: endpoint autenticado e validação.
+- supabase/migrations/202611290051_watch_import.sql: RLS, importação transacional e recibos.
+- supabase/tests/watch_import.sql, test/watch_receiver_test.dart: testes adicionais.
+
+REFERÊNCIAS OFICIAIS CONSULTADAS
+https://developer.android.com/health-and-fitness/health-services/active-data
+https://developer.android.com/health-and-fitness/health-services/permissions
+https://developer.android.com/training/wearables/data/overview
+https://developer.apple.com/documentation/healthkit/running-workout-sessions
+https://developer.apple.com/documentation/watchconnectivity
+https://developer.apple.com/documentation/xcode/configuring-your-app-icon

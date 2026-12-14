@@ -1,0 +1,63 @@
+STRIDER — ETAPA 5: TIPOGRAFIA E DETALHES DA ATIVIDADE
+29/11/2026
+
+ATUALIZAÇÕES
+- Tema global via google_fonts: Barlow Condensed nos títulos/figuras esportivas, com números tabulares; Plus Jakarta Sans nos textos de interface (500), rótulos e botões (600).
+- Fontes embutidas em assets/fonts/sport, com download em runtime desativado. Barlow Condensed e Plus Jakarta Sans também registradas em fonts no pubspec para estilos explícitos, além dos estilos GoogleFonts. Licenças OFL incluídas e registradas no app.
+- Substituídos os overrides Rajdhani do Flutter para manter a mesma família nas telas de Perfil, Feed, Semana, Ranking, Duelos, Loja, compartilhamento e componentes. Não foram alterados os aplicativos nativos de relógio nesta etapa.
+- Detalhes da atividade: ícone de compartilhar na AppBar, usando o mesmo estúdio/atividade; título personalizado preservado, sem marca/subtítulo fixo.
+- Card 3D de desempenho em três colunas e duas linhas: distância, tempo, ritmo médio, calorias, elevação e quantidade de parciais. Parciais conta trechos registrados, inclusive a fração final; não exibe uma distância fictícia. Valores ausentes continuam indicados por travessão.
+- Mapa, tabela de parciais e gráfico de ritmo em cards com espaçamento uniforme. Colunas e barras proporcionais à velocidade preservadas. Com texto ampliado, a tabela pode rolar horizontalmente, sem cortar as colunas.
+- Mantidos os dois tipos de rota: Mapbox para GPS da atividade e traçado normalizado sem coordenadas para publicações que usam essa representação. O rótulo duplicado foi removido apenas no mini mapa de Detalhes, mantendo o padrão do Feed.
+- Preservados mídia, notas disponíveis ao usuário, conquistas, selo de relógio e todas as regras de publicação/edição de título. Nenhuma alteração em Supabase, GPS, pagamentos ou salvamento.
+
+VERIFICAÇÕES EXECUTADAS
+- flutter analyze --no-pub: sem apontamentos.
+- flutter test: 204 testes aprovados. Seis novos testes cobrem a hierarquia, dados reais, títulos, compartilhamento, parciais, dados ausentes e telas de 320 px com texto em 100% e 200%.
+- Compilação nativa Android e processamento do Manifest: sucesso; não houve geração de APK/AAB.
+- Prévia renderizada e inspecionada em build/qa/detalhes-atividade.png. Usa dados sintéticos de teste, não registros reais de usuário. O teste visual usa o traçado público esquemático, não tiles reais do Mapbox.
+- Pendente em dispositivos reais: conferir renderização Mapbox/atribuição, fontes e escala de acessibilidade no Android e iPhone; testar detalhes de atividades públicas e próprias e compartilhar uma corrida real.
+- iOS não foi compilado neste ambiente Windows; requer Mac/Xcode. O código visual é compartilhado em Flutter e os testes de widget passaram.
+- Nenhum APK, AAB ou build iOS foi gerado. Versão mantida em 1.6.7+22.
+
+ARQUIVOS DE CÓDIGO/CONFIGURAÇÃO ATUALIZADOS
+- lib/assinaturas/telas_assinatura_nativa.dart
+- lib/compartilhamento/cartao_atividade.dart
+- lib/compartilhamento/tela_compartilhar_atividade.dart
+- lib/main.dart
+- lib/telas/detalhes_corrida.dart
+- lib/telas/historico_duelos.dart
+- lib/telas/tela_amigos.dart
+- lib/telas/tela_boas_vindas.dart
+- lib/telas/tela_conquistas.dart
+- lib/telas/tela_dashboard.dart
+- lib/telas/tela_feed.dart
+- lib/telas/tela_gps.dart
+- lib/telas/tela_ranking.dart
+- lib/telas/telas_social.dart
+- lib/ui/card_corrida.dart
+- lib/ui/cronometro_duelo.dart
+- lib/ui/lotacao_clan.dart
+- lib/ui/metricas_corrida.dart
+- lib/ui/painel_patente.dart
+- lib/ui/prateleira_trofeus.dart
+- lib/ui/resumo_home.dart
+- lib/ui/strider_ui.dart
+- pubspec.yaml
+- test/compartilhamento_atividade_test.dart
+- test/design_3d_test.dart
+- test/detalhes_atividade_design_test.dart
+- test/feed_curtidas_preview_test.dart
+
+ASSETS ADICIONADOS
+- assets/fonts/sport/BarlowCondensed-Black.ttf
+- assets/fonts/sport/BarlowCondensed-Bold.ttf
+- assets/fonts/sport/BarlowCondensed-ExtraBold.ttf
+- assets/fonts/sport/BarlowCondensed-Medium.ttf
+- assets/fonts/sport/BarlowCondensed-OFL.txt
+- assets/fonts/sport/BarlowCondensed-Regular.ttf
+- assets/fonts/sport/BarlowCondensed-SemiBold.ttf
+
+REFERÊNCIAS PRIMÁRIAS
+https://pub.dev/packages/google_fonts
+https://github.com/google/fonts/tree/main/ofl/barlowcondensed

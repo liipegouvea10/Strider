@@ -1,3 +1,4 @@
+import 'package:strider/l10n/texto_strider.dart';
 import 'package:flutter/material.dart';
 import '../servico_competicao.dart';
 import '../servico_armazenamento.dart';
@@ -131,10 +132,12 @@ class _PrateleiraTrofeusState extends State<PrateleiraTrofeus> {
       Row(
         children: [
           const Expanded(
-            child: Text(
+            child: TextoStrider(
               'PRATELEIRA DE TROFÉUS',
               style: TextStyle(
-                fontWeight: FontWeight.w900,
+                fontFamily: StriderUI.font,
+                fontFeatures: [FontFeature.tabularFigures()],
+                fontWeight: FontWeight.w700,
                 fontSize: 14,
                 letterSpacing: 1,
               ),
@@ -164,7 +167,7 @@ class _PrateleiraTrofeusState extends State<PrateleiraTrofeus> {
           padding: const EdgeInsets.only(top: 8),
           child: Text(
             _erro!,
-            style: const TextStyle(color: StriderUI.amber, fontSize: 12),
+            style: const TextStyle(color: StriderUI.emphasis, fontSize: 12),
           ),
         ),
       const SizedBox(height: 16),
@@ -182,18 +185,18 @@ class _PrateleiraTrofeusState extends State<PrateleiraTrofeus> {
             children: trofeusCorrida.map((t) {
               final id = t['id']!, unlocked = _desbloqueados.contains(id);
               final (icon, color) = switch (id) {
-                'rpg_sunrise' => (Icons.wb_twilight, StriderUI.amber),
+                'rpg_sunrise' => (Icons.wb_twilight, StriderUI.emphasis),
                 'rpg_night' => (
                   Icons.nightlight_round,
-                  const Color(0xFFB99CFF),
+                  const Color(0xFFB2B2B2),
                 ),
-                'rpg_storm' => (Icons.thunderstorm_outlined, StriderUI.cyan),
-                'rpg_weekend' => (Icons.weekend_outlined, StriderUI.green),
+                'rpg_storm' => (Icons.thunderstorm_outlined, StriderUI.secondary),
+                'rpg_weekend' => (Icons.weekend_outlined, StriderUI.primary),
                 'rpg_streak' => (
                   Icons.local_fire_department_outlined,
-                  const Color(0xFFFF8C55),
+                  const Color(0xFFA0A0A0),
                 ),
-                _ => (Icons.air, const Color(0xFFB5D9F0)),
+                _ => (Icons.air, const Color(0xFFD3D3D3)),
               };
               return SizedBox(
                 width: width,

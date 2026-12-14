@@ -1,5 +1,7 @@
+import 'watch/receptor_strider_watch.dart';
 import 'dart:async';
 import 'package:flutter/widgets.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'servico_armazenamento.dart';
 import 'servico_assinatura.dart';
@@ -16,6 +18,7 @@ class _SincronizacaoAppState extends State<SincronizacaoApp>
     with WidgetsBindingObserver {
   Timer? _timer;
   StreamSubscription<AuthState>? _auth;
+  StreamSubscription<List<ConnectivityResult>>? _rede;
   @override
   void initState() {
     super.initState();
@@ -24,7 +27,11 @@ class _SincronizacaoAppState extends State<SincronizacaoApp>
     _auth = Supabase.instance.client.auth.onAuthStateChange.listen((_) {
       _solicitar();
       _identificarCompras();
-    });
+    }, onError: (Object _) {});
+    _rede = Connectivity().onConnectivityChanged.listen((tipos) {
+      if (tipos.any((tipo) => tipo != ConnectivityResult.none)) _solicitar();
+    }, onError: (Object _) {});
+    ReceptorStriderWatch.instance.iniciar();
     _ativar();
     _identificarCompras();
   }
@@ -39,6 +46,7 @@ class _SincronizacaoAppState extends State<SincronizacaoApp>
 
   void _solicitar() {
     unawaited(ServicoArmazenamento.sincronizar());
+    unawaited(ReceptorStriderWatch.instance.processar());
   }
 
   void _ativar() {
@@ -60,6 +68,7 @@ class _SincronizacaoAppState extends State<SincronizacaoApp>
   void dispose() {
     _timer?.cancel();
     _auth?.cancel();
+    _rede?.cancel();
     ServicoArmazenamento.aoSalvar = null;
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();

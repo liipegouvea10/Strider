@@ -1,0 +1,91 @@
+PLANOS E PLANILHAS STRIDER
+
+Decisões para a próxima implementação
+
+PRO 1 — R$ 14,90 por mês. Três duelos aceitos por semana. Inclui acesso permanente ao pacote de molduras exclusivas.
+PRO 2 — R$ 29,90 por mês. Cinco duelos aceitos por semana. Inclui acesso permanente ao pacote de molduras exclusivas e às Planilhas Strider.
+Molduras exclusivas — R$ 9,90 em compra única, com acesso permanente.
+Planilhas Strider — R$ 14,90 em compra única, com acesso permanente.
+A proposta para novas assinaturas fica com PRO 1 e PRO 2.
+
+Acesso à Liga PRO enquanto a assinatura estiver ativa. A indicação para esta especificação é disponibilizar a Liga nos dois planos, conforme a inclusão da Liga junto ao acesso PRO. As compras avulsas liberam seus respectivos pacotes.
+A assinatura cancelada mantém a cota de duelos e o acesso à Liga PRO até o fim do período pago. Molduras e planilhas já desbloqueadas permanecem na conta.
+A cota é consumida no aceite do duelo. Concluir o duelo mantém a vaga consumida. A cota se renova na segunda-feira, à meia-noite no horário de Brasília, sem acumular saldo de semanas anteriores.
+Antes de publicar a mudança, definir a transição para assinaturas antigas e o tratamento de compras reembolsadas ou revogadas.
+
+Proposta para as Planilhas Strider
+
+1. A pessoa escolhe um objetivo. O catálogo previsto inclui primeiros 5 km ou 10 km, melhorar fôlego, criar rotina de atividade, meta mensal de quilometragem e preparação para meia maratona ou maratona. Para quem escolhe controle de peso, oferecer foco em consistência e condicionamento, com registro de peso opcional.
+2. O app usa o histórico de corrida, os dias disponíveis, a experiência e uma data-alvo opcional. Recomenda-se manter os dados físicos opcionais no fluxo de treino.
+3. Um modelo de treino revisado por profissional de Educação Física serve de base para montar o calendário. Somente uma planilha fica ativa por vez. Exibir a semana atual, o próximo treino, dias de descanso e o progresso da meta.
+4. Na tela Início, o atalho Próximo treino abre a sessão guiada no GPS. Cada etapa pode ter alvo de tempo ou distância. O Coach de Voz pode avisar a troca de etapa.
+5. No fim, exibir etapas cumpridas e perguntar como foi o esforço. Se um treino for perdido ou ficar pesado demais, o Strider sugere ajustar a semana seguinte. A pessoa confirma a mudança na própria planilha.
+6. Antes de pagar, apresentar os objetivos e explicar como funciona. Gerar a planilha e iniciar os treinos exige compra avulsa ou desbloqueio pelo PRO 2.
+7. Incluir aviso de condicionamento físico antes do primeiro treino. Prever revisão profissional dos modelos, clareza sobre os dados usados e atualização das informações de privacidade nas lojas antes da publicação.
+
+Objetivos e composição dos treinos
+
+- Primeiros 5 km ou 10 km. O modelo usa a experiência atual para combinar corrida leve, caminhada quando útil e trabalho de resistência.
+- Fôlego e condicionamento. Priorizar treinos leves e consistência. Introduzir fartlek ou intervalados quando o modelo revisado indicar e houver base.
+- Saúde e rotina ativa. Oferecer sessões simples, dias de descanso e acompanhamento da consistência semanal.
+- Quilometragem mensal. Distribuir o volume ao longo das semanas usando o histórico e a disponibilidade. Se a meta e a data não couberem na progressão prevista, sugerir uma meta ou data alternativa.
+- Meia maratona e maratona. Usar modelos próprios, com base, progressão, longões, recuperação e redução de carga antes da prova. Avaliar histórico, volume recente e prazo antes de ativar. Quando a base ou o prazo forem insuficientes para aquele modelo, sugerir um bloco de base ou outra data.
+- Controle de peso. Oferecer plano de atividade e metas de consistência. O registro de peso é opcional, sem meta de quilos garantida ou prescrição de dieta pelo aplicativo.
+
+Tipos de sessão
+
+Corrida leve, corrida e caminhada, recuperação, longão, fartlek e intervalado estruturado. O calendário também mostra descanso. A planilha escolhe os tipos de sessão de acordo com o objetivo, a experiência e a etapa do plano.
+Cada sessão pode mostrar objetivo, duração ou distância, intensidade percebida e etapas de aquecimento, bloco principal e volta à calma. A tela de GPS acompanha a etapa atual. O Coach de Voz pode anunciar a troca de etapa.
+O resumo mostra o que foi concluído e registra o esforço percebido. A planilha pode sugerir mudanças na agenda, com confirmação da pessoa. Evitar juntar automaticamente sessões perdidas ou aumentar a carga para compensar.
+
+Lembretes do treino
+
+- Ao ativar uma planilha paga e confirmar a agenda, oferecer um horário de lembrete e opção para pausar ou desativar os avisos no celular.
+- Cada treino previsto tem um lembrete associado à sessão. Exibir o aviso na Central de Notificações do Strider, o próximo treino na Início e a notificação no celular quando houver permissão.
+- Exemplo de aviso: Longão hoje. Seu próximo treino da Planilha Strider está pronto.
+- Tocar no aviso abre o resumo da sessão exata, com suas etapas e o botão Iniciar treino. O GPS começa após a confirmação.
+- Ao reagendar, substituir o lembrete antigo. Ao concluir, pular ou pausar a sessão, cancelar seu aviso futuro. Impedir duplicidade no mesmo aparelho e manter o aviso no app disponível sem permissão para notificações do sistema.
+- Reaproveitar a Central, o serviço de notificações, a navegação do GPS e o Coach de Voz. Testar permissão negada, reagendamento e abertura pelo aviso com o app fechado.
+
+Experiência depois da compra
+
+- Criar a área Planilhas Strider, acessível pela Início. Usar os mesmos componentes, tipografia, botões e cores do Strider. Manter os atalhos atuais. Exibir Próximo treino na Início quando houver uma sessão agendada em uma planilha ativa.
+- Antes do desbloqueio, apresentar os objetivos e as opções de compra. Depois da confirmação do acesso, abrir a configuração do objetivo. Se a compra estiver pendente, preservar o estado de espera e liberar a área quando a transação for confirmada. Disponibilizar restauração de compras na conta.
+- A pessoa confirma a meta, o ponto de partida, os dias disponíveis e a data quando houver. Em seguida, confere a primeira semana e ativa a planilha. Perguntar horário de lembrete e apresentar o aviso de condicionamento físico antes do primeiro treino.
+- Minha planilha exibe a semana atual, o progresso, os dias de treino e descanso, os treinos concluídos e os próximos. A pessoa pode navegar pelas semanas, ver as etapas de uma sessão e reagendar sem perder o histórico.
+- No dia da sessão, Próximo treino e o lembrete abrem a ficha do mesmo treino. Iniciar treino abre o GPS atual em modo guiado. A corrida continua aparecendo no histórico e seguindo as regras já existentes de publicação, patentes, troféus, duelos e clãs.
+- Ao salvar uma sessão guiada, vincular a atividade ao treino da planilha uma única vez. A sessão pode ficar concluída ou parcial de acordo com as etapas feitas. Se houver ajuste sugerido, mostrar a mudança e só aplicar após confirmação.
+- Ao concluir o plano, mostrar um resumo e permitir configurar uma nova meta. Manter o histórico acessível. Com acesso permanente desbloqueado, a pessoa pode montar novas planilhas sem repetir a compra.
+
+Treino não realizado e retomada
+
+- Se a sessão do dia terminar sem registro de conclusão, marcar como Não realizado. Se houver registro parcial, mostrar Parcial e oferecer revisão da sessão em vez de tratá-la como ausência.
+- No dia seguinte, exibir um único aviso na Central e no celular, quando os lembretes estiverem ativos e autorizados. Exemplo: O treino de ontem ficou pendente. Veja como seguir com a sua semana.
+- O aviso abre Minha planilha com a sessão pendente e o próximo treino em destaque. Até a pessoa confirmar um ajuste, o treino já agendado permanece na agenda.
+- Oferecer Seguir a planilha ou Revisar a semana. Se houver espaço nas regras do modelo, permitir deslocar a sessão pendente ou redistribuir as demais dentro dos dias disponíveis. Mostrar a proposta antes de aplicar.
+- Evitar empilhar sessões para compensar uma falta. Preservar os descansos do modelo e deixar a sessão como Não realizado quando não houver uma alternativa compatível. Manter o histórico das sessões perdidas e parciais.
+- Ao confirmar um ajuste, atualizar o calendário, o card Próximo treino e os lembretes futuros. O Coach de Voz continua disponível para as etapas da sessão que a pessoa de fato iniciar.
+- Se a atividade tiver sido feita offline, reconciliar quando o registro sincronizar. Atualizar o status no app e retirar o aviso pendente se ainda não tiver sido entregue.
+
+Métricas da planilha e vínculo com a atividade
+
+- Na ficha antes de iniciar, mostrar o objetivo, as etapas, o tempo ou a distância prevista e a orientação de esforço. Mostrar uma faixa de ritmo apenas nos treinos para os quais houver referência suficiente e um alvo previsto no modelo. Corridas leves de quem está começando podem usar apenas tempo e esforço percebido.
+- Durante a corrida guiada, reaproveitar as métricas já exibidas no GPS. Destacar a etapa atual e quanto falta para completar seu tempo ou distância. Usar o Coach de Voz para avisar a troca de etapa, respeitando a preferência da pessoa.
+- Após salvar, exibir Planejado e Realizado com tempo em movimento, distância, ritmo médio e etapas concluídas. Se a pessoa registrar o esforço, mostrar a resposta. Abrir a tela atual de detalhes para ver parciais, percurso, elevação e calorias, conforme os dados registrados.
+- No calendário, mostrar treinos concluídos, parciais e não realizados. No resumo semanal, exibir distância, tempo em movimento e quantos treinos foram cumpridos. Quando exibir o ritmo médio da semana, calcular pelo tempo total das corridas dividido pela distância total, usando o mesmo conjunto de atividades.
+- Vincular cada sessão concluída ao identificador da atividade já salva. Atualizar a planilha assim que o treino for salvo localmente e reconciliar na sincronização pelo mesmo identificador para evitar contagem duplicada. Se uma métrica estiver indisponível, indicar ausência em vez de mostrar zero.
+- Na primeira entrega, priorizar ficha do treino, métricas ao vivo, comparação do realizado com o planejado, resumo semanal e acesso aos detalhes já existentes.
+
+Entrega técnica e ativação
+
+A interface usa os componentes do Strider. A sessão guiada passa pelo GPS e pelo Coach de Voz existentes. Cada resultado é vinculado pelo identificador da corrida gravada no aparelho. O lembrete chega pela Central e, com permissão e FCM configurado, pelo celular. O horário fica salvo por sessão.
+
+A compra avulsa de Planilhas usa o produto não consumível strider_training_pack e o entitlement de mesmo nome no RevenueCat. As assinaturas mantêm os IDs atuais de PRO 1/2 e os recibos de PRO 3 são mantidos para gestão e restauração dos assinantes existentes. Os preços da vitrine vêm da loja quando o produto está cadastrado. O app usa R$ 9,90, R$ 14,90 e R$ 29,90 apenas como referência nos pontos em que a loja não retorna o preço.
+
+Para habilitar em um ambiente de teste, implantar as versões compatíveis de strider-billing e strider-push e aplicar as migrações 202612010056_training_plans.sql e 202612010057_training_billing_reminders.sql. Cadastrar os produtos nas lojas e no RevenueCat, validar compra e restauração e só então habilitar training_sales_enabled na tabela strider_rc_settings. Não apagar o produto legado de PRO 3 das configurações de verificação.
+
+Antes de abrir as vendas, confirmar os preços reais do Brasil, o produto legado, a política para reembolso de assinatura que já concedeu um desbloqueio, e os testes com compra sandbox e notificações em Android e iOS. Revisar os modelos de condicionamento com profissional de Educação Física e atualizar as declarações de privacidade aplicáveis antes da publicação.
+
+
+
+

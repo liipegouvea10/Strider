@@ -1,3 +1,4 @@
+import 'package:strider/l10n/texto_strider.dart';
 import 'package:flutter/material.dart';
 import '../modelos/dados_fisicos.dart';
 import '../servico_perfil_fisico.dart';
@@ -103,7 +104,7 @@ class _TelaDadosFisicosState extends State<TelaDadosFisicos> {
     child: Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: widget.onConcluido == null,
-        title: const Text('Seu perfil de corrida'),
+        title: const TextoStrider('Seu perfil de corrida'),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -115,11 +116,11 @@ class _TelaDadosFisicosState extends State<TelaDadosFisicos> {
               children: [
                 const Icon(
                   Icons.directions_run_rounded,
-                  color: StriderUI.green,
+                  color: StriderUI.activeText,
                   size: 46,
                 ),
                 const SizedBox(height: 20),
-                const Text(
+                const TextoStrider(
                   'CADA CORREDOR\nTEM SEU RITMO.',
                   style: TextStyle(
                     fontSize: 30,
@@ -128,7 +129,7 @@ class _TelaDadosFisicosState extends State<TelaDadosFisicos> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                const Text(
+                const TextoStrider(
                   'Vamos preparar suas estimativas de energia. Seus dados são privados e você pode atualizá-los no Perfil.',
                   style: TextStyle(color: Colors.white70),
                 ),
@@ -155,7 +156,7 @@ class _TelaDadosFisicosState extends State<TelaDadosFisicos> {
                   validator: (v) => v == null ? 'Escolha uma opção.' : null,
                 ),
                 const SizedBox(height: 18),
-                const Text(
+                const TextoStrider(
                   'Kcal são estimativas, não medições. Gênero e altura não alteram a fórmula MET padrão. Para menores de 19 anos, a estimativa de kcal não está disponível.',
                   style: TextStyle(color: Colors.white54, fontSize: 12),
                 ),

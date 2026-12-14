@@ -1,19 +1,62 @@
-import '../ui/midias_atividade.dart';
-import '../ui/prateleira_apostador.dart';
+import 'package:strider/l10n/texto_strider.dart';
+import '../ui/celebracao_progressao.dart';
+import '../stri/guia_strider.dart';
+import '../stri/respostas_stri.dart';
+import '../stri/tela_stri.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'hierarquia_patentes.dart';
+import 'tela_estante_trofeus.dart';
+import 'tela_planos.dart';
+import 'tela_privacidade.dart';
+import '../ui/emblema_progressao.dart';
+import '../ui/atalhos_perfil.dart';
+import '../ui/atalho_estante_trofeus.dart';
+import '../watch/receptor_strider_watch.dart';
+import '../ui/emblema_boas_vindas.dart';
+import '../ui/lotacao_clan.dart';
+import '../ui/avatar_ampliado.dart';
+import 'historico_duelos.dart';
+import '../social/tela_notificacoes.dart';
+import '../social/duelo_deslizavel.dart';
+import '../social/servico_push.dart';
+import '../planilhas/modelo_planilha.dart';
+import '../planilhas/servico_planilhas.dart';
+import '../planilhas/tela_planilhas.dart';
+import '../compartilhamento/tela_compartilhar_atividade.dart';
+import 'historico_estatisticas.dart';
+import 'galeria_conquistas.dart';
+import 'detalhes_semana.dart';
+import 'detalhes_corrida.dart';
+import '../ui/feedback_strider.dart';
+import '../ui/motivacao_corrida.dart';
+import '../ui/celebracao_trofeus.dart';
+import '../conquistas_recentes.dart';
+import '../ui/convite_amigos_sheet.dart';
+import 'tela_recortar_avatar.dart';
+import 'dart:typed_data';
+import 'dart:convert';
+import '../ui/moldura_premium.dart';
+
+import '../ui/duelos_controles.dart';
+import '../servico_feed.dart';
 import 'dart:async';
 import 'package:uuid/uuid.dart';
 import '../modelos/progressao_corrida.dart';
 import '../ui/painel_patente.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../servico_armazenamento.dart';
 import '../servico_social.dart';
+import '../social/termos_strider.dart';
 import '../convites_strider.dart';
 import '../modelos/modelo_trofeu.dart';
 import '../ui/strider_ui.dart';
+import '../ui/seletor_idioma.dart';
+import '../ui/icones_perfil.dart';
 import '../ui/strider_bottom_bar.dart';
+import '../ui/barra_abas_com_contadores.dart';
+import '../social/servico_contadores_abas.dart';
 import '../ui/arena_convites_card.dart';
 import '../ui/configuracoes_conta.dart';
 import '../servico_conta.dart';
@@ -25,12 +68,11 @@ import 'tela_feed.dart';
 import 'tela_amigos.dart';
 import 'tela_publicar_corrida.dart';
 import 'tela_ranking.dart';
-import 'tela_conquistas.dart';
-import 'tela_planos.dart';
 import '../servico_competicao.dart';
-import '../ui/banner_pro.dart';
+import '../ui/resumo_home.dart';
+import '../ui/minha_conta.dart';
+import '../servico_assinatura.dart';
 import '../ui/loja_destaque.dart';
-import '../ui/prateleira_trofeus.dart';
 import 'telas_social.dart';
 import 'tela_gps.dart';
 import 'tela_login.dart';
@@ -51,8 +93,13 @@ class _TelaDashboardState extends State<TelaDashboard>
       _stories = [],
       _duels = [];
   int _aba = 0;
-  PlanoStrider? _plano;
+  static const _dicaStriVista = 'stri_dica_vista';
+  bool _mostrarDicaStri = false, _striAberto = false;
+  late final _contadoresAbas = ServicoContadoresAbas(ServicoFeed());
   String _arenaFiltro = 'open';
+  Map<String, dynamic> _perfilRede = {};
+  final _amizades = <String, String>{};
+  final _amigosOcupados = <String>{};
   bool _loading = true, _refreshing = false, _active = true;
   bool _excluindoConta = false;
   bool _prestigiando = false;
@@ -60,16 +107,27 @@ class _TelaDashboardState extends State<TelaDashboard>
   Timer? _clock;
   int _tick = 0;
   late String _conta;
+  late ConquistasRecentes _conquistas;
+  bool _fluxoTreino = false,
+      _celebrando = false,
+      _consultandoConquistas = false;
   StreamSubscription<AuthState>? _auth;
   RealtimeChannel? _community;
   bool get _guest => _conta == 'visitante';
+  TreinoPlanilha? _proximoTreino;
+  bool _consultandoPlanilhas = false;
   @override
   void initState() {
     super.initState();
+    unawaited(_prepararDicaStri());
     _conta = ServicoArmazenamento.contaAtual;
-    if (_guest) _plano = const PlanoStrider();
+    _conquistas = ConquistasRecentes.para(_conta);
+    unawaited(_conquistas.carregar().catchError((_) {}));
     WidgetsBinding.instance.addObserver(this);
     ServicoArmazenamento.estadoSync.addListener(_sync);
+    ServicoArmazenamento.dadosLocais.addListener(_local);
+    ReceptorStriderWatch.sincronizada.addListener(_watchSincronizada);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _watchSincronizada());
     ConvitesStrider.pendente.addListener(_convite);
     _auth = Supabase.instance.client.auth.onAuthStateChange.listen((_) {
       if (mounted &&
@@ -81,11 +139,12 @@ class _TelaDashboardState extends State<TelaDashboard>
           (_) => false,
         );
       }
-    });
+    }, onError: (Object _) {});
     if (!_guest) {
       _community = _social.client.channel('strider-community-$_conta');
       for (final table in [
         'strider_duels',
+        'strider_follows',
         'strider_clans',
         'strider_clan_members',
         'strider_media',
@@ -95,13 +154,19 @@ class _TelaDashboardState extends State<TelaDashboard>
           schema: 'public',
           table: table,
           callback: (_) {
-            if (mounted && _active) _refresh();
+            if (!mounted || !_active) return;
+            if (table == 'strider_follows') {
+              _carregarAmizades();
+            } else {
+              _refresh();
+            }
           },
         );
       }
       _community!.subscribe();
     }
     _refresh();
+    unawaited(_atualizarPlanilhas());
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!_active || !mounted) return;
       _tick++;
@@ -114,7 +179,10 @@ class _TelaDashboardState extends State<TelaDashboard>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _active = state == AppLifecycleState.resumed;
-    if (_active) _refresh();
+    if (_active) {
+      _refresh();
+      unawaited(_atualizarPlanilhas());
+    }
   }
 
   @override
@@ -123,6 +191,8 @@ class _TelaDashboardState extends State<TelaDashboard>
     _auth?.cancel();
     _community?.unsubscribe();
     ServicoArmazenamento.estadoSync.removeListener(_sync);
+    ServicoArmazenamento.dadosLocais.removeListener(_local);
+    ReceptorStriderWatch.sincronizada.removeListener(_watchSincronizada);
     ConvitesStrider.pendente.removeListener(_convite);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -131,6 +201,9 @@ class _TelaDashboardState extends State<TelaDashboard>
   void _sync() {
     if (mounted && !ServicoArmazenamento.estadoSync.value.sincronizando) {
       _local();
+      if (ServicoArmazenamento.estadoSync.value.pendentes == 0) {
+        unawaited(_atualizarConquistas());
+      }
     }
   }
 
@@ -157,16 +230,34 @@ class _TelaDashboardState extends State<TelaDashboard>
     }
   }
 
+  void _watchSincronizada() {
+    final notice = ReceptorStriderWatch.sincronizada.value;
+    if (!mounted || notice == null || notice['owner'] != _conta || _guest) {
+      return;
+    }
+    ReceptorStriderWatch.sincronizada.value = null;
+    _refresh();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: TextoStrider('Corrida sincronizada do seu relógio!'),
+      ),
+    );
+  }
+
   Future<void> _refresh() async {
     if (_refreshing || _excluindoConta) return;
     _refreshing = true;
     await _local();
-    unawaited(_carregarPlano());
     try {
       if (!_guest) {
+        unawaited(
+          ServicoPlanilhas(_conta).retomarPendencias().catchError((_) {}),
+        );
         await ServicoArmazenamento.sincronizar();
         final hub = await _social.hub();
         final duels = await _social.lista('strider_duel_list');
+
+        unawaited(_atualizarConquistas());
         if (mounted &&
             !_excluindoConta &&
             ServicoArmazenamento.contaAtual == _conta) {
@@ -180,6 +271,7 @@ class _TelaDashboardState extends State<TelaDashboard>
             _duels = duels;
             _error = null;
           });
+          unawaited(_carregarAmizades());
         }
       }
     } catch (e) {
@@ -191,6 +283,117 @@ class _TelaDashboardState extends State<TelaDashboard>
       }
     } finally {
       _refreshing = false;
+    }
+  }
+
+  int _revisaoRede = 0;
+  Future<void> _carregarAmizades() async {
+    final revisao = ++_revisaoRede;
+    final owner = _social.uid;
+    if (owner == null) return;
+    try {
+      final perfil = await ServicoFeed().pagina('strider_social_profile', {
+        'p_id': owner,
+      });
+      final ids = _duels
+          .map((d) => d['creator_id'])
+          .whereType<String>()
+          .toSet();
+      final rows = ids.isEmpty
+          ? []
+          : await _social.client
+                .from('strider_follows')
+                .select('followed')
+                .eq('follower', owner)
+                .inFilter('followed', ids.toList());
+      if (mounted && _social.uid == owner && revisao == _revisaoRede) {
+        setState(() {
+          _perfilRede = perfil;
+          _amizades.clear();
+          for (final row in rows) {
+            _amizades[row['followed'] as String] = 'following';
+          }
+        });
+      }
+    } catch (_) {
+      /* O mural continua disponível offline. */
+    }
+  }
+
+  Future<void> _amizadeDuelo(String target) async {
+    if (!_contaObrigatoria() || _amigosOcupados.contains(target)) return;
+    setState(() => _amigosOcupados.add(target));
+    try {
+      final ativo = _amizades[target] != 'following';
+      await ServicoFeed().seguir(target, ativo);
+      if (mounted) {
+        setState(() => _amizades[target] = ativo ? 'following' : 'none');
+      }
+      await _carregarAmizades();
+    } catch (e) {
+      if (mounted) _toast(ServicoSocial.erro(e));
+    } finally {
+      if (mounted) setState(() => _amigosOcupados.remove(target));
+    }
+  }
+
+  bool _pacoteDisponivel = false;
+  int? _totalTrofeus;
+  Future<void> _atualizarConquistas() async {
+    if (_guest || _consultandoConquistas || _excluindoConta) return;
+    _consultandoConquistas = true;
+    try {
+      final pages = await Future.wait([
+        ServicoCompeticao().ler('strider_achievements'),
+        ServicoCompeticao().ler('strider_rpg_trophies'),
+      ]);
+      if (!mounted || ServicoArmazenamento.contaAtual != _conta) return;
+      setState(
+        () => _totalTrofeus = pages
+            .expand((p) => (p['items'] as List? ?? []))
+            .where((t) => t['unlocked'] == true && trofeuAtivo(t as Map))
+            .map((t) => t['id'])
+            .toSet()
+            .length,
+      );
+      final pack = await _social.client.rpc('strider_my_frame_pack');
+      if (!mounted || ServicoArmazenamento.contaAtual != _conta) return;
+      setState(() => _pacoteDisponivel = pack == true);
+      await _conquistas.registrar([
+        for (final page in pages)
+          for (final item in (page['items'] as List? ?? []))
+            Map<String, dynamic>.from(item as Map),
+      ]);
+      await _mostrarConquistas();
+    } catch (_) {
+      // Apresentação é opcional: nenhuma falha de rede bloqueia o salvamento local.
+    } finally {
+      _consultandoConquistas = false;
+    }
+  }
+
+  Future<void> _mostrarConquistas() async {
+    if (!mounted ||
+        !_active ||
+        _fluxoTreino ||
+        _celebrando ||
+        _prestigiando ||
+        _excluindoConta ||
+        ServicoArmazenamento.contaAtual != _conta ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    final items = _conquistas.pendentes;
+    if (items.isEmpty) return;
+    _celebrando = true;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => CelebracaoTrofeus(trofeus: items),
+      );
+      await _conquistas.confirmar(items.map((e) => e['id'] as String).toSet());
+    } finally {
+      _celebrando = false;
     }
   }
 
@@ -213,17 +416,17 @@ class _TelaDashboardState extends State<TelaDashboard>
         context: context,
         builder: (c) => AlertDialog(
           title: Text('Ativar Prestígio ${progressao.prestigio + 1}?'),
-          content: const Text(
+          content: const TextoStrider(
             'A quilometragem da jornada e sua patente recomeçam do zero. Seus quilômetros de carreira, corridas, moedas, troféus e molduras serão preservados. Você receberá uma nova estrela no avatar.',
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c, false),
-              child: const Text('CANCELAR'),
+              child: const TextoStrider('CANCELAR'),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(c, true),
-              child: const Text('ATIVAR'),
+              child: const TextoStrider('ATIVAR'),
             ),
           ],
         ),
@@ -233,7 +436,7 @@ class _TelaDashboardState extends State<TelaDashboard>
           ServicoArmazenamento.contaAtual != account) {
         return;
       }
-      await _social.client.rpc(
+      final progressoSalvo = await _social.client.rpc(
         'strider_activate_prestige',
         params: {
           'p_request': const Uuid().v4(),
@@ -244,10 +447,15 @@ class _TelaDashboardState extends State<TelaDashboard>
       await _local();
       await _refresh();
       if (mounted && ServicoArmazenamento.contaAtual == account) {
-        _toast(
-          progressao.prestigio == 4
-              ? 'Prestígio 5! Moldura Imortal liberada no inventário.'
-              : 'Prestígio ativado! Uma nova jornada começa.',
+        final salvo = progressoSalvo as Map;
+        await celebrarProgressao(
+          context,
+          progresso: ProgressaoCorrida(
+            kmCarreira: (salvo['km_total'] as num).toDouble(),
+            kmBase: (salvo['prestige_base_km'] as num).toDouble(),
+            prestigio: (salvo['prestige'] as num).toInt(),
+          ),
+          novoPrestigio: true,
         );
       }
     } catch (e) {
@@ -288,6 +496,23 @@ class _TelaDashboardState extends State<TelaDashboard>
       _toast('Convite inválido.');
       return;
     }
+    if (uri.host == 'training') {
+      await _abrirPlanilhas(sessao: id);
+      return;
+    }
+    if (uri.host == 'post') {
+      await abrirPublicacao(context, ServicoFeed(), {'id': id});
+      return;
+    }
+    if (uri.host == 'profile') {
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => PerfilCorredor(id: id, service: ServicoFeed()),
+        ),
+      );
+      return;
+    }
     if (uri.host == 'duel') {
       await Navigator.push(
         context,
@@ -295,16 +520,13 @@ class _TelaDashboardState extends State<TelaDashboard>
       );
     } else {
       try {
-        final h = await _social.hub();
-        final c = (h['clans'] as List).where((c) => c['id'] == id).toList();
-        if (c.isEmpty) throw StateError('Clã não encontrado.');
+        final clan = await ServicoFeed().pagina('strider_public_clan', {
+          'p_clan': id,
+        });
         if (!mounted) return;
         await Navigator.push(
           context,
-          MaterialPageRoute(
-            builder: (_) =>
-                TelaClan(clan: Map<String, dynamic>.from(c.first as Map)),
-          ),
+          MaterialPageRoute(builder: (_) => TelaClan(clan: clan)),
         );
       } catch (e) {
         _toast(ServicoSocial.erro(e));
@@ -320,24 +542,271 @@ class _TelaDashboardState extends State<TelaDashboard>
       )
       .toList();
   bool _temStory(String? id) => _ativas.any((s) => s['owner_id'] == id);
-  Future<void> _gps() async {
-    final result = await Navigator.push<Map<String, dynamic>>(
-      context,
-      MaterialPageRoute(builder: (_) => const TelaGps()),
-    );
-    if (!mounted) return;
-    _refresh();
-    if (result?['idCorrida'] != null &&
-        result?['atividadeEditada'] != true &&
-        !_guest) {
-      await Navigator.push(
-        context,
-        MaterialPageRoute<bool>(
-          builder: (_) =>
-              TelaPublicarCorrida(runId: result!['idCorrida'] as String),
-        ),
-      );
+  Future<void> _atualizarPlanilhas() async {
+    if (_guest || _consultandoPlanilhas) return;
+    _consultandoPlanilhas = true;
+    try {
+      final servico = ServicoPlanilhas(_conta);
+      final locais = await servico.listar(apenasLocal: true);
+      if (!mounted || ServicoArmazenamento.contaAtual != _conta) return;
+      if (locais.isNotEmpty) {
+        final local = locais.where((p) => !p.encerrado).firstOrNull;
+        setState(() => _proximoTreino = local?.proximo(DateTime.now()));
+      }
+      if (!await servico.verificarAcesso()) {
+        if (mounted) setState(() => _proximoTreino = null);
+        return;
+      }
+      final planos = await servico.listar();
+      if (!mounted || ServicoArmazenamento.contaAtual != _conta) return;
+      final plano = planos.where((p) => !p.encerrado).firstOrNull;
+      setState(() => _proximoTreino = plano?.proximo(DateTime.now()));
+    } catch (_) {
+      // Um problema de sincronização da planilha não bloqueia o painel.
+    } finally {
+      _consultandoPlanilhas = false;
     }
+  }
+
+  Future<void> _abrirPlanilhas({String? sessao}) async {
+    if (!_contaObrigatoria()) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TelaPlanilhas(
+          conta: _conta,
+          sessao: sessao,
+          iniciar: (treino, salvar) =>
+              _gps(treino: treino, salvarTreino: salvar),
+        ),
+      ),
+    );
+    if (mounted) unawaited(_atualizarPlanilhas());
+  }
+
+  Future<void> _gps({
+    TreinoPlanilha? treino,
+    Future<void> Function(Map<String, dynamic>)? salvarTreino,
+  }) async {
+    if (_fluxoTreino) return;
+    _fluxoTreino = true;
+    final locaisAntes = _guest
+        ? _trofeusLocais()
+              .where((t) => t['unlocked'] == true)
+              .map((t) => t['id'])
+              .toSet()
+        : <dynamic>{};
+    final progressoAntes = _dados == null
+        ? null
+        : ProgressaoCorrida.fromMap(_dados!);
+    final kmAntes = (_dados?['kmTotal'] as num? ?? 0).toDouble();
+    unawaited(_atualizarConquistas());
+    try {
+      await _conquistas.registrar([
+        for (final f in EstiloMoldura.catalogo.where(
+          (f) => f.km != null && kmAntes >= f.km!,
+        ))
+          {
+            'id': 'frame-${f.id}',
+            'frame': f.id,
+            'title': 'Moldura ${f.nome}',
+            'unlocked': true,
+          },
+      ], silencioso: true);
+    } catch (_) {
+      /* Feedback não bloqueia o treino. */
+    }
+    final pendentesAntes = _conquistas.pendentes.map((t) => t['id']).toSet();
+    try {
+      if (!mounted) return;
+      final result = await Navigator.push<Map<String, dynamic>>(
+        context,
+        MaterialPageRoute(builder: (_) => TelaGps(treino: treino)),
+      );
+      if (!mounted) return;
+      if (result?['idCorrida'] != null) {
+        if (result?['training_id'] is String) {
+          try {
+            if (salvarTreino != null && result!['training_id'] == treino?.id) {
+              await salvarTreino(result);
+            } else {
+              await ServicoPlanilhas(_conta).registrarResultado(result!);
+            }
+          } catch (erro) {
+            debugPrint(
+              'Falha ao associar a corrida à planilha: ${erro.runtimeType}',
+            );
+          }
+          if (!mounted) return;
+        }
+        String? motivacao;
+        if ((result?['resumo'] as Map?)?['atividade']?['activity_type'] !=
+            'cycle') {
+          var historico = <Map<String, dynamic>>[];
+          if (ServicoArmazenamento.contaAtual == _conta) {
+            try {
+              historico = await ServicoArmazenamento.carregarCorridas(
+                incluirOcultas: true,
+              );
+            } catch (_) {
+              // O resumo ainda aparece com uma mensagem sem contagem.
+            }
+          }
+          if (!mounted || ServicoArmazenamento.contaAtual != _conta) return;
+          motivacao = mensagemMotivacaoCorrida(
+            context,
+            historico,
+            result!['idCorrida'] as String,
+            DateTime.now(),
+          );
+        }
+        await showDialog<void>(
+          context: context,
+          barrierColor: const Color(0xCC0A0A0A),
+          builder: (_) => TreinoConcluido(
+            km: result?['km'] as num? ?? 0,
+            tempo: result?['duracao'] as String? ?? '',
+            pace: result?['pace'] as String? ?? '',
+            kcal: result?['kcal'] as String? ?? '—',
+            motivacao: motivacao,
+            onCompartilhar: result?['resumo'] is Map
+                ? () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => TelaCompartilharAtividade(
+                        atividade: Map<String, dynamic>.from(
+                          result!['resumo'] as Map,
+                        ),
+                      ),
+                    ),
+                  )
+                : null,
+          ),
+        );
+        if (!mounted) return;
+        if (progressoAntes != null &&
+            ServicoArmazenamento.contaAtual == _conta &&
+            (result?['resumo'] as Map?)?['atividade']?['activity_type'] !=
+                'cycle') {
+          await _local();
+          if (!mounted || ServicoArmazenamento.contaAtual != _conta) return;
+          final progressoDepois = ProgressaoCorrida.fromMap(_dados!);
+          if (progressoAntes.prestigio == progressoDepois.prestigio &&
+              progressoDepois.patenteAtual.index >
+                  progressoAntes.patenteAtual.index) {
+            await celebrarProgressao(context, progresso: progressoDepois);
+            if (!mounted || ServicoArmazenamento.contaAtual != _conta) return;
+          }
+        }
+        final contaResumo = ServicoArmazenamento.contaAtual;
+        final futuras = _conquistasAposCorrida(
+          kmAntes,
+          pendentesAntes,
+          locaisAntes,
+          contaResumo,
+        );
+        if (result?['resumo'] is Map) {
+          await Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => DetalhesCorrida(
+                Map<String, dynamic>.from(result!['resumo'] as Map),
+                onPublicar: _guest
+                    ? null
+                    : () => _publicarCorrida(result['idCorrida'] as String),
+                conquistasFuturas: futuras,
+                onConquistasExibidas: (novas) {
+                  if (ServicoArmazenamento.contaAtual == contaResumo) {
+                    unawaited(
+                      _conquistas.confirmar(
+                        novas.map((t) => t['id'] as String).toSet(),
+                      ),
+                    );
+                  }
+                },
+              ),
+            ),
+          );
+          if (!mounted) return;
+        }
+      }
+      if (!mounted) return;
+      _refresh();
+      if (result?['idCorrida'] != null &&
+          result?['atividadeEditada'] != true &&
+          !_guest) {
+        await Navigator.push(
+          context,
+          MaterialPageRoute<bool>(
+            builder: (_) =>
+                TelaPublicarCorrida(runId: result!['idCorrida'] as String),
+          ),
+        );
+      }
+    } finally {
+      _fluxoTreino = false;
+      if (mounted) unawaited(_mostrarConquistas());
+      if (mounted) unawaited(_atualizarConquistas());
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _conquistasAposCorrida(
+    double kmAntes,
+    Set<dynamic> pendentesAntes,
+    Set<dynamic> locaisAntes,
+    String conta,
+  ) async {
+    final novas = <Map<String, dynamic>>[];
+    try {
+      await ServicoArmazenamento.sincronizar().timeout(
+        const Duration(seconds: 12),
+      );
+      if (!mounted || ServicoArmazenamento.contaAtual != conta) return novas;
+      await _local();
+      await _atualizarConquistas();
+      if (!mounted || ServicoArmazenamento.contaAtual != conta) return novas;
+      novas.addAll(
+        _conquistas.pendentes.where((t) => !pendentesAntes.contains(t['id'])),
+      );
+      if (_guest) {
+        novas.addAll(
+          _trofeusLocais().where(
+            (t) => t['unlocked'] == true && !locaisAntes.contains(t['id']),
+          ),
+        );
+      }
+      final kmDepois = _guest
+          ? ((await ServicoArmazenamento.carregarDados())['kmTotal'] as num)
+          : ((await _social.client
+                    .from('strider_profiles')
+                    .select('km_total')
+                    .eq('user_id', _social.uid!)
+                    .single()
+                    .timeout(const Duration(seconds: 10)))['km_total']
+                as num);
+      for (final frame in EstiloMoldura.catalogo.where((f) => f.km != null)) {
+        if (kmAntes < frame.km! && kmDepois >= frame.km!) {
+          novas.add({
+            'id': 'frame-${frame.id}',
+            'frame': frame.id,
+            'title': 'Moldura ${frame.nome}',
+          });
+        }
+      }
+    } catch (_) {
+      /* A sincronização posterior apresenta conquistas confirmadas. */
+    }
+
+    if (ServicoArmazenamento.contaAtual != conta) return [];
+    try {
+      await _conquistas.registrar([
+        for (final t in novas.where((t) => t['frame'] != null))
+          {...t, 'unlocked': true},
+      ]);
+    } catch (_) {
+      /* A tela ainda pode apresentar o resultado confirmado. */
+    }
+    if (mounted) unawaited(_mostrarConquistas());
+    return novas;
   }
 
   Future<void> _excluirConta() async {
@@ -399,11 +868,7 @@ class _TelaDashboardState extends State<TelaDashboard>
     );
     if (abertos.isNotEmpty) {
       final duelo = abertos.first;
-      await compartilharConvite(
-        origin,
-        duel: duelo['id'] as String,
-        stake: (duelo['stake'] as num?)?.toInt(),
-      );
+      await compartilharConvite(origin, duel: duelo['id'] as String);
       return;
     }
     final box = origin.findRenderObject() as RenderBox?;
@@ -419,6 +884,262 @@ class _TelaDashboardState extends State<TelaDashboard>
     );
   }
 
+  Future<void> _prepararDicaStri() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (mounted && !_striAberto && prefs.getBool(_dicaStriVista) != true) {
+        setState(() => _mostrarDicaStri = true);
+      }
+    } catch (_) {
+      // O acesso ao chat continua disponível.
+    }
+  }
+
+  Future<void> _dispensarDicaStri() async {
+    if (_mostrarDicaStri) setState(() => _mostrarDicaStri = false);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_dicaStriVista, true);
+    } catch (_) {
+      // A preferência pode ser persistida na próxima abertura.
+    }
+  }
+
+  Future<ContextoStri> _contextoStri(String texto) async {
+    if (ServicoArmazenamento.contaAtual != _conta) return const ContextoStri();
+    final pergunta = normalizarStri(texto);
+    final d = _dados;
+    final buscaTreino = RegExp(
+      r'\b(?:treino de hoje|proximo treino|meu treino|qual treino)\b',
+    ).hasMatch(pergunta);
+    String? treino, sincronizacao;
+    if (buscaTreino && !_guest) {
+      final locais = await ServicoPlanilhas(
+        _conta,
+      ).listar(apenasLocal: true).timeout(const Duration(seconds: 3));
+      if (!mounted || ServicoArmazenamento.contaAtual != _conta) {
+        return const ContextoStri();
+      }
+      final ativo = locais.where((p) => !p.encerrado).firstOrNull;
+      final agora = DateTime.now();
+      final proximo = ativo?.proximo(agora);
+      if (proximo != null) {
+        final quando = diaPlanilha(proximo.data) == diaPlanilha(agora)
+            ? 'hoje'
+            : '${proximo.data.day.toString().padLeft(2, '0')}/${proximo.data.month.toString().padLeft(2, '0')}';
+        final hora =
+            '${proximo.data.hour.toString().padLeft(2, '0')}:${proximo.data.minute.toString().padLeft(2, '0')}';
+        treino =
+            'Seu próximo treino é ${proximo.tipo}, $quando às $hora. Abra a ficha para conferir as etapas.';
+      }
+    }
+    final buscaSync = RegExp(
+      r'\b(?:sincronizou|sincronizacao|sincronizar|salvou|sumiu|nao apareceu)\b',
+    ).hasMatch(pergunta);
+    if (buscaSync &&
+        RegExp(r'\b(?:corrida|atividade|dados|gps)\b').hasMatch(pergunta)) {
+      sincronizacao = await _situacaoCorridaStri();
+    }
+    if (ServicoArmazenamento.contaAtual != _conta) return const ContextoStri();
+    return ContextoStri(
+      progressao: d == null ? null : ProgressaoCorrida.fromMap(d),
+      treino: treino,
+      sincronizacao: sincronizacao,
+    );
+  }
+
+  Future<String> _situacaoCorridaStri() async {
+    final corridas = await ServicoArmazenamento.carregarCorridas().timeout(
+      const Duration(seconds: 3),
+    );
+    if (corridas.isEmpty) {
+      return 'Ainda não encontrei atividades salvas neste aparelho. Confira Minhas Atividades.';
+    }
+    if (_guest) {
+      return 'Sua última atividade está salva no aparelho. Você está no modo visitante.';
+    }
+    final id = corridas.first['id'];
+    if (id is! String) {
+      return 'Sua última atividade aparece no aparelho. Confira os detalhes em Minhas Atividades.';
+    }
+    final fila = await ServicoArmazenamento.operacoesPendentes().timeout(
+      const Duration(seconds: 3),
+    );
+    final envios = fila.where((op) {
+      if (op['tipo'] == 'run') return op['chave'] == id;
+      if (op['tipo'] != 'activity' || op['dados'] is! String) return false;
+      final dados = jsonDecode(op['dados']! as String);
+      return dados is Map && dados['id'] == id;
+    });
+    if (envios.any((op) => op['erro'] != null)) {
+      return 'Sua última corrida está salva no aparelho. O envio dessa corrida precisa de revisão.';
+    }
+    if (envios.isNotEmpty) {
+      return 'Sua última corrida está salva no aparelho e aguarda sincronização.';
+    }
+    final estado = ServicoArmazenamento.estadoSync.value;
+    return estado.conta == _conta &&
+            estado.ultimaSincronizacao != null &&
+            estado.aviso == null &&
+            !estado.sincronizando
+        ? 'Sua última atividade aparece no histórico e não encontrei envio de corrida pendente para ela.'
+        : 'Sua última atividade aparece no histórico. Não tenho confirmação recente do servidor para essa corrida.';
+  }
+
+  Future<void> _abrirStri({bool manual = false}) async {
+    if (_striAberto) return;
+    _striAberto = true;
+    final conta = _conta;
+    unawaited(_dispensarDicaStri());
+    try {
+      final destino = await showModalBottomSheet<DestinoStri>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        showDragHandle: true,
+        clipBehavior: Clip.antiAlias,
+        builder: (_) => FractionallySizedBox(
+          heightFactor: .94,
+          child: TelaStri(
+            abrirManual: manual,
+            conta: conta,
+            contexto: (pergunta) async {
+              if (ServicoArmazenamento.contaAtual != conta) {
+                return const ContextoStri();
+              }
+              final resposta = await _contextoStri(pergunta);
+              return ServicoArmazenamento.contaAtual == conta
+                  ? resposta
+                  : const ContextoStri();
+            },
+          ),
+        ),
+      );
+      if (destino != null &&
+          mounted &&
+          ServicoArmazenamento.contaAtual == conta) {
+        await _abrirDestinoStri(destino);
+      }
+    } finally {
+      _striAberto = false;
+    }
+  }
+
+  Future<void> _abrirDestinoStri(DestinoStri destino) async {
+    if (_minhaContaAberta &&
+        const {
+          DestinoStri.inicio,
+          DestinoStri.feed,
+          DestinoStri.duelos,
+          DestinoStri.clas,
+          DestinoStri.ranking,
+          DestinoStri.perfil,
+        }.contains(destino)) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    }
+    final dados = _dados;
+    Future<void> abrir(Widget tela) => Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute(builder: (_) => tela));
+    switch (destino) {
+      case DestinoStri.inicio:
+        _selecionarAba(0);
+      case DestinoStri.corrida:
+        await _gps();
+      case DestinoStri.semana:
+        await abrir(DetalhesSemana(corridas: _corridas));
+      case DestinoStri.atividades:
+        await _minhasAtividades();
+      case DestinoStri.planilhas:
+        await _abrirPlanilhas();
+      case DestinoStri.proximoTreino:
+        if (!_contaObrigatoria()) return;
+        var proximo = _proximoTreino;
+        try {
+          final planos = await ServicoPlanilhas(
+            _conta,
+          ).listar(apenasLocal: true).timeout(const Duration(seconds: 3));
+          final ativo = planos.where((p) => !p.encerrado).firstOrNull;
+          proximo = ativo?.proximo(DateTime.now());
+        } catch (_) {
+          // Quando a consulta local falha, use a sessão já exibida na Início.
+        }
+        if (mounted && ServicoArmazenamento.contaAtual == _conta) {
+          await _abrirPlanilhas(sessao: proximo?.id);
+        }
+      case DestinoStri.feed:
+        _selecionarAba(1);
+      case DestinoStri.duelos:
+        _selecionarAba(2);
+      case DestinoStri.criarDuelo:
+        await _novoDuelo();
+      case DestinoStri.historicoDuelos:
+        if (_contaObrigatoria()) await abrir(HistoricoDuelos(user: _conta));
+      case DestinoStri.clas:
+        _selecionarAba(4);
+      case DestinoStri.criarCla:
+        await _novaEquipe();
+      case DestinoStri.ranking:
+        _selecionarAba(3);
+      case DestinoStri.perfil:
+        _selecionarAba(5);
+      case DestinoStri.editarPerfil:
+        await _editar();
+      case DestinoStri.amigos:
+        _abrirAmigos();
+      case DestinoStri.patentes:
+        if (dados == null) {
+          _toast('O progresso do perfil ainda está carregando.');
+        } else {
+          await abrir(
+            HierarquiaPatentes(progressao: ProgressaoCorrida.fromMap(dados)),
+          );
+        }
+      case DestinoStri.trofeus:
+        final locais = _guest
+            ? itensLocaisEstanteStrider(_trofeusLocais())
+            : null;
+        await abrir(
+          TelaEstanteTrofeus(
+            itensIniciais: locais,
+            carregar: () async =>
+                locais ?? await carregarEstanteStrider(ServicoFeed(), _conta),
+          ),
+        );
+      case DestinoStri.molduras:
+        await abrir(const TelaMolduras());
+      case DestinoStri.loja:
+        await _abrirStore();
+      case DestinoStri.planos:
+        await abrir(const TelaPlanos());
+      case DestinoStri.notificacoes:
+        if (_contaObrigatoria()) await abrir(const TelaNotificacoes());
+      case DestinoStri.configuracoes:
+        if (dados == null) {
+          _toast(
+            'As configurações estarão disponíveis quando o perfil carregar.',
+          );
+        } else {
+          _configPerfil(dados);
+        }
+      case DestinoStri.dadosFisicos:
+        if (_contaObrigatoria() && dados != null) {
+          await abrir(
+            TelaDadosFisicos(inicial: DadosFisicos.fromMap(dados['fisico'])),
+          );
+          if (mounted) await _refresh();
+        }
+      case DestinoStri.privacidade:
+        await abrir(const TelaPrivacidade());
+      case DestinoStri.login:
+        if (_guest) {
+          _contaObrigatoria();
+        } else if (dados != null) {
+          _configPerfil(dados);
+        }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final d = _dados;
@@ -428,47 +1149,58 @@ class _TelaDashboardState extends State<TelaDashboard>
         absorbing: _excluindoConta,
         child: Scaffold(
           appBar: AppBar(
-            title: const Row(
-              children: [
-                EmblemaStrider(size: 30),
-                SizedBox(width: 12),
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      'STRIDER',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 3,
-                        fontSize: 17,
+            leadingWidth: _aba == 0 ? 64 : null,
+            leading: _aba == 0 && d != null
+                ? Center(
+                    child: Semantics(
+                      button: true,
+                      label: mensagemStrider(context, 'Minha conta'),
+                      child: Tooltip(
+                        message: mensagemStrider(context, 'Minha conta'),
+                        child: InkWell(
+                          onTap: _abrirMinhaConta,
+                          customBorder: const CircleBorder(),
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: StriderAvatar(
+                              avatar: d['avatar'] as String,
+                              radius: 19,
+                              frameId: d['molduraEquipada'] as String?,
+                              prestigio: (d['prestigio'] as num?)?.toInt() ?? 0,
+                              seloPrestigio3D: true,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-              ],
+                  )
+                : const Center(child: EmblemaBoasVindas(size: 32)),
+            centerTitle: true,
+            titleSpacing: 4,
+            title: Image.asset(
+              'assets/brand/strider-wordmark.png',
+              width: 92,
+              height: 24,
+              fit: BoxFit.contain,
+              semanticLabel: 'Strider',
             ),
             actions: [
-              if (d != null)
-                TextButton.icon(
-                  onPressed: _loja,
-                  icon: const Icon(
-                    Icons.toll,
-                    color: StriderUI.amber,
-                    size: 18,
-                  ),
-                  label: Text(
-                    '${d['moedas']}',
-                    style: const TextStyle(
-                      color: StriderUI.amber,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
+              if (_aba == 5) ...[
+                IconButton(
+                  tooltip: mensagemStrider(context, 'Buscar corredores'),
+                  onPressed: _abrirAmigos,
+                  icon: const Icon(Icons.person_search_outlined),
                 ),
-              if (_aba == 0) IconeLojaDestaque(onPressed: _abrirStore),
-              IconButton(
-                onPressed: _refresh,
-                icon: const Icon(Icons.refresh, size: 20),
-              ),
+                IconButton(
+                  tooltip: mensagemStrider(context, 'Configurações'),
+                  onPressed: d == null ? null : () => _configPerfil(d),
+                  icon: const Icon(Icons.settings_outlined),
+                ),
+              ],
+              if (_aba == 0) ...[
+                IconeLojaDestaque(onPressed: _abrirStore),
+                if (!_guest) SinoNotificacoes(key: ValueKey(_social.uid)),
+              ],
             ],
             bottom: PreferredSize(
               preferredSize: const Size.fromHeight(28),
@@ -476,7 +1208,7 @@ class _TelaDashboardState extends State<TelaDashboard>
                 valueListenable: ServicoArmazenamento.estadoSync,
                 builder: (context, s, _) => Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
+                  child: TextoStrider(
                     _guest
                         ? 'Visitante · salvo neste aparelho'
                         : s.sincronizando
@@ -486,7 +1218,9 @@ class _TelaDashboardState extends State<TelaDashboard>
                         : s.aviso != null
                         ? 'Offline · salvo neste aparelho'
                         : s.pendentes > 0
-                        ? '${s.pendentes} envios pendentes'
+                        ? mensagemStrider(context, '{count} envios pendentes', {
+                            'count': s.pendentes,
+                          })
                         : 'Dados sincronizados',
                     style: const TextStyle(color: Colors.white38, fontSize: 10),
                   ),
@@ -510,6 +1244,7 @@ class _TelaDashboardState extends State<TelaDashboard>
               : RefreshIndicator(
                   onRefresh: _refresh,
                   child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(22, 18, 22, 112),
                     children: [
                       if (_error != null)
@@ -518,68 +1253,85 @@ class _TelaDashboardState extends State<TelaDashboard>
                           child: Text(
                             _error!,
                             style: const TextStyle(
-                              color: StriderUI.amber,
+                              color: StriderUI.emphasis,
                               fontSize: 11,
                             ),
                           ),
                         ),
-                      ...switch (_aba) {
+                      ...(switch (_aba) {
                         0 => _home(d),
                         4 => _grupos(),
                         2 => _arena(),
                         _ => _perfil(d),
-                      },
+                      }).map(
+                        (child) => _aba == 0 || _aba == 5
+                            ? ContornosDestacados(child: child)
+                            : child,
+                      ),
                     ],
                   ),
                 ),
           floatingActionButton: StriderBotaoCorrida(onPressed: _gps),
           floatingActionButtonLocation:
               FloatingActionButtonLocation.centerDocked,
-          bottomNavigationBar: StriderBottomBar(
-            selectedIndex: _aba,
-            onDestinationSelected: (i) {
-              if (_guest && (i == 1 || i == 3)) {
-                _contaObrigatoria();
-                return;
-              }
-              setState(() => _aba = i);
-            },
-          ),
+          bottomNavigationBar: _guest
+              ? StriderBottomBar(
+                  selectedIndex: _aba,
+                  onDestinationSelected: _selecionarAba,
+                )
+              : BarraAbasComContadores(
+                  key: ValueKey(_conta),
+                  conta: _conta,
+                  servico: _contadoresAbas,
+                  indice: _aba,
+                  onSelecionar: _selecionarAba,
+                ),
         ),
       ),
     );
   }
 
-  void _abrirFeed() {
-    if (!_contaObrigatoria()) return;
-    Navigator.push(
-      context,
-      MaterialPageRoute<void>(builder: (_) => const TelaFeed()),
-    );
+  void _selecionarAba(int indice) {
+    if (_guest && (indice == 1 || indice == 3)) {
+      _contaObrigatoria();
+      return;
+    }
+    setState(() => _aba = indice);
   }
 
-  Future<void> _carregarPlano() async {
-    if (_guest) return;
-    try {
-      final plano = await ServicoCompeticao().plano();
-      if (mounted && ServicoArmazenamento.contaAtual == _conta) {
-        setState(() => _plano = plano);
-      }
-    } catch (_) {
-      /* Falha no plano não bloqueia histórico, corrida ou comunidade. */
+  Future<void> _atalhoAmigos() async {
+    final result = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => ConviteAmigosSheet(onCompartilhar: _compartilharApp),
+    );
+    if (!mounted) return;
+    if (result == 'amigos') {
+      _abrirAmigos();
     }
   }
 
-  Future<void> _abrirPlanos() async {
-    if (!_contaObrigatoria()) return;
-    await Navigator.push(
-      context,
-      MaterialPageRoute<void>(builder: (_) => const TelaPlanos()),
+  Future<void> _compartilharApp(BuildContext origin) async {
+    final nome = (_dados?['nome'] as String?)?.trim();
+    final apresentacao = nome == null || nome.isEmpty
+        ? ''
+        : 'Procure por $nome em Encontrar corredores. ';
+    final box = origin.findRenderObject() as RenderBox?;
+    await SharePlus.instance.share(
+      ShareParams(
+        text:
+            'Vem correr comigo no Strider! 🏃⚡ $apresentacao'
+            'Vamos conquistar novos quilômetros juntos.\n'
+            'https://play.google.com/store/apps/details?id=com.felipegouvea.strider',
+        sharePositionOrigin: box == null
+            ? null
+            : box.localToGlobal(Offset.zero) & box.size,
+      ),
     );
-    if (mounted) {
-      await _carregarPlano();
-      _refresh();
-    }
   }
 
   void _abrirAmigos() {
@@ -598,7 +1350,10 @@ class _TelaDashboardState extends State<TelaDashboard>
         .where(
           (r) =>
               (r['atividade'] as Map?)?['activity_type'] != 'cycle' &&
-              !DateTime.parse(r['data'] as String).isBefore(start),
+              !DateTime.parse(r['data'] as String).toLocal().isBefore(start) &&
+              DateTime.parse(
+                r['data'] as String,
+              ).toLocal().isBefore(start.add(const Duration(days: 7))),
         )
         .toList();
     final km = semana.fold<double>(
@@ -610,209 +1365,106 @@ class _TelaDashboardState extends State<TelaDashboard>
       (a, r) => a + (r['segundosTotais'] as int),
     );
     return [
-      Padding(
-        padding: const EdgeInsets.only(bottom: 20),
-        child: OutlinedButton.icon(
-          onPressed: _abrirFeed,
-          icon: const Icon(Icons.dynamic_feed_outlined),
-          label: const Padding(
-            padding: EdgeInsets.symmetric(vertical: 14),
-            child: Text('FEED DE CORRIDAS'),
+      ...[
+        ConviteStri(
+          onTap: _abrirStri,
+          mostrarAjuda: _mostrarDicaStri,
+          onDispensar: _mostrarDicaStri ? _dispensarDicaStri : null,
+        ),
+        const SizedBox(height: 12),
+      ],
+      ResumoHome(
+        mostrarIdentidade: false,
+        nome: d['nome'] as String,
+        avatar: d['avatar'] as String,
+        moldura: d['molduraEquipada'] as String?,
+        progressao: ProgressaoCorrida.fromMap(d),
+        kmSemana: km,
+        corridasSemana: semana.length,
+        paceSemana: paceTexto(km > 0 ? seconds / km : null),
+        tempoSemana: tempoAtivo(seconds),
+        onSemana: () => Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => DetalhesSemana(corridas: _corridas),
           ),
         ),
-      ),
-      Row(
-        children: [
-          GestureDetector(
-            onTap: _editar,
-            child: StriderAvatar(
-              avatar: d['avatar'] as String,
-              prestigio: (d['prestigio'] as num?)?.toInt() ?? 0,
-              frameId: d['molduraEquipada'] as String?,
-              frame: StriderUI.corMoldura(d['molduraEquipada'] as String?),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'PRONTO PARA IR ALÉM?',
-                  style: TextStyle(
-                    fontSize: 9,
-                    color: Colors.white38,
-                    letterSpacing: 1.5,
-                  ),
+        resumoConquistas:
+            '${_totalTrofeus ?? '—'} troféus • ${EstiloMoldura.catalogo.where((m) => m.id != 'Padrao' && m.liberada(d['kmTotal'] as num, _pacoteDisponivel)).length} molduras desbloqueadas',
+        onConquistas: () => Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => Scaffold(
+              appBar: AppBar(title: const TextoStrider('Suas Conquistas')),
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(18),
+                child: GaleriaConquistas(
+                  localTrofeus: _guest ? _trofeusLocais() : null,
+                  visitante: _guest,
+                  onEquipar: _local,
                 ),
-                Text(
-                  d['nome'] as String,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 19,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 24),
-      PremiumCard(
-        child: Stack(
-          children: [
-            const Positioned(
-              right: -10,
-              top: -5,
-              child: Icon(
-                Icons.directions_run_rounded,
-                size: 160,
-                color: Color(0x1119A94D),
               ),
             ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'SUA SEMANA EM MOVIMENTO',
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: StriderUI.green,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                RichText(
-                  text: TextSpan(
-                    style: StriderUI.number.copyWith(
-                      fontFamily: 'Montserrat',
-                      fontSize: 68,
-                    ),
-                    children: [
-                      TextSpan(text: km.toStringAsFixed(1)),
-                      const TextSpan(
-                        text: ' km',
-                        style: TextStyle(
-                          fontSize: 20,
-                          color: Colors.white38,
-                          letterSpacing: 0,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 22),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Metrica('${semana.length}', 'corridas'),
-                    Metrica(
-                      paceTexto(km > 0 ? seconds / km : null),
-                      'pace médio',
-                      color: StriderUI.cyan,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  tempoAtivo(seconds),
-                  style: const TextStyle(color: Colors.white38, fontSize: 11),
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
-      ).animate().fadeIn(duration: 350.ms).slideY(begin: .04),
-      const SizedBox(height: 24),
-      BannerLojaStrider(onPressed: _abrirStore),
-      const SizedBox(height: 24),
-      if (_plano != null) ...[
-        BannerPro(plan: _plano!, onPressed: _abrirPlanos),
-        const SizedBox(height: 24),
-      ],
+        onEditar: _editar,
+        onLoja: _abrirStore,
+        onClas: () => _selecionarAba(4),
+        estante: (builder) => AtalhoEstanteTrofeus(
+          key: ValueKey('estante-inicio-$_conta'),
+          user: _guest ? null : _social.uid,
+          trofeusLocais: _guest ? _trofeusLocais() : null,
+          builder: builder,
+        ),
+      ),
       const SizedBox(height: 12),
       PremiumCard(
-        accent: StriderUI.cyan,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'VOCÊ NÃO CORRE SOZINHO.',
-              style: TextStyle(
-                fontWeight: FontWeight.w900,
-                fontSize: 23,
-                height: 1.15,
-              ),
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              'Encontre sua equipe. Transforme quilômetros em conquista coletiva.',
-              style: TextStyle(color: Colors.white54, fontSize: 12),
-            ),
-            const SizedBox(height: 12),
-            TextButton(
-              onPressed: () => setState(() => _aba = 4),
-              child: const Text('EXPLORAR CLÃS →'),
-            ),
-          ],
+        child: ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(
+            Icons.calendar_month_outlined,
+            color: Color(0xFFEFEFEF),
+          ),
+          title: const TextoStrider('Planilhas Strider'),
+          subtitle: TextoStrider(
+            _proximoTreino == null
+                ? 'Treinos guiados e calendário'
+                : '${mensagemStrider(context, 'Próximo treino')} · ${mensagemStrider(context, _proximoTreino!.tipo)}',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => _abrirPlanilhas(sessao: _proximoTreino?.id),
         ),
-      ),
-      const SizedBox(height: 24),
-      Row(
-        children: [
-          Expanded(
-            child: PremiumCard(
-              padding: const EdgeInsets.all(16),
-              child: Metrica(
-                ProgressaoCorrida.fromMap(d).kmJornada.toStringAsFixed(1),
-                'km da jornada',
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: PremiumCard(
-              padding: const EdgeInsets.all(16),
-              accent: StriderUI.amber,
-              child: Metrica(
-                ProgressaoCorrida.fromMap(d).patente,
-                'patente',
-                color: StriderUI.amber,
-              ),
-            ),
-          ),
-        ],
       ),
     ];
   }
 
   List<Widget> _grupos() => [
-    const Text(
+    const TextoStrider(
       'ENCONTRE\nSEU CLÃ.',
       style: TextStyle(
+        fontFamily: StriderUI.font,
+        fontFeatures: [FontFeature.tabularFigures()],
         fontSize: 38,
         height: 1.05,
-        fontWeight: FontWeight.w900,
+        fontWeight: FontWeight.w700,
         letterSpacing: -1.5,
       ),
     ),
     const SizedBox(height: 12),
-    const Text(
+    const TextoStrider(
       'Uma equipe faz cada quilômetro valer mais.',
-      style: TextStyle(color: Colors.white54),
+      style: TextStyle(color: StriderUI.secondary),
     ),
     const SizedBox(height: 24),
     FilledButton.icon(
       onPressed: _novaEquipe,
       icon: const Icon(Icons.add),
-      label: const Text('CRIAR CLÃ'),
+      label: const TextoStrider('CRIAR CLÃ'),
     ),
     const SizedBox(height: 24),
     if (_clans.isEmpty)
       const PremiumCard(
-        child: Text(
+        child: TextoStrider(
           'Os clãs aparecem aqui. Crie o primeiro ou entre na sua conta para participar.',
         ),
       ),
@@ -820,7 +1472,9 @@ class _TelaDashboardState extends State<TelaDashboard>
       (c) => Padding(
         padding: const EdgeInsets.only(bottom: 16),
         child: PremiumCard(
-          accent: c['frame'] == 'Cyber' ? StriderUI.cyan : StriderUI.green,
+          accent: c['frame'] == 'Cyber'
+              ? StriderUI.secondary
+              : StriderUI.primary,
           child: Column(
             children: [
               ListTile(
@@ -833,11 +1487,24 @@ class _TelaDashboardState extends State<TelaDashboard>
                 ),
                 title: Text(
                   c['name'] as String,
-                  style: const TextStyle(fontWeight: FontWeight.w900),
+                  style: const TextStyle(
+                    fontFamily: StriderUI.font,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-                subtitle: Text(
-                  '${c['members']} atletas · ${c['owner_name']}',
-                  style: const TextStyle(color: Colors.white38, fontSize: 10),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    LotacaoClanTexto(clan: c, compacto: true),
+                    Text(
+                      '${c['owner_name']}',
+                      style: const TextStyle(
+                        color: Colors.white38,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ],
                 ),
                 onTap: () async {
                   await Navigator.push(
@@ -847,6 +1514,7 @@ class _TelaDashboardState extends State<TelaDashboard>
                   _refresh();
                 },
               ),
+              if (LotacaoClan.fromMap(c).cheio) const AvisoClanLotado(),
               const SizedBox(height: 10),
               Row(
                 children: [
@@ -854,33 +1522,24 @@ class _TelaDashboardState extends State<TelaDashboard>
                     child: OutlinedButton(
                       onPressed: () async {
                         if (!_contaObrigatoria()) return;
-                        if (c['joined'] != true) {
-                          try {
-                            await _social.comando('strider_join_clan', {
-                              'p_clan': c['id'],
-                            });
-                            await _refresh();
-                          } catch (e) {
-                            _toast(ServicoSocial.erro(e));
-                          }
-                        } else {
-                          await Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => TelaClan(clan: c),
-                            ),
-                          );
-                          _refresh();
-                        }
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => TelaClan(clan: c)),
+                        );
+                        _refresh();
                       },
                       child: Text(
-                        c['joined'] == true ? 'VER PLACAR' : 'ENTRAR NO CLÃ',
+                        c['joined'] == true ? 'VER PLACAR' : 'VER CLÃ',
                       ),
                     ),
                   ),
                   IconButton(
-                    onPressed: () =>
-                        compartilharConvite(context, clan: c['id'] as String),
+                    onPressed: !LotacaoClan.fromMap(c).podeEntrar
+                        ? null
+                        : () => compartilharConvite(
+                            context,
+                            clan: c['id'] as String,
+                          ),
                     icon: const Icon(Icons.ios_share, size: 20),
                   ),
                 ],
@@ -903,6 +1562,7 @@ class _TelaDashboardState extends State<TelaDashboard>
       }
       if (_arenaFiltro == 'mine') {
         return d['creator_id'] == _social.uid ||
+            d['invited_user'] == _social.uid ||
             d['opponent_id'] == _social.uid ||
             meusClans.contains(d['creator_clan']) ||
             meusClans.contains(d['opponent_clan']);
@@ -912,25 +1572,27 @@ class _TelaDashboardState extends State<TelaDashboard>
   }
 
   List<Widget> _arena() => [
-    const Text(
+    const TextoStrider(
       'A RUA É\nSUA ARENA.',
       style: TextStyle(
+        fontFamily: StriderUI.font,
+        fontFeatures: [FontFeature.tabularFigures()],
         fontSize: 38,
         height: 1.05,
-        fontWeight: FontWeight.w900,
+        fontWeight: FontWeight.w700,
         letterSpacing: -1.5,
       ),
     ),
     const SizedBox(height: 12),
-    const Text(
+    const TextoStrider(
       'Quem aceita primeiro garante o confronto.',
-      style: TextStyle(color: Colors.white54),
+      style: TextStyle(color: StriderUI.secondary),
     ),
     const SizedBox(height: 24),
     FilledButton.icon(
       onPressed: _novoDuelo,
       icon: const Icon(Icons.bolt),
-      label: const Text('LANÇAR DESAFIO'),
+      label: const TextoStrider('LANÇAR DESAFIO'),
     ),
     const SizedBox(height: 20),
     ArenaConvitesCard(
@@ -938,106 +1600,104 @@ class _TelaDashboardState extends State<TelaDashboard>
       onCompartilhar: _convidarAmigo,
     ),
     const SizedBox(height: 24),
-    Wrap(
-      spacing: 8,
-      children: {'open': 'Vagas abertas', 'mine': 'Meus duelos', 'all': 'Todos'}
-          .entries
-          .map(
-            (e) => ChoiceChip(
-              label: Text(e.value),
-              selected: _arenaFiltro == e.key,
-              onSelected: (_) => setState(() => _arenaFiltro = e.key),
-            ),
-          )
-          .toList(),
+    FiltrosDuelos(
+      valor: _arenaFiltro,
+      onChanged: (value) => setState(() => _arenaFiltro = value),
     ),
     const SizedBox(height: 16),
     if (_duelosExibidos.isEmpty)
       const PremiumCard(
-        accent: StriderUI.cyan,
-        child: Text(
+        accent: StriderUI.secondary,
+        child: TextoStrider(
           'Sua próxima disputa começa aqui. Publique um desafio aberto.',
         ),
       ),
     ..._duelosExibidos.map(
       (d) => Padding(
         padding: const EdgeInsets.only(bottom: 16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(24),
-          onTap: () async {
-            if (!_contaObrigatoria()) return;
-            await Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => TelaDuelo(id: d['id'] as String),
-              ),
-            );
-            _refresh();
+        child: DueloDeslizavel(
+          duelo: _arenaFiltro == 'mine' ? d : {...d, 'status': 'protected'},
+          onExcluido: () {
+            setState(() => _duels.removeWhere((v) => v['id'] == d['id']));
           },
-          child: PremiumCard(
-            accent: StriderUI.cyan,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      d['creator_clan'] == null ? '1 × 1' : 'CLÃ × CLÃ',
-                      style: const TextStyle(
-                        color: StriderUI.cyan,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 10,
-                        letterSpacing: 2,
-                      ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      d['status'] == 'open'
-                          ? 'VAGA ABERTA'
-                          : d['status'] == 'active'
-                          ? 'EM DISPUTA'
-                          : d['status'] == 'draw'
-                          ? 'EMPATE'
-                          : d['status'] == 'finished'
-                          ? 'ENCERRADO'
-                          : 'CANCELADO',
-                      style: const TextStyle(
-                        color: Colors.white54,
-                        fontSize: 9,
-                      ),
-                    ),
-                  ],
+          child: ToqueStrider(
+            radius: 24,
+            onTap: () async {
+              if (!_contaObrigatoria()) return;
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => TelaDuelo(id: d['id'] as String),
                 ),
-                const SizedBox(height: 16),
-                Text(
-                  d['creator_name'] as String,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 21,
+              );
+              _refresh();
+            },
+            child: PremiumCard(
+              accent: StriderUI.secondary,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        d['creator_clan'] == null ? '1 × 1' : 'CLÃ × CLÃ',
+                        style: const TextStyle(
+                          fontFamily: StriderUI.font,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                          color: StriderUI.secondary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 10,
+                          letterSpacing: 2,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        d['invitation_status'] == 'pending' &&
+                                d['status'] == 'open'
+                            ? 'CONVITE PRIVADO'
+                            : d['invitation_status'] == 'declined'
+                            ? 'RECUSADO'
+                            : d['status'] == 'open'
+                            ? 'VAGA ABERTA'
+                            : d['status'] == 'active'
+                            ? 'EM DISPUTA'
+                            : d['status'] == 'draw'
+                            ? 'EMPATE'
+                            : d['status'] == 'finished'
+                            ? 'ENCERRADO'
+                            : 'CANCELADO',
+                        style: const TextStyle(
+                          color: StriderUI.secondary,
+                          fontSize: 9,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                Text(
-                  'vs ${d['opponent_name']}',
-                  style: const TextStyle(color: Colors.white38, fontSize: 13),
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Text(
-                      '${(d['score_a'] as num).toStringAsFixed(1)} — ${(d['score_b'] as num).toStringAsFixed(1)} km',
-                      style: const TextStyle(fontWeight: FontWeight.w900),
+                  const SizedBox(height: 16),
+                  ArenaDueloCard(duelo: d, compacto: true),
+                  if (d['creator_id'] != _social.uid)
+                    BotaoAmizadeDuelo(
+                      relacao: _amizades[d['creator_id']] ?? 'none',
+                      ocupado: _amigosOcupados.contains(d['creator_id']),
+                      onPressed: () => _amizadeDuelo(d['creator_id'] as String),
                     ),
-                    const Spacer(),
-                    Text(
-                      d['stake'] == 0 ? 'AMISTOSO' : '🪙 ${d['stake']}',
-                      style: const TextStyle(
-                        color: StriderUI.amber,
-                        fontWeight: FontWeight.w700,
+                  const SizedBox(height: 18),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    children: [
+                      Text(
+                        '${(d['score_a'] as num).toStringAsFixed(1)} — ${(d['score_b'] as num).toStringAsFixed(1)} km',
+                        style: const TextStyle(
+                          fontFamily: StriderUI.font,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -1046,199 +1706,549 @@ class _TelaDashboardState extends State<TelaDashboard>
   ];
   List<Widget> _perfil(Map<String, dynamic> d) => [
     Center(
-      child: StriderAvatar(
-        avatar: d['avatar'] as String,
-        prestigio: (d['prestigio'] as num?)?.toInt() ?? 0,
-        frameId: d['molduraEquipada'] as String?,
-        radius: 50,
-        frame: StriderUI.corMoldura(d['molduraEquipada'] as String?),
-        story: _temStory(_social.uid),
+      child: GestureDetector(
+        onTap: () => ampliarAvatar(
+          context,
+          avatar: d['avatar'] as String,
+          frame: d['molduraEquipada'] as String?,
+          prestige: (d['prestigio'] as num?)?.toInt() ?? 0,
+          seloPrestigio3D: true,
+        ),
+        child: StriderAvatar(
+          avatar: d['avatar'] as String,
+          prestigio: (d['prestigio'] as num?)?.toInt() ?? 0,
+          seloPrestigio3D: true,
+          frameId: d['molduraEquipada'] as String?,
+          radius: 52,
+          story: _temStory(_social.uid),
+          aroPerfil: true,
+        ),
       ),
     ),
-    const SizedBox(height: 16),
+    const SizedBox(height: 14),
     Text(
       d['nome'] as String,
       textAlign: TextAlign.center,
-      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 25),
+      style: Theme.of(
+        context,
+      ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
     ),
-    Center(
-      child: TextButton.icon(
-        onPressed: _editar,
-        icon: const Icon(Icons.edit_outlined, size: 16),
-        label: const Text('Editar perfil e foto'),
-      ),
-    ),
-    const SizedBox(height: 18),
-    PainelPatente(
-      progressao: ProgressaoCorrida.fromMap(d),
-      corridas: (d['corridas'] as num).toInt(),
-      ocupado: _prestigiando,
-      onPrestigio: _ativarPrestigio,
-    ),
-    const SizedBox(height: 20),
-    if (!_guest)
-      ListTile(
-        leading: const Icon(
-          Icons.monitor_weight_outlined,
-          color: StriderUI.green,
-        ),
-        title: const Text('Meus dados físicos'),
-        subtitle: const Text('Peso, altura, idade e gênero · privado'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () async {
-          await Navigator.push(
-            context,
-            MaterialPageRoute<bool>(
-              builder: (_) =>
-                  TelaDadosFisicos(inicial: DadosFisicos.fromMap(d['fisico'])),
-            ),
-          );
-          if (mounted) await _refresh();
-        },
-      ),
-    ListTile(
-      leading: const Icon(Icons.toll, color: StriderUI.amber),
-      title: const Text('Molduras e inventário'),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: _loja,
-    ),
-    ListTile(
-      leading: const Icon(Icons.emoji_events_outlined, color: StriderUI.amber),
-      title: const Text('Suas conquistas'),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: _trofeus,
-    ),
-    const SizedBox(height: 24),
-    PrateleiraApostador(
-      visitante: Supabase.instance.client.auth.currentUser == null,
-    ),
-    PrateleiraTrofeus(
-      key: ValueKey('rpg-$_conta'),
-      visitante: _guest,
-      revisao: (d['corridas'] as num).toInt(),
-    ),
-    ListTile(
-      leading: const Icon(Icons.people_outline, color: StriderUI.green),
-      title: const Text('Meus Amigos'),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: _abrirAmigos,
-    ),
-    const SizedBox(height: 36),
-    const Text(
-      'HISTÓRICO DE CORRIDAS',
-      style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.4),
+    TextoPrestigioPerfil(nivel: (d['prestigio'] as num?)?.toInt() ?? 0),
+    const SizedBox(height: 4),
+    Text(
+      mensagemStrider(context, '{count} atividades', {
+        'count': _corridas.length,
+      }),
+      textAlign: TextAlign.center,
+      style: Theme.of(context).textTheme.bodySmall,
     ),
     const SizedBox(height: 14),
-    if (_corridas.isEmpty)
-      const Text(
-        'Seu primeiro treino aparece aqui.',
-        style: TextStyle(color: Colors.white38),
+    if (!_guest)
+      ContadoresRede(
+        perfil: _perfilRede,
+        onAbrir: (scope) async {
+          await Navigator.push(
+            context,
+            MaterialPageRoute<void>(builder: (_) => TelaAmigos(escopo: scope)),
+          );
+          if (mounted) await _carregarAmizades();
+        },
       ),
-    ..._corridas.map(
-      (r) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: PremiumCard(
-          padding: const EdgeInsets.all(16),
-          child: InkWell(
-            onTap: () => _detalhesAtividade(r),
-            child: Row(
-              children: [
-                const Icon(Icons.route, color: StriderUI.green),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (r['atividade'] is Map)
-                        Text(
-                          (r['atividade'] as Map)['title'] as String? ??
-                              'Atividade',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                      Text(
-                        '${(r['distanciaKm'] as num).toStringAsFixed(2)} km',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 22,
-                        ),
-                      ),
-                      Text(
-                        '${dataCurta(r['data'] as String)} · ${r['paceMedio']}',
-                        style: const TextStyle(
-                          color: Colors.white38,
-                          fontSize: 10,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Text(
-                  tempoAtivo(r['segundosTotais'] as num),
-                  style: const TextStyle(color: Colors.white54, fontSize: 11),
-                ),
-              ],
+    const SizedBox(height: 12),
+    Row(
+      children: [
+        Expanded(
+          child: BotaoRelevo(
+            onTap: _editar,
+            visualPerfil: true,
+            contorno: true,
+            child: const AcaoVisualPerfil(
+              icone: Icons.edit_outlined,
+              titulo: 'Editar perfil',
             ),
           ),
         ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: BotaoRelevo(
+            onTap: _guest ? null : () => _compartilharPerfil(context),
+            visualPerfil: true,
+            contorno: true,
+            child: const AcaoVisualPerfil(
+              icone: Icons.ios_share,
+              titulo: 'Compartilhar perfil',
+            ),
+          ),
+        ),
+      ],
+    ),
+    const SizedBox(height: 12),
+    AtalhosPerfil(
+      key: ValueKey('atalhos-$_conta'),
+      user: _guest ? null : _social.uid,
+      trofeusLocais: _guest ? _trofeusLocais() : null,
+      revisao: Object.hash(d['corridas'], d['kmTotal'], _duels.length),
+      visualPerfil: true,
+    ),
+    const SizedBox(height: 16),
+    AbasPerfil3D(
+      selecionada: _secaoPerfil,
+      visualPerfil: true,
+      onSelecionar: (tab) {
+        if (tab == 'Atividades') {
+          unawaited(_minhasAtividades());
+          return;
+        }
+        setState(() => _secaoPerfil = tab);
+      },
+    ),
+    if (_secaoPerfil == 'Progresso') ...[
+      const SizedBox(height: 18),
+      PainelPatente(
+        onAbrir: _historico,
+        progressao: ProgressaoCorrida.fromMap(d),
+        corridas: (d['corridas'] as num).toInt(),
+        ocupado: _prestigiando,
+        onPrestigio: _ativarPrestigio,
       ),
-    ),
-    const SizedBox(height: 24),
-    ConfiguracoesConta(
-      conectado: !_guest,
-      onExcluir: _excluirConta,
-      onSair: _sairConta,
-    ),
-  ];
-  void _detalhesAtividade(Map<String, dynamic> r) {
-    final a = Map<String, dynamic>.from(r['atividade'] as Map? ?? {});
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                a['title'] as String? ?? 'Sua atividade',
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w900,
+      const SizedBox(height: 12),
+      Builder(
+        builder: (context) {
+          final segundos = _corridas.fold<int>(
+            0,
+            (total, r) => total + ((r['segundosTotais'] as num?)?.toInt() ?? 0),
+          );
+          final km = _corridas.fold<double>(
+            0,
+            (total, r) => total + ((r['distanciaKm'] as num?)?.toDouble() ?? 0),
+          );
+          return PremiumCard(
+            child: Wrap(
+              spacing: 24,
+              runSpacing: 8,
+              children: [
+                Metrica(tempoAtivo(segundos), 'Tempo registrado'),
+                Metrica(
+                  paceTexto(km > 0 ? segundos / km : null),
+                  'Ritmo médio',
                 ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                '${(r['distanciaKm'] as num).toStringAsFixed(2)} km • ${tempoAtivo(r['segundosTotais'] as num)}',
-              ),
-              Text(
-                {
-                      'run': 'Corrida',
-                      'walk': 'Caminhada',
-                      'cycle': 'Ciclismo',
-                    }[a['activity_type']] ??
-                    'Corrida',
-              ),
-              if (a['tag'] != null) Text('${a['tag']} • ${a['effort']}'),
-              const SizedBox(height: 16),
-              Text(a['description'] as String? ?? ''),
-              if ((a['private_notes'] as String? ?? '').isNotEmpty) ...[
-                const Divider(height: 32),
-                const Text(
-                  'NOTAS PRIVADAS',
-                  style: TextStyle(color: Colors.grey),
-                ),
-                Text(a['private_notes'] as String),
               ],
-              if (a['media'] is List)
-                MidiasAtividade(media: a['media'] as List),
-              const SizedBox(height: 24),
+            ),
+          );
+        },
+      ),
+      const SizedBox(height: 20),
+    ] else if (_secaoPerfil == 'Troféus') ...[
+      GaleriaConquistas(
+        visitante: _guest,
+        onEquipar: _local,
+        localTrofeus: _guest ? _trofeusLocais() : null,
+      ),
+    ],
+  ];
+  String _secaoPerfil = 'Progresso';
+  Future<void> _compartilharPerfil(BuildContext origin) async {
+    final box = origin.findRenderObject() as RenderBox;
+    await SharePlus.instance.share(
+      ShareParams(
+        text:
+            'Meu perfil no Strider: https://kmocmybjhlcqxwujfbsq.supabase.co/functions/v1/strider-public/invite?profile=$_conta',
+        sharePositionOrigin: box.localToGlobal(Offset.zero) & box.size,
+      ),
+    );
+  }
+
+  bool _minhaContaAberta = false;
+
+  Future<void> _abrirMinhaConta() async {
+    if (_dados == null || _minhaContaAberta) return;
+    _minhaContaAberta = true;
+    try {
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (pageContext) => StatefulBuilder(
+            builder: (pageContext, atualizar) {
+              final d = _dados!;
+              Future<void> acao(FutureOr<void> Function() executar) async {
+                await executar();
+                if (mounted && pageContext.mounted) await _local();
+                if (pageContext.mounted) atualizar(() {});
+              }
+
+              Future<void> abrir(Widget tela) async {
+                await Navigator.of(
+                  pageContext,
+                ).push(MaterialPageRoute<void>(builder: (_) => tela));
+                if (mounted) await _local();
+              }
+
+              Widget item(
+                String titulo,
+                IconData icone,
+                FutureOr<void> Function() executar, {
+                Widget? leading,
+              }) => ItemMinhaConta(
+                titulo: titulo,
+                icone: icone,
+                leading: leading,
+                onTap: () => acao(executar),
+              );
+              Future<void> destino(DestinoStri d) => _abrirDestinoStri(d);
+              return Scaffold(
+                appBar: AppBar(
+                  title: const TextoStrider('Minha conta'),
+                  centerTitle: true,
+                ),
+                body: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+                  children: [
+                    Center(
+                      child: Semantics(
+                        button: true,
+                        label: mensagemStrider(
+                          pageContext,
+                          'Ampliar foto de perfil',
+                        ),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () => ampliarAvatar(
+                            pageContext,
+                            avatar: d['avatar'] as String,
+                            frame: d['molduraEquipada'] as String?,
+                            prestige: (d['prestigio'] as num?)?.toInt() ?? 0,
+                            seloPrestigio3D: true,
+                          ),
+                          child: StriderAvatar(
+                            avatar: d['avatar'] as String,
+                            radius: 48,
+                            frameId: d['molduraEquipada'] as String?,
+                            prestigio: (d['prestigio'] as num?)?.toInt() ?? 0,
+                            seloPrestigio3D: true,
+                            aroPerfil: true,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      d['nome'] as String,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(pageContext).textTheme.headlineSmall
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 4),
+                    const TextoStrider(
+                      'Corredor Strider',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: StriderUI.secondary),
+                    ),
+                    const SizedBox(height: 20),
+                    PremiumCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            mensagemStrider(
+                              pageContext,
+                              ProgressaoCorrida.fromMap(d).patente,
+                            ),
+                            style: const TextStyle(
+                              fontSize: 21,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if ((d['prestigio'] as num? ?? 0) > 0)
+                            TextoPrestigioPerfil(
+                              nivel: (d['prestigio'] as num).toInt(),
+                            ),
+                          const SizedBox(height: 12),
+                          ProgressoRelevo(
+                            value: ProgressaoCorrida.fromMap(d).progresso,
+                            label: rotuloProgressoPatente(
+                              pageContext,
+                              ProgressaoCorrida.fromMap(d),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            rotuloProgressoPatente(
+                              pageContext,
+                              ProgressaoCorrida.fromMap(d),
+                            ),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: StriderUI.secondary,
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () =>
+                                acao(() => destino(DestinoStri.patentes)),
+                            child: const TextoStrider('Ver patentes'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 12,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () => acao(_editar),
+                          icon: const Icon(Icons.edit_outlined, size: 19),
+                          label: const TextoStrider('Editar perfil'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: _guest
+                              ? null
+                              : () => _compartilharPerfil(pageContext),
+                          icon: const Icon(Icons.ios_share, size: 19),
+                          label: const TextoStrider('Compartilhar perfil'),
+                        ),
+                      ],
+                    ),
+                    GrupoMinhaConta(
+                      titulo: 'MEUS TREINOS',
+                      children: [
+                        item(
+                          'Planilhas Strider',
+                          Icons.calendar_month_outlined,
+                          _abrirPlanilhas,
+                        ),
+                        item(
+                          'Histórico de corridas',
+                          Icons.directions_run,
+                          _minhasAtividades,
+                        ),
+                        item(
+                          'Estatísticas e evolução',
+                          Icons.show_chart,
+                          _historico,
+                        ),
+                        item(
+                          'Estante de troféus',
+                          Icons.emoji_events_outlined,
+                          () => destino(DestinoStri.trofeus),
+                        ),
+                        item(
+                          'Histórico de Duelos',
+                          Icons.bolt_outlined,
+                          () => destino(DestinoStri.historicoDuelos),
+                        ),
+                      ],
+                    ),
+                    GrupoMinhaConta(
+                      titulo: 'COMUNIDADE',
+                      children: [
+                        item(
+                          'Encontrar amigos',
+                          Icons.people_outline,
+                          _atalhoAmigos,
+                        ),
+                        item('Meu clã', Icons.shield_outlined, () {
+                          Navigator.pop(pageContext);
+                          _selecionarAba(4);
+                        }),
+                      ],
+                    ),
+                    GrupoMinhaConta(
+                      titulo: 'MEUS ITENS',
+                      children: [
+                        const ItemMinhaConta(
+                          titulo: 'Meus tênis',
+                          icone: Icons.directions_run,
+                          emBreve: true,
+                        ),
+                        item(
+                          'Inventário de molduras',
+                          Icons.filter_frames_outlined,
+                          () => abrir(
+                            const TelaMolduras(somenteInventario: true),
+                          ),
+                        ),
+                      ],
+                    ),
+                    GrupoMinhaConta(
+                      titulo: 'LOJA E PLANOS',
+                      children: [
+                        item(
+                          'Loja Strider',
+                          Icons.shopping_bag_outlined,
+                          _abrirStore,
+                        ),
+                        item(
+                          'Loja de molduras',
+                          Icons.filter_frames_outlined,
+                          () => abrir(const TelaMolduras(exclusivas: true)),
+                        ),
+                        item(
+                          'Planos Pro',
+                          Icons.workspace_premium_outlined,
+                          () => destino(DestinoStri.planos),
+                        ),
+                        item('Restaurar compras', Icons.restore, () async {
+                          try {
+                            await GatewayRevenueCat.instance.restaurar();
+                            await GatewayRevenueCat.instance.atualizar();
+                            if (mounted) {
+                              _toast(
+                                'Restauração enviada. Os benefícios aparecem após a confirmação do servidor.',
+                              );
+                            }
+                          } catch (_) {
+                            if (mounted) {
+                              _toast(
+                                'Não foi possível restaurar as compras. Tente novamente.',
+                              );
+                            }
+                          }
+                        }),
+                      ],
+                    ),
+                    GrupoMinhaConta(
+                      titulo: 'AJUDA',
+                      children: [
+                        item(
+                          'Fale com o Stri',
+                          Icons.help_outline,
+                          _abrirStri,
+                          leading: const AvatarStri(tamanho: 30),
+                        ),
+                        item(
+                          'Manual do Strider',
+                          Icons.menu_book_outlined,
+                          () => _abrirStri(manual: true),
+                        ),
+                      ],
+                    ),
+                    GrupoMinhaConta(
+                      titulo: 'PREFERÊNCIAS',
+                      children: [
+                        item(
+                          'Notificações',
+                          Icons.notifications_outlined,
+                          () => destino(DestinoStri.notificacoes),
+                        ),
+                        const AcessoIdioma(semCartao: true),
+                        if (!_guest)
+                          item(
+                            'Meus dados físicos',
+                            Icons.monitor_weight_outlined,
+                            () => abrir(
+                              TelaDadosFisicos(
+                                inicial: DadosFisicos.fromMap(d['fisico']),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    ConfiguracoesConta(
+                      compacto: true,
+                      conectado: !_guest,
+                      onExcluir: _excluirConta,
+                      onSair: _sairConta,
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    } finally {
+      _minhaContaAberta = false;
+    }
+  }
+
+  void _configPerfil(Map<String, dynamic> d) {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const TextoStrider('Configurações')),
+          body: ListView(
+            padding: const EdgeInsets.all(18),
+            children: [
+              const AcessoIdioma(),
+              const SizedBox(height: 16),
+              if (!_guest) ...[
+                const TextoStrider(
+                  'PERFIL & DADOS',
+                  style: TextStyle(
+                    fontFamily: StriderUI.font,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.3,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                PremiumCard(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: ListTile(
+                    leading: const BadgeRelevo(
+                      child: Icon(
+                        Icons.monitor_weight_outlined,
+                        color: StriderUI.primary,
+                      ),
+                    ),
+                    title: const TextoStrider('Meus dados físicos'),
+                    subtitle: const TextoStrider(
+                      'Peso, altura, idade e gênero · privado',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute<bool>(
+                          builder: (_) => TelaDadosFisicos(
+                            inicial: DadosFisicos.fromMap(d['fisico']),
+                          ),
+                        ),
+                      );
+                      if (mounted) await _refresh();
+                    },
+                  ),
+                ),
+              ],
+              ConfiguracoesConta(
+                conectado: !_guest,
+                onExcluir: _excluirConta,
+                onSair: _sairConta,
+              ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Future<void> _historico() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => const HistoricoEstatisticas()),
+    );
+    if (mounted) await _local();
+  }
+
+  Future<void> _minhasAtividades() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => HistoricoEstatisticas(
+          minhasAtividades: true,
+          onPublicar: _guest ? null : _publicarCorrida,
+        ),
+      ),
+    );
+    if (mounted) await _local();
+  }
+
+  void _publicarCorrida(String id) {
+    Navigator.push(
+      context,
+      MaterialPageRoute<bool>(builder: (_) => TelaPublicarCorrida(runId: id)),
     );
   }
 
@@ -1248,6 +2258,7 @@ class _TelaDashboardState extends State<TelaDashboard>
       return;
     }
     try {
+      await ServicoPush.desativar();
       await _social.client.auth.signOut(scope: SignOutScope.local);
     } catch (_) {
       _toast('Não foi possível sair da conta.');
@@ -1260,22 +2271,20 @@ class _TelaDashboardState extends State<TelaDashboard>
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (_) =>
-          const FractionallySizedBox(heightFactor: .92, child: TelaStore()),
+      builder: (_) => FractionallySizedBox(
+        heightFactor: .92,
+        child: TelaStore(
+          onPlanilhas: () async {
+            Navigator.of(context).pop();
+            await _abrirPlanilhas();
+          },
+        ),
+      ),
     );
     if (mounted) _refresh();
   }
 
-  Future<void> _loja() async {
-    if (_dados == null) return;
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const TelaMolduras()),
-    );
-    _refresh();
-  }
-
-  void _trofeus() {
+  List<Map<String, dynamic>> _trofeusLocais() {
     double maior = 0, melhor = 0;
     for (final r in _corridas) {
       final km = (r['distanciaKm'] as num).toDouble();
@@ -1306,29 +2315,19 @@ class _TelaDashboardState extends State<TelaDashboard>
       melhorPaceMinKm: melhor == 0 ? 999 : melhor,
       duelosParticipados: meus.where((d) => d['accepted_at'] != null).length,
       duelosVencidos: wins,
-      moedasAcumuladas: _dados!['moedas'] as int,
     );
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => TelaConquistas(
-          localItems: _guest
-              ? ts
-                    .map(
-                      (t) => <String, dynamic>{
-                        'id': t.id,
-                        'title': t.titulo,
-                        'description': t.descricao,
-                        'category': t.categoria,
-                        'rarity': t.raridade.name,
-                        'unlocked': t.desbloqueado,
-                      },
-                    )
-                    .toList()
-              : null,
-        ),
-      ),
-    );
+    return ts
+        .map(
+          (t) => <String, dynamic>{
+            'id': t.id,
+            'title': t.titulo,
+            'description': t.descricao,
+            'category': t.categoria,
+            'rarity': t.raridade.name,
+            'unlocked': t.desbloqueado,
+          },
+        )
+        .toList();
   }
 }
 
@@ -1342,12 +2341,16 @@ class TelaEditarPerfil extends StatefulWidget {
 class _TelaEditarPerfilState extends State<TelaEditarPerfil> {
   late final TextEditingController _nome;
   late String _avatar;
+  late String _moldura;
+  late final String _conta;
   bool _busy = false;
   @override
   void initState() {
     super.initState();
     _nome = TextEditingController(text: widget.dados['nome'] as String);
     _avatar = widget.dados['avatar'] as String;
+    _moldura = widget.dados['molduraEquipada'] as String;
+    _conta = ServicoArmazenamento.contaAtual;
   }
 
   @override
@@ -1356,11 +2359,47 @@ class _TelaEditarPerfilState extends State<TelaEditarPerfil> {
     super.dispose();
   }
 
+  Future<void> _molduras() async {
+    if (_busy) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            TelaMolduras(somenteInventario: true, avatarPreview: _avatar),
+      ),
+    );
+    if (!mounted || ServicoArmazenamento.contaAtual != _conta) return;
+    final dados = await ServicoArmazenamento.carregarDados();
+    if (mounted && ServicoArmazenamento.contaAtual == _conta) {
+      setState(() => _moldura = dados['molduraEquipada'] as String);
+    }
+  }
+
   Future<void> _photo() async {
     setState(() => _busy = true);
     try {
-      final path = await ServicoSocial.instance.escolherFoto('avatar');
-      if (mounted && path != null) setState(() => _avatar = 'photo:$path');
+      if (ServicoArmazenamento.contaAtual != _conta) {
+        throw StateError('Sua conta mudou.');
+      }
+      if (!await aceitarTermosComunidade(context, _conta) ||
+          !mounted ||
+          ServicoArmazenamento.contaAtual != _conta) {
+        return;
+      }
+      final path = await ServicoSocial.instance.escolherFoto(
+        'avatar',
+        ajustar: (bytes) async {
+          if (!mounted) return null;
+          return Navigator.of(context).push<Uint8List>(
+            MaterialPageRoute(builder: (_) => TelaRecortarAvatar(bytes: bytes)),
+          );
+        },
+      );
+      if (mounted &&
+          path != null &&
+          ServicoArmazenamento.contaAtual == _conta) {
+        setState(() => _avatar = 'photo:$path');
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -1375,7 +2414,13 @@ class _TelaEditarPerfilState extends State<TelaEditarPerfil> {
   Future<void> _save() async {
     setState(() => _busy = true);
     try {
+      if (ServicoArmazenamento.contaAtual != _conta) {
+        throw StateError('Sua conta mudou.');
+      }
       final d = await ServicoArmazenamento.carregarDados();
+      if (ServicoArmazenamento.contaAtual != _conta) {
+        throw StateError('Sua conta mudou.');
+      }
       await ServicoArmazenamento.salvarDados(
         moedas: d['moedas'],
         nivel: d['nivel'],
@@ -1401,7 +2446,7 @@ class _TelaEditarPerfilState extends State<TelaEditarPerfil> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Sua identidade')),
+    appBar: AppBar(title: const TextoStrider('Sua identidade')),
     body: ListView(
       padding: const EdgeInsets.all(24),
       children: [
@@ -1409,18 +2454,24 @@ class _TelaEditarPerfilState extends State<TelaEditarPerfil> {
           child: StriderAvatar(
             avatar: _avatar,
             prestigio: (widget.dados['prestigio'] as num?)?.toInt() ?? 0,
-            frameId: widget.dados['molduraEquipada'] as String?,
+            frameId: _moldura,
             radius: 56,
-            frame: StriderUI.corMoldura(
-              widget.dados['molduraEquipada'] as String?,
-            ),
+            frame: StriderUI.corMoldura(_moldura),
           ),
         ),
         const SizedBox(height: 16),
         OutlinedButton.icon(
           onPressed: _busy ? null : _photo,
           icon: const Icon(Icons.photo_library_outlined),
-          label: const Text('ALTERAR PARA FOTO REAL'),
+          label: const TextoStrider('ALTERAR PARA FOTO REAL'),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.filter_frames_outlined),
+          title: const TextoStrider('Moldura do perfil'),
+          subtitle: Text(EstiloMoldura.obter(_moldura).nome),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _busy ? null : _molduras,
         ),
         const SizedBox(height: 24),
         TextField(
@@ -1429,10 +2480,12 @@ class _TelaEditarPerfilState extends State<TelaEditarPerfil> {
           decoration: const InputDecoration(labelText: 'Seu nome'),
         ),
         const SizedBox(height: 20),
-        const Text(
+        const TextoStrider(
           'OU ESCOLHA UM AVATAR',
           style: TextStyle(
-            fontWeight: FontWeight.w900,
+            fontFamily: StriderUI.font,
+            fontFeatures: [FontFeature.tabularFigures()],
+            fontWeight: FontWeight.w700,
             letterSpacing: 1.5,
             fontSize: 11,
           ),
@@ -1443,11 +2496,13 @@ class _TelaEditarPerfilState extends State<TelaEditarPerfil> {
           runSpacing: 14,
           children: ['🏃', '🏃‍♀️', '⚡', '🔥', '🦁', '🦅', '👑', '🚀']
               .map(
-                (emo) => GestureDetector(
+                (emo) => ToqueStrider(
                   onTap: _busy ? null : () => setState(() => _avatar = emo),
                   child: StriderAvatar(
                     avatar: emo,
-                    frame: _avatar == emo ? StriderUI.green : Colors.white12,
+                    frame: _avatar == emo
+                        ? StriderUI.activeText
+                        : Colors.white12,
                     radius: 25,
                   ),
                 ),
@@ -1455,14 +2510,14 @@ class _TelaEditarPerfilState extends State<TelaEditarPerfil> {
               .toList(),
         ),
         const SizedBox(height: 30),
-        const Text(
-          'A foto é recortada em círculo automaticamente. Sua moldura continua equipada.',
+        const TextoStrider(
+          'Ajuste o corte e o zoom da foto. Sua moldura continua equipada.',
           style: TextStyle(color: Colors.white38, fontSize: 12),
         ),
         const SizedBox(height: 24),
         FilledButton(
           onPressed: _busy ? null : _save,
-          child: Text(_busy ? 'SALVANDO…' : 'SALVAR PERFIL'),
+          child: TextoStrider(_busy ? 'SALVANDO…' : 'SALVAR PERFIL'),
         ),
       ],
     ),

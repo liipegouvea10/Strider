@@ -1,0 +1,58 @@
+begin;
+insert into auth.users(id,email,email_confirmed_at) select ('77777777-1111-4111-8111-'||lpad(n::text,12,'0'))::uuid,'clan-cap-'||n||'@example.invalid',now() from generate_series(1,23)n;
+insert into public.strider_profiles(user_id,nome) select id,'Clan capacity test' from auth.users where id::text like '77777777-1111-%';
+set local role authenticated;
+do $$declare g uuid:='77777777-2222-4222-8222-000000000001';a uuid:='77777777-1111-4111-8111-000000000001';u uuid;x jsonb;begin
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ perform public.strider_save_clan('Capacity regression',null,'Neon',g);
+ x:=public.strider_clan_capacity(g);
+ if (x->>'members')::int<>1 or (x->>'capacity')::int<>20 or (x->>'joined')::boolean is not true then raise exception 'Leader missing from capacity';end if;
+ for i in 2..19 loop
+  u:=('77777777-1111-4111-8111-'||lpad(i::text,12,'0'))::uuid;
+  perform set_config('request.jwt.claim.sub',u::text,true);perform public.strider_request_clan(g);
+  perform set_config('request.jwt.claim.sub',a::text,true);perform public.strider_review_clan_request((select id from public.strider_clan_requests where clan_id=g and user_id=u),true);
+ end loop;
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ perform public.strider_follow(a,'77777777-1111-4111-8111-000000000021',true);
+ perform public.strider_invite_connection('77777777-1111-4111-8111-000000000021','clan',g);
+ perform set_config('request.jwt.claim.sub','77777777-1111-4111-8111-000000000020',true);
+ perform public.strider_request_clan(g);
+ perform set_config('request.jwt.claim.sub',a::text,true);perform public.strider_review_clan_request((select id from public.strider_clan_requests where clan_id=g and user_id='77777777-1111-4111-8111-000000000020'),true);
+ perform set_config('request.jwt.claim.sub','77777777-1111-4111-8111-000000000020',true);perform public.strider_join_clan(g);
+ x:=public.strider_clan_capacity(g);
+ if (x->>'members')::int<>20 or (x->>'full')::boolean is not true then raise exception '20th slot failed';end if;
+ perform set_config('request.jwt.claim.sub','77777777-1111-4111-8111-000000000021',true);
+ begin perform public.strider_join_clan(g);raise exception '21st member accepted';exception when raise_exception then if sqlerrm<>'Clan full' then raise;end if;end;
+ perform set_config('request.jwt.claim.sub',a::text,true);perform public.strider_join_clan(g);
+ begin perform public.strider_invite_connection('77777777-1111-4111-8111-000000000021','clan',g);raise exception 'Full clan invite accepted';exception when raise_exception then if sqlerrm<>'Clan full' then raise;end if;end;
+ perform set_config('request.jwt.claim.sub','77777777-1111-4111-8111-000000000021',true);
+ if (select count(*) from public.strider_social_invites where kind='clan' and target=g)<>1 then raise exception 'Existing invite destroyed';end if;
+ if has_table_privilege('authenticated','public.strider_clan_members','INSERT') or has_function_privilege('anon','public.strider_clan_capacity(uuid)','EXECUTE') then raise exception 'Unsafe grants';end if;
+end $$;
+reset role;
+do $$declare g uuid:='77777777-2222-4222-8222-000000000001';begin
+ begin insert into public.strider_clan_members(clan_id,user_id) values(g,'77777777-1111-4111-8111-000000000022');raise exception 'Direct insert bypassed cap';exception when raise_exception then if sqlerrm<>'Clan full' then raise;end if;end;
+ perform set_config('request.jwt.claim.sub','77777777-1111-4111-8111-000000000023',true);
+ perform public.strider_save_clan('Second clan',null,'Neon','77777777-2222-4222-8222-000000000002');
+ begin update public.strider_clan_members set clan_id=g where user_id='77777777-1111-4111-8111-000000000023';raise exception 'Membership move bypassed cap';exception when raise_exception then if sqlerrm<>'Clan full' then raise;end if;end;
+ if (select count(*) from public.strider_clan_members where clan_id=g)<>20 then raise exception 'Capacity altered after rejection';end if;
+end $$;
+set local role authenticated;
+do $$declare g uuid:='77777777-2222-4222-8222-000000000001';begin
+ perform set_config('request.jwt.claim.sub','77777777-1111-4111-8111-000000000020',true);
+ perform public.strider_leave_clan(g);
+ if (public.strider_clan_capacity(g)->>'full')::boolean then raise exception 'Slot did not reopen';end if;
+ perform set_config('request.jwt.claim.sub','77777777-1111-4111-8111-000000000021',true);
+ perform public.strider_join_clan(g);
+ if (public.strider_clan_capacity(g)->>'members')::int<>20 then raise exception 'Reopened slot unusable';end if;
+ perform set_config('request.jwt.claim.sub','77777777-1111-4111-8111-000000000001',true);
+ perform public.strider_leave_clan(g);
+ if (public.strider_clan_capacity(g)->>'members')::int<>19 or (public.strider_clan_capacity(g)->>'owner_id')::uuid=auth.uid() then raise exception 'Leader succession broken';end if;
+ perform set_config('request.jwt.claim.sub','77777777-1111-4111-8111-000000000022',true);
+ perform public.strider_request_clan(g);
+ perform set_config('request.jwt.claim.sub',(select owner_id::text from public.strider_clans where id=g),true);
+ perform public.strider_review_clan_request((select id from public.strider_clan_requests where clan_id=g and user_id='77777777-1111-4111-8111-000000000022'),true);
+ if (public.strider_clan_capacity(g)->>'members')::int<>20 then raise exception 'Leader counted twice';end if;
+end $$;
+reset role;
+rollback;

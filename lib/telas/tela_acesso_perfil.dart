@@ -1,4 +1,7 @@
+import 'package:strider/l10n/texto_strider.dart';
 import 'dart:async';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import '../servico_armazenamento.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../servico_perfil_fisico.dart';
@@ -33,7 +36,7 @@ class _TelaAcessoPerfilState extends State<TelaAcessoPerfil> {
         if (mounted && client.auth.currentUser?.id != uid) {
           setState(() => _contaMudou = true);
         }
-      });
+      }, onError: (Object _) {});
     }
     _carregar();
   }
@@ -45,7 +48,25 @@ class _TelaAcessoPerfilState extends State<TelaAcessoPerfil> {
   }
 
   void _carregar() {
-    _perfil = (widget.service ?? ServicoPerfilFisico()).carregar();
+    _perfil = widget.service?.carregar() ?? _carregarPerfil();
+  }
+
+  Future<DadosFisicos?> _carregarPerfil() async {
+    final conta = ServicoArmazenamento.contaAtual;
+    try {
+      final rede = await Connectivity().checkConnectivity();
+      if (rede.every((tipo) => tipo == ConnectivityResult.none)) {
+        final dados = await ServicoArmazenamento.carregarDados();
+        if (conta != ServicoArmazenamento.contaAtual) {
+          throw StateError('A conta mudou.');
+        }
+        final perfil = DadosFisicos.fromMap(dados['fisico']);
+        if (perfil != null) return perfil;
+      }
+    } catch (_) {
+      // O serviço habitual também tenta o cache se a rede falhar.
+    }
+    return ServicoPerfilFisico().carregar();
   }
 
   @override
@@ -70,14 +91,14 @@ class _TelaAcessoPerfilState extends State<TelaAcessoPerfil> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Text(
+                          const TextoStrider(
                             'Conecte-se para preparar seu perfil de corrida.',
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: 16),
                           FilledButton(
                             onPressed: () => setState(_carregar),
-                            child: const Text('TENTAR NOVAMENTE'),
+                            child: const TextoStrider('TENTAR NOVAMENTE'),
                           ),
                         ],
                       ),

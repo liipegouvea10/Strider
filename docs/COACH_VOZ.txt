@@ -1,0 +1,69 @@
+STRIDER — COACH DE VOZ E VERIFICAÇÃO DO FEED
+29/11/2026
+
+IMPLEMENTAÇÃO
+- Flutter: flutter_tts 4.2.5 com módulos em lib/voz. O motor seleciona somente pt-BR local; no Android rejeita vozes network_required e notInstalled. Não há API de fala em nuvem, envio de texto para servidor nem custo de API.
+- A voz precisa estar instalada no sistema. Se faltar, o treino continua sem locução; Configurações apresenta orientação curta. O app não baixa vozes nem muda para idioma/rede alternativos. No Android, instale português (Brasil) nas configurações de saída de texto para voz do aparelho; no iOS, baixe uma voz pt-BR em Ajustes > Acessibilidade > Conteúdo Falado > Vozes (os nomes podem variar por versão). Faça o mesmo no relógio quando o sistema oferecer essa opção.
+- Anúncios: início, pausa, retomada, cada quilômetro inteiro e finalização após salvamento bem-sucedido. Tempo e pace usam o cronômetro ativo real, sem contar pausas. O resumo final utiliza a distância real com duas casas e vírgula decimal. Minuto/segundo no singular ou plural; segundos zero são omitidos quando há minutos.
+- Cada marco é consumido uma vez; recuo do GPS não repete o anúncio. Silenciar descarta falas pendentes e interrompe a atual. Religar não anuncia quilômetros percorridos em silêncio. Nos relógios, o último marco é gravado no checkpoint antes de iniciar a locução, preservando o contador após recuperação.
+- Controle compacto de alto-falante na tela GPS, na tela Wear OS e no cabeçalho watchOS. Preferência salva localmente por dispositivo (SharedPreferences/UserDefaults), sem alterar conta ou banco.
+- Configurações mobile ganhou apenas a opção Coach de voz; botões e fluxos anteriores foram preservados.
+- Android: foco transitório AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK, áudio de navegação/fala, liberação no término/cancelamento/erro/interrupção e watchdog de segurança. O foco nativo é controlado pelo canal strider/coach_audio para cobrir inclusive falhas do plugin. Não há manipulação direta do volume do usuário.
+- iOS: categoria playback, modo voicePrompt e opções duckOthers/mixWithOthers/interruptSpokenAudioAndMixWithOthers durante a locução. O plugin e o canal nativo liberam a sessão ao terminar; cancelamento, interrupção e timeout também liberam. Preparar o Coach/abrir Configurações não ativa sessão nem reduz o volume da música.
+- Watch: android.speech.tts.TextToSpeech no Wear OS; AVSpeechSynthesizer no watchOS. Sem falas fictícias disparadas por dados de exemplo. Bluetooth/alto-falante seguem a rota permitida pelo SO; não há imposição de rota ou promessa de alto-falante em modelos incompatíveis.
+- Background: mantidos o GPS e os serviços anteriores. iOS declara áudio para anúncios reais; watchOS mantém WKBackgroundModes workout-processing e UIBackgroundModes location/audio. Não há loop de áudio silencioso, serviço paralelo de GPS ou tentativa de contornar parada forçada.
+
+ETAPA 4 — CONFERIDA, SEM RECRIAR
+Já estavam implementados e foram preservados:
+- Rajdhani w800 nos contadores/ações do Feed, com coração separado do contador clicável.
+- Bottom sheet Curtidas paginado, avatar/moldura/patente, Seguir/Seguindo e acesso ao perfil.
+- Comentários com nomes em negrito, tempo relativo, espaçamento e divisórias.
+- Prévia animada do comentário mais recente, clicável e com respeito à redução de animações.
+- Filtro de GPS com precisão horizontal máxima de 20 m, margem espacial e evidência nativa de usuário parado, preservando o anti-cheat e o cálculo existente.
+- Compositor compacto, vídeo de até 15 s, publicar texto, seguir, detalhes, compartilhar e denunciar/bloquear.
+Não foi necessário alterar tabelas, RLS ou deploy do Supabase nesta etapa.
+
+ARQUIVOS ADICIONADOS/ATUALIZADOS NESTA ETAPA
+- pubspec.yaml / pubspec.lock: flutter_tts; registrantes gerados pelo Flutter.
+- lib/voz/contrato_motor_voz.dart, frases_coach.dart, coach_voz.dart, motor_voz.dart, controle_voz.dart.
+- lib/telas/tela_gps.dart: gatilhos e botão compacto; mesma gravação/GPS/cronômetro.
+- lib/ui/configuracoes_conta.dart: preferência de voz.
+- android/app/src/main/kotlin/com/example/strider/CoachAudio.kt, MainActivity.kt e AndroidManifest.xml.
+- ios/Runner/StriderCoachAudio.swift, AppDelegate.swift, Info.plist e Runner.xcodeproj/project.pbxproj.
+- android/wear/src/main/kotlin/com/felipegouvea/strider/watch/WatchVoiceCoach.kt, WorkoutService.kt, WatchActivity.kt e Manifest.
+- ios/StriderWatch/WatchVoiceCoach.swift, WatchWorkoutManager.swift, WatchTransfer.swift, StriderWatchApp.swift e Info.plist.
+- test/coach_voz_test.dart e test/motor_voz_test.dart.
+
+VALIDAÇÃO
+- 198 testes Flutter aprovados, incluindo 13 testes novos do Coach/motor e a regressão existente do Feed/GPS.
+- Análise Flutter sem apontamentos.
+- Kotlin e manifests do app Android e Wear OS compilados. Não foi gerado APK ou AAB.
+- Plists do iPhone e Watch analisados como XML/Property List válidos. Isso NÃO substitui compilação Swift/Xcode.
+- A compilação iOS/watchOS e o teste de som real não foram executados: ambiente atual Windows.
+
+PASSOS NO MAC
+- Copiar os arquivos atualizados, executar flutter pub get e o procedimento normal de dependências iOS (pod install, quando aplicável).
+- O receptor/canal iPhone já está no projeto Runner.
+- Se o target StriderWatch ainda não foi ativado, seguir STRIDER_WATCH.txt e o script install_target.rb; o script inclui todos os arquivos Swift atuais.
+- Se o target já foi ativado antes desta atualização, adicionar WatchVoiceCoach.swift à membership do target StriderWatch no Xcode.
+- Revisar Background Modes: Runner com Location/Audio; Watch com Workout processing e Location/Audio. Manter HealthKit e assinaturas da etapa anterior.
+- Compilar Runner e StriderWatch e testar no par físico. Não anunciar conformidade de publicação/áudio sem essa validação.
+
+TESTES FÍSICOS PENDENTES
+1. Instalar voz pt-BR, colocar em modo avião e correr até 1 km/2 km; conferir números e ausência de repetição.
+2. Testar sem voz instalada: sem fala em outro idioma/rede, sem travar GPS, com orientação nas Configurações.
+3. Iniciar, pausar duas vezes, retomar, salvar, falhar salvamento e descartar. Finalização só deve ser anunciada após salvar; descarte não anuncia sucesso.
+4. Silenciar no meio da fala; cruzar 1 km em mudo; reativar e garantir que não haja anúncio retroativo. Reabrir para conferir preferência.
+5. Ouvir Spotify/YouTube Music e testar anúncio, interrupção por chamada, áudio negado, Bluetooth desconectado e término: conferir restauração real do volume pelo SO/app de música.
+6. Tela bloqueada, trocar de aplicativo, economia de energia e relógio com pulso abaixado. Diferenciar minimizar de parada forçada. Não prometer fala/GPS depois de o SO encerrar o processo.
+7. Testar relógios com e sem voz/speaker suportados e fones pareados ao próprio relógio, não apenas ao celular.
+8. Recuperar treino no relógio: não repetir o mesmo km. As preferências de celular e relógio são independentes.
+9. Validar que Feed, notificações de corrida, música, salvamento, métricas e sincronização continuam normais após usar voz.
+
+FONTES PRIMÁRIAS CONSULTADAS
+https://pub.dev/packages/flutter_tts
+https://pub.dev/documentation/flutter_tts/latest/flutter_tts/FlutterTts-class.html
+https://developer.apple.com/documentation/avfaudio/avaudiosession/categoryoptions-swift.struct/duckothers
+https://developer.apple.com/documentation/avfaudio/avaudiosession/activate(options:completionhandler:)
+https://developer.apple.com/documentation/watchkit/enabling-background-sessions
+https://developer.apple.com/documentation/healthkit/running-workout-sessions

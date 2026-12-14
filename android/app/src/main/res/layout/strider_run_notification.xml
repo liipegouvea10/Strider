@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <LinearLayout style="@style/StriderRunNotificationColumn">
+        <TextView
+            style="@style/StriderRunNotificationLabel"
+            android:text="@string/strider_run_time" />
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <Chronometer
+                android:id="@+id/strider_run_clock"
+                style="@style/StriderRunNotificationMetric" />
+            <TextView
+                android:id="@+id/strider_run_paused_time"
+                style="@style/StriderRunNotificationMetric"
+                android:visibility="gone" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <LinearLayout style="@style/StriderRunNotificationColumn">
+        <TextView
+            style="@style/StriderRunNotificationLabel"
+            android:text="@string/strider_run_pace" />
+        <TextView
+            android:id="@+id/strider_run_pace"
+            style="@style/StriderRunNotificationMetric" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/StriderRunNotificationColumn">
+        <TextView
+            style="@style/StriderRunNotificationLabel"
+            android:text="@string/strider_run_distance" />
+        <TextView
+            android:id="@+id/strider_run_distance"
+            style="@style/StriderRunNotificationMetric" />
+    </LinearLayout>
+</LinearLayout>

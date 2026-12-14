@@ -1,9 +1,17 @@
 import {createClient} from 'npm:@supabase/supabase-js@2';
 import {authorized,eventUsers,resolveAccess,verifyHmac,type NativeConfig} from './revenuecat_core.ts';
-import {storeCredit} from './store_core.ts';
+
 type Json = Record<string,any>;
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info,x-revenuecat-webhook-signature'};
 const reply=(body:Json,status=200)=>Response.json(body,{status,headers:cors});
+function permanentPurchase(snapshot:Json, entitlement:string, product:string, allowSandbox:boolean):boolean {
+  const pack=snapshot.subscriber.entitlements[entitlement];
+  return pack?.product_identifier===product && pack.expires_date===null &&
+    (snapshot.subscriber.non_subscriptions?.[product]??[]).some((p:Json)=>
+      ['app_store','play_store'].includes(p.store) &&
+      (p.is_sandbox===false || (p.is_sandbox===true && allowSandbox)) && !p.refunded_at &&
+      Date.parse(p.purchase_date)===Date.parse(pack.purchase_date));
+}
 const handled=new Set(['INITIAL_PURCHASE','RENEWAL','CANCELLATION','UNCANCELLATION','EXPIRATION','BILLING_ISSUE','PRODUCT_CHANGE','SUBSCRIPTION_PAUSED','SUBSCRIPTION_EXTENDED','REFUND_REVERSED','TRANSFER','NON_RENEWING_PURCHASE','TEMPORARY_ENTITLEMENT_GRANT']);
 
 export async function handler(req:Request):Promise<Response> {
@@ -44,7 +52,7 @@ export async function handler(req:Request):Promise<Response> {
       if(body.action!=='refresh') return reply({error:'External checkout disabled; use native purchases'},410);
     } catch { return reply({error:'Invalid request'},400); }
   }
-  const {data:settings,error}=await admin.from('strider_rc_settings').select('enabled,allow_sandbox').eq('id',true).single();
+  const {data:settings,error}=await admin.from('strider_rc_settings').select('enabled,allow_sandbox,testers_only').eq('id',true).single();
   if(error || !settings?.enabled) return reply({error:'Native billing is not configured'},503);
   if(event?.environment==='SANDBOX' && !settings.allow_sandbox) return reply({received:true,ignored:true});
   const apiKey=Deno.env.get('REVENUECAT_API_KEY');
@@ -59,6 +67,14 @@ export async function handler(req:Request):Promise<Response> {
   const users=event ? eventUsers(event) : [user!];
   if(users.length>20) return reply({error:'Too many identities'},400);
   for(const id of users) {
+    if (settings.testers_only) {
+      const tester = await admin.from('strider_billing_testers').select('user_id').eq('user_id',id).maybeSingle();
+      if (tester.error) return reply({error:'Tester lookup unavailable'},503);
+      if (!tester.data) {
+        if (!webhook) return reply({error:'Closed billing test'},403);
+        continue;
+      }
+    }
     const lease=crypto.randomUUID(),eventId=event?.id??`refresh:${crypto.randomUUID()}`;
     let claimed=false;
     try {
@@ -72,12 +88,12 @@ export async function handler(req:Request):Promise<Response> {
       if(!response.ok) throw new Error('Provider unavailable');
       const snapshot=await response.json();
       const {access,snapshotMs}=resolveAccess(snapshot,config);
-      const credit=storeCredit(event,snapshot,access,config);
-      if(credit) {
-        const applied=await admin.rpc('strider_store_credit',credit);
-        if(applied.error) throw applied.error;
-      }
-      const saved=await admin.rpc('strider_rc_apply',{p_user:id,p_token:lease,p_event:eventId,p_snapshot_ms:snapshotMs,p_access:access});
+      const framePack=permanentPurchase(snapshot,'strider_frame_pack','strider_frames_pack',config.allowSandbox);
+      const trainingPack=permanentPurchase(snapshot,'strider_training_pack','strider_training_pack',config.allowSandbox);
+      const entitlement = access.plan==='basic' ? null : snapshot.subscriber.entitlements[config[access.plan]!];
+      const subscription = entitlement ? snapshot.subscriber.subscriptions[entitlement.product_identifier] : null;
+      const paidSubscription = !!subscription && !['trial','intro'].includes(String(subscription.period_type).toLowerCase());
+      const saved=await admin.rpc('strider_rc_apply',{p_user:id,p_token:lease,p_event:eventId,p_snapshot_ms:snapshotMs,p_access:{...access,frame_pack:framePack,training_pack:trainingPack,grant_subscription_unlocks:paidSubscription}});
       if(saved.error) throw saved.error;
     } catch {
       if(claimed) await admin.rpc('strider_rc_release',{p_user:id,p_token:lease});

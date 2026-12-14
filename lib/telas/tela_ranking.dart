@@ -1,3 +1,6 @@
+import 'package:strider/l10n/texto_strider.dart';
+import 'tela_amigos.dart';
+import '../servico_feed.dart';
 import 'package:flutter/material.dart';
 import '../servico_competicao.dart';
 import '../servico_social.dart';
@@ -54,7 +57,7 @@ class _TelaRankingState extends State<TelaRanking> {
   }
 
   static const scopes = {
-    'friends': 'Amigos',
+    'following': 'Seguindo',
     'clan': 'Clã',
     'global': 'Global',
     'pro': 'Exclusivo PRO',
@@ -93,12 +96,17 @@ class _TelaRankingState extends State<TelaRanking> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
+              const TextoStrider(
                 'Filtrar ranking',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+                style: TextStyle(
+                  fontFamily: StriderUI.font,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               const SizedBox(height: 24),
-              const Text('Período'),
+              const TextoStrider('Período'),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
@@ -106,7 +114,7 @@ class _TelaRankingState extends State<TelaRanking> {
                 children: periods.entries
                     .map(
                       (e) => ChoiceChip(
-                        label: Text(e.value),
+                        label: TextoStrider(e.value),
                         selected: period == e.key,
                         onSelected: (_) => update(() => period = e.key),
                       ),
@@ -114,7 +122,7 @@ class _TelaRankingState extends State<TelaRanking> {
                     .toList(),
               ),
               const SizedBox(height: 24),
-              const Text('Métrica'),
+              const TextoStrider('Métrica'),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
@@ -122,7 +130,7 @@ class _TelaRankingState extends State<TelaRanking> {
                 children: metrics.entries
                     .map(
                       (e) => ChoiceChip(
-                        label: Text(e.value),
+                        label: TextoStrider(e.value),
                         selected: metric == e.key,
                         onSelected: (_) => update(() => metric = e.key),
                       ),
@@ -134,7 +142,7 @@ class _TelaRankingState extends State<TelaRanking> {
                 width: double.infinity,
                 child: FilledButton(
                   onPressed: () => Navigator.pop(context, true),
-                  child: const Text('Aplicar Filtros'),
+                  child: const TextoStrider('Aplicar Filtros'),
                 ),
               ),
             ],
@@ -160,23 +168,30 @@ class _TelaRankingState extends State<TelaRanking> {
       length: scopes.length,
       initialIndex: scopes.keys.toList().indexOf(_scope),
       child: Scaffold(
-        appBar: widget.embedded ? null : AppBar(title: const Text('Ranking')),
+        appBar: widget.embedded
+            ? null
+            : AppBar(title: const TextoStrider('Ranking')),
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Padding(
               padding: EdgeInsets.fromLTRB(18, 16, 18, 12),
-              child: Text(
+              child: TextoStrider(
                 'CONQUISTE SEU LUGAR.',
-                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 22),
+                style: TextStyle(
+                  fontFamily: StriderUI.font,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                  fontWeight: FontWeight.w700,
+                  fontSize: 22,
+                ),
               ),
             ),
             TabBar(
               isScrollable: true,
               tabAlignment: TabAlignment.start,
-              indicatorColor: StriderUI.green,
+              indicatorColor: StriderUI.activeText,
               indicatorWeight: 2,
-              labelColor: StriderUI.green,
+              labelColor: StriderUI.activeText,
               unselectedLabelColor: Colors.white54,
               tabs: scopes.values.map((v) => Tab(text: v)).toList(),
               onTap: (i) {
@@ -191,7 +206,7 @@ class _TelaRankingState extends State<TelaRanking> {
                   OutlinedButton.icon(
                     onPressed: _filtrar,
                     icon: const Icon(Icons.tune, size: 18),
-                    label: const Text('Filtrar'),
+                    label: const TextoStrider('Filtrar'),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -265,7 +280,7 @@ class _TelaRankingState extends State<TelaRanking> {
                       );
                     }
                     if (index == items.length) {
-                      return const Text(
+                      return const TextoStrider(
                         'Períodos no horário de Brasília. Pace ponderado por distância; apenas corridas sincronizadas.',
                         style: TextStyle(color: Colors.white38, fontSize: 10),
                       );
@@ -295,14 +310,14 @@ class _TelaRankingState extends State<TelaRanking> {
   Widget _row(Map p, {bool pinned = false}) {
     final position = (p['position'] as num).toInt();
     final medal = position == 1
-        ? const Color(0xFFFFD879)
+        ? const Color(0xFFD4D4D4)
         : position == 2
-        ? const Color(0xFFCFD8E3)
-        : const Color(0xFFC68A59);
+        ? const Color(0xFFD7D7D7)
+        : const Color(0xFF929292);
     final color = position <= 3
         ? medal
         : pinned
-        ? StriderUI.green
+        ? StriderUI.primary
         : Colors.white38;
     final km = p['km'] as num, seconds = p['seconds'] as num;
     final value = switch (_metric) {
@@ -313,56 +328,69 @@ class _TelaRankingState extends State<TelaRanking> {
     };
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: PremiumCard(
-        accent: color,
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 32,
-              child: Column(
-                children: [
-                  if (position <= 3)
-                    Icon(Icons.emoji_events, color: color, size: 20),
-                  Text(
-                    '#$position',
-                    style: TextStyle(
-                      color: color,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 12,
+      child: InkWell(
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                PerfilCorredor(id: p['user_id'], service: ServicoFeed()),
+          ),
+        ),
+        child: PremiumCard(
+          accent: color,
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 32,
+                child: Column(
+                  children: [
+                    if (position <= 3)
+                      Icon(Icons.emoji_events, color: color, size: 20),
+                    Text(
+                      '#$position',
+                      style: TextStyle(
+                        fontFamily: StriderUI.font,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: color,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            StriderAvatar(
-              avatar: p['avatar'] as String,
-              prestigio: (p['prestige'] as num?)?.toInt() ?? 0,
-              frameId: p['frame'] as String?,
-              radius: 18,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    pinned ? 'Você · ${p['name']}' : p['name'] as String,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  Text(
-                    value,
-                    style: TextStyle(
-                      color: color,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 16,
+              const SizedBox(width: 8),
+              StriderAvatar(
+                avatar: p['avatar'] as String,
+                prestigio: (p['prestige'] as num?)?.toInt() ?? 0,
+                frameId: p['frame'] as String?,
+                radius: 18,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      pinned ? 'Você · ${p['name']}' : p['name'] as String,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
-                  ),
-                ],
+                    Text(
+                      value,
+                      style: TextStyle(
+                        fontFamily: StriderUI.font,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: color,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

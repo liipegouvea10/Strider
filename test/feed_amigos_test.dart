@@ -1,3 +1,4 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -50,21 +51,21 @@ class FakeFeed implements ServicoFeed {
       'name': 'Ana',
       'avatar': '🏃',
       'frame': 'Ouro',
-      'relation': 'incoming',
+      'following': false,
     },
     {
       'id': 'b',
       'name': 'Bia',
       'avatar': '⚡',
       'frame': 'Cyber',
-      'relation': 'outgoing',
+      'following': false,
     },
     {
       'id': 'c',
       'name': 'Caio',
       'avatar': '🔥',
       'frame': 'Fogo',
-      'relation': 'friends',
+      'following': true,
     },
   ];
   @override
@@ -72,26 +73,83 @@ class FakeFeed implements ServicoFeed {
   @override
   Future<void> salvarRegiao(String value) async {}
   @override
-  Future<void> amizade(String target, String action) async {
-    actions.add('$target:$action');
-    final p = people.firstWhere((p) => p['id'] == target);
-    p['relation'] = action == 'accept'
-        ? 'friends'
-        : action == 'request'
-        ? 'outgoing'
-        : 'none';
+  Future<void> seguir(String target, bool ativo) async {
+    actions.add('$target:$ativo');
+    people.firstWhere((p) => p['id'] == target)['following'] = ativo;
   }
+
+  @override
+  String get owner => 'me';
+  @override
+  Stream<void> observarRede() => const Stream.empty();
+  @override
+  Stream<void> observarGrupos() => const Stream.empty();
+  @override
+  Future<List<Map<String, dynamic>>> convitesRecebidos() async => [];
 
   @override
   Future<Map<String, dynamic>> pagina(
     String fn, [
     Map<String, dynamic> params = const {},
   ]) async {
-    if (fn == 'strider_people') {
+    if ([
+      'strider_managed_clans',
+      'strider_profile_clans',
+      'strider_clan_invite_state',
+    ].contains(fn)) {
+      return {'items': [], 'members': []};
+    }
+    if (fn == 'strider_social_profile') {
+      final p = people.firstWhere((p) => p['id'] == params['p_id']);
       return {
-        'items': people.where((p) => p['relation'] != 'none').toList(),
-        'next_offset': null,
+        ...p,
+        'followers': p['following'] == true ? 1 : 0,
+        'following_count': 2,
       };
+    }
+    if (fn == 'strider_public_profile_details') {
+      return {
+        'km_total': 125,
+        'runs': 10,
+        'seconds': 36000,
+        'prestige': 0,
+        'prestige_base_km': 0,
+        'trophies': [
+          {
+            'id': 't1',
+            'title': 'Conquista pública',
+            'description': 'Meta pública',
+            'unlocked': true,
+            'unlocked_at': '2026-11-01T12:00:00Z',
+          },
+        ],
+      };
+    }
+    if (fn == 'strider_public_trophies') {
+      return {
+        'items': [
+          {
+            'id': 't1',
+            'title': 'Conquista pública',
+            'description': 'Meta pública',
+            'unlocked': true,
+            'category': 'Corridas',
+            'rarity': 'comum',
+          },
+        ],
+      };
+    }
+    if (fn == 'strider_public_runs') {
+      return {
+        'items': [post()],
+        'count': 1,
+        'km': 5.25,
+        'seconds': 1575,
+      };
+    }
+    if (fn == 'strider_public_gallery') return {'items': [], 'count': 0};
+    if (fn == 'strider_network') {
+      return {'items': people, 'next_offset': null};
     }
     if (fn == 'strider_comments') {
       return {
@@ -111,7 +169,9 @@ class FakeFeed implements ServicoFeed {
     return {
       'items': [
         post(
-          name: filter == 'friends' ? 'Minha amiga' : 'Corredora da comunidade',
+          name: filter == 'following'
+              ? 'Minha amiga'
+              : 'Corredora da comunidade',
         ),
       ],
       'next_cursor': null,
@@ -173,22 +233,23 @@ void main() {
       expect(find.text('5.25'), findsOneWidget);
       expect(find.text('5:00'), findsOneWidget);
       expect(find.text('26min 15s'), findsOneWidget);
-      await tester.ensureVisible(find.text('2 Curtir'));
+      await tester.ensureVisible(find.text('2 curtidas'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('2 Curtir'));
+      await tester.tap(find.byTooltip('Curtir'));
       await tester.pump();
-      await tester.tap(find.text('2 Curtir'));
+      await tester.tap(find.byTooltip('Curtir'));
       await tester.pump();
       expect(calls, 1);
       done.complete({'liked': true, 'likes': 3});
       await tester.pumpAndSettle();
-      expect(find.text('3 Curtido'), findsOneWidget);
+      expect(find.text('3 curtidas'), findsOneWidget);
     },
   );
 
   testWidgets('feed muda filtro e abre comentários com envio funcional', (
     tester,
   ) async {
+    SharedPreferences.setMockInitialValues({});
     final service = FakeFeed();
     await tester.pumpWidget(
       MaterialApp(
@@ -198,9 +259,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Corredora da comunidade'), findsOneWidget);
-    await tester.tap(find.text('Amigos'));
+    await tester.tap(find.text('Seguindo'));
     await tester.pumpAndSettle();
-    expect(service.filter, 'friends');
+    expect(service.filter, 'following');
     expect(find.text('Minha amiga'), findsOneWidget);
     await tester.ensureVisible(find.text('1 Comentários'));
     await tester.pumpAndSettle();
@@ -210,35 +271,79 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Vamos correr juntos!');
     await tester.tap(find.byTooltip('Enviar comentário'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Aceitar e continuar'));
+    await tester.pumpAndSettle();
     expect(service.body, 'Vamos correr juntos!');
     expect(find.text('Vamos correr juntos!'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'rede separa convites recebidos, enviados e amigos e aceita convite',
-    (tester) async {
-      final service = FakeFeed();
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: StriderUI.theme,
-          home: TelaAmigos(service: service),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('CONVITES RECEBIDOS'), findsOneWidget);
-      await tester.ensureVisible(find.text('ACEITAR'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('ACEITAR'));
-      await tester.pumpAndSettle();
-      expect(service.actions, ['a:accept']);
-      expect(find.text('CONVITES RECEBIDOS'), findsNothing);
-      await tester.scrollUntilVisible(find.text('AMIGOS'), 250);
-      await tester.pumpAndSettle();
-      expect(find.text('AMIGOS'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
+  testWidgets('rede segue e deixa de seguir sem aceite', (tester) async {
+    final service = FakeFeed();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: StriderUI.theme,
+        home: TelaAmigos(service: service),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Seguir').first);
+    await tester.pumpAndSettle();
+    expect(service.actions, ['a:true']);
+    await tester.tap(
+      find.descendant(
+        of: find.widgetWithText(ListTile, 'Ana'),
+        matching: find.text('✓ Seguindo'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(service.actions, ['a:true', 'a:false']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('perfil público mantém abas e ações de leitura', (t) async {
+    final service = FakeFeed();
+    await t.pumpWidget(
+      MaterialApp(
+        theme: StriderUI.theme,
+        home: PerfilCorredor(id: 'a', service: service),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('CORREDOR'), findsOneWidget);
+    expect(find.text('Editar perfil'), findsNothing);
+    expect(find.byType(Dismissible), findsNothing);
+    await t.tap(find.text('Atividades'));
+    await t.pumpAndSettle();
+    expect(find.text('Atividades públicas'), findsOneWidget);
+    expect(find.byType(Dismissible), findsNothing);
+    await t.tap(find.text('Troféus'));
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(find.text('Conquista pública'), 200);
+    expect(find.text('Conquista pública'), findsOneWidget);
+    expect(find.text('Excluir'), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('perfil visitado atualiza contadores e abre a lista', (t) async {
+    final service = FakeFeed();
+    await t.pumpWidget(
+      MaterialApp(
+        home: PerfilCorredor(id: 'a', service: service),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Seguidores'), findsOneWidget);
+    expect(find.text('0'), findsWidgets);
+    await t.tap(find.text('+ Seguir'));
+    await t.pumpAndSettle();
+    expect(find.text('Seguidores'), findsOneWidget);
+    expect(find.text('1'), findsWidgets);
+    await t.tap(find.text('Seguidores'));
+    await t.pumpAndSettle();
+    expect(find.text('Buscar corredor'), findsOneWidget);
+    expect(service.actions, ['a:true']);
+  });
 
   testWidgets('card e rede cabem em tela estreita com texto ampliado', (
     tester,

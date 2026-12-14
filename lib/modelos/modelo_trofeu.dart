@@ -7,7 +7,7 @@ class Trofeu {
   final String titulo;
   final String descricao;
   final String iconeEmoji;
-  final String categoria; // Distancia, Corridas, Velocidade, Duelos, Moedas
+  final String categoria; // Distância, Corridas, Velocidade, Duelos
   final RaridadeTrofeu raridade;
   final bool desbloqueado;
 
@@ -41,16 +41,21 @@ class Trofeu {
       case RaridadeTrofeu.comum:
         return Colors.white54;
       case RaridadeTrofeu.incomum:
-        return const Color(0xFF19A94D);
+        return const Color(0xFFFFFFFF);
       case RaridadeTrofeu.raro:
-        return const Color(0xFF3B82F6);
+        return const Color(0xFF828282);
       case RaridadeTrofeu.epico:
-        return const Color(0xFFA855F7);
+        return const Color(0xFF828282);
       case RaridadeTrofeu.lendario:
-        return const Color(0xFFF59E0B);
+        return const Color(0xFF9E9E9E);
     }
   }
 }
+
+const _trofeusDeMoedas = {'m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7'};
+
+bool trofeuAtivo(Map<dynamic, dynamic> dados) =>
+    dados['category'] != 'Moedas' && !_trofeusDeMoedas.contains(dados['id']);
 
 class BancoDeTrofeus {
   static List<Trofeu> obterTodos({
@@ -60,7 +65,6 @@ class BancoDeTrofeus {
     required double melhorPaceMinKm,
     required int duelosParticipados,
     required int duelosVencidos,
-    required int moedasAcumuladas,
   }) {
     return [
       // ================= DISTÂNCIA (11) =================
@@ -330,71 +334,6 @@ class BancoDeTrofeus {
         categoria: 'Duelos',
         raridade: RaridadeTrofeu.lendario,
         desbloqueado: duelosVencidos >= 50,
-      ),
-
-      // ================= MOEDAS (7) =================
-      Trofeu(
-        id: 'm1',
-        titulo: 'Trocados',
-        descricao: 'Acumule 50 moedas',
-        iconeEmoji: '🪙',
-        categoria: 'Moedas',
-        raridade: RaridadeTrofeu.comum,
-        desbloqueado: moedasAcumuladas >= 50,
-      ),
-      Trofeu(
-        id: 'm2',
-        titulo: 'Primeiras Moedas',
-        descricao: 'Acumule 100 moedas',
-        iconeEmoji: '💵',
-        categoria: 'Moedas',
-        raridade: RaridadeTrofeu.comum,
-        desbloqueado: moedasAcumuladas >= 100,
-      ),
-      Trofeu(
-        id: 'm3',
-        titulo: 'Poupador',
-        descricao: 'Acumule 500 moedas',
-        iconeEmoji: '💳',
-        categoria: 'Moedas',
-        raridade: RaridadeTrofeu.incomum,
-        desbloqueado: moedasAcumuladas >= 500,
-      ),
-      Trofeu(
-        id: 'm4',
-        titulo: 'Rico em Km',
-        descricao: 'Acumule 1.000 moedas',
-        iconeEmoji: '💰',
-        categoria: 'Moedas',
-        raridade: RaridadeTrofeu.incomum,
-        desbloqueado: moedasAcumuladas >= 1000,
-      ),
-      Trofeu(
-        id: 'm5',
-        titulo: 'Investidor',
-        descricao: 'Acumule 2.500 moedas',
-        iconeEmoji: '📈',
-        categoria: 'Moedas',
-        raridade: RaridadeTrofeu.raro,
-        desbloqueado: moedasAcumuladas >= 2500,
-      ),
-      Trofeu(
-        id: 'm6',
-        titulo: 'Tesouro do Corredor',
-        descricao: 'Acumule 5.000 moedas',
-        iconeEmoji: '💎',
-        categoria: 'Moedas',
-        raridade: RaridadeTrofeu.epico,
-        desbloqueado: moedasAcumuladas >= 5000,
-      ),
-      Trofeu(
-        id: 'm7',
-        titulo: 'Milionário das Pistas',
-        descricao: 'Acumule 10.000 moedas',
-        iconeEmoji: '🤑',
-        categoria: 'Moedas',
-        raridade: RaridadeTrofeu.lendario,
-        desbloqueado: moedasAcumuladas >= 10000,
       ),
     ];
   }

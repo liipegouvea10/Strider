@@ -14,33 +14,11 @@ select '00000000-0000-4000-8000-0000000f8001','feed-'||n,now(),5,1500,
 from generate_series(1,23)n;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-0000000f8001","role":"authenticated"}',true);
 set local role authenticated;
-select public.strider_friend_action('00000000-0000-4000-8000-0000000f8001','00000000-0000-4000-8000-0000000f8002','request');
-select public.strider_friend_action('00000000-0000-4000-8000-0000000f8001','00000000-0000-4000-8000-0000000f8002','request');
-do $$ begin
- begin
-  perform public.strider_friend_action('00000000-0000-4000-8000-0000000f8001','00000000-0000-4000-8000-0000000f8002','accept');
-  raise exception 'Sender accepted request';
- exception when others then if sqlerrm<>'Invalid friend action' then raise; end if; end;
- begin
-  perform public.strider_friend_action('00000000-0000-4000-8000-0000000f8002','00000000-0000-4000-8000-0000000f8003','request');
-  raise exception 'Spoofed sender accepted';
- exception when others then if sqlerrm<>'Authentication required' then raise; end if; end;
-end $$;
+select public.strider_follow(auth.uid(),'00000000-0000-4000-8000-0000000f8002',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-0000000f8002","role":"authenticated"}',true);
-select public.strider_friend_action('00000000-0000-4000-8000-0000000f8002','00000000-0000-4000-8000-0000000f8001','request');
-select public.strider_friend_action('00000000-0000-4000-8000-0000000f8002','00000000-0000-4000-8000-0000000f8001','accept');
-select public.strider_friend_action('00000000-0000-4000-8000-0000000f8002','00000000-0000-4000-8000-0000000f8001','accept');
-do $$ declare people jsonb; begin
- people:=public.strider_people('Fixture feed',0);
- if jsonb_array_length(people->'items')<>2 then raise exception 'People search failed'; end if;
- if not exists(select 1 from jsonb_array_elements(people->'items') p where p->>'id'='00000000-0000-4000-8000-0000000f8001' and p->>'relation'='friends') then raise exception 'Friend status missing'; end if;
- if jsonb_array_length(public.strider_people('',0)->'items')<>1 then raise exception 'Network list failed'; end if;
- perform public.strider_friend_action('00000000-0000-4000-8000-0000000f8002','00000000-0000-4000-8000-0000000f8003','request');
- perform public.strider_friend_action('00000000-0000-4000-8000-0000000f8002','00000000-0000-4000-8000-0000000f8003','cancel');
- perform public.strider_friend_action('00000000-0000-4000-8000-0000000f8002','00000000-0000-4000-8000-0000000f8003','request');
- perform set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-0000000f8003","role":"authenticated"}',true);
- perform public.strider_friend_action('00000000-0000-4000-8000-0000000f8003','00000000-0000-4000-8000-0000000f8002','reject');
- if jsonb_array_length(public.strider_people('',0)->'items')<>0 then raise exception 'Decline failed'; end if;
+select public.strider_follow(auth.uid(),'00000000-0000-4000-8000-0000000f8001',true);
+do $$ begin
+ if jsonb_array_length(public.strider_network(auth.uid(),'following')->'items')<>1 then raise exception 'Network list failed'; end if;
 end $$;
 reset role;
 insert into public.strider_media(path,owner_id,kind) values('00000000-0000-4000-8000-0000000f8001/private.png','00000000-0000-4000-8000-0000000f8001','post');
@@ -60,7 +38,7 @@ select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-0000000f
 do $$ begin
  if public.strider_can_view_post('00000000-0000-4000-8000-000000088001') then raise exception 'Private post leaked'; end if;
  if exists(select 1 from public.strider_posts where id='00000000-0000-4000-8000-000000088001') then raise exception 'RLS leaked post'; end if;
- if jsonb_array_length(public.strider_feed('friends','',null)->'items')<>0 then raise exception 'Stranger in friends feed'; end if;
+ if jsonb_array_length(public.strider_feed('following','',null)->'items')<>0 then raise exception 'Stranger in friends feed'; end if;
  begin
   perform public.strider_like_post('00000000-0000-4000-8000-0000000f8003','00000000-0000-4000-8000-000000088001',true);
   raise exception 'Private like allowed';
@@ -76,9 +54,9 @@ do $$ begin
 end $$;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-0000000f8002","role":"authenticated"}',true);
 do $$ declare page jsonb; nextpage jsonb; route jsonb; row jsonb; begin
- page:=public.strider_feed('friends','',null);
+ page:=public.strider_feed('following','',null);
  if jsonb_array_length(page->'items')<>20 or page->'next_cursor'='null'::jsonb then raise exception 'Missing pagination'; end if;
- nextpage:=public.strider_feed('friends','',page->'next_cursor');
+ nextpage:=public.strider_feed('following','',page->'next_cursor');
  if jsonb_array_length(nextpage->'items')<>3 then raise exception 'Wrong second page'; end if;
  if exists(select 1 from jsonb_array_elements(page->'items') a join jsonb_array_elements(nextpage->'items') b on a->>'id'=b->>'id') then raise exception 'Duplicate page rows'; end if;
  row:=page->'items'->0; route:=row->'route';
@@ -100,7 +78,7 @@ do $$ begin
   insert into storage.objects(bucket_id,name,owner_id) values('strider-media','00000000-0000-4000-8000-0000000f8001/private.png','00000000-0000-4000-8000-0000000f8001');
   execute 'set local role authenticated';
   if not exists(select 1 from storage.objects where name='00000000-0000-4000-8000-0000000f8001/private.png') then raise exception 'Friend photo missing'; end if;
-  perform public.strider_friend_action('00000000-0000-4000-8000-0000000f8002','00000000-0000-4000-8000-0000000f8001','remove');
+  perform public.strider_follow('00000000-0000-4000-8000-0000000f8002','00000000-0000-4000-8000-0000000f8001',false);
   if exists(select 1 from storage.objects where name='00000000-0000-4000-8000-0000000f8001/private.png') then raise exception 'Photo leaked after unfriend'; end if;
   if public.strider_can_view_post('00000000-0000-4000-8000-000000088001') then raise exception 'Unfriend access survived'; end if;
   raise exception 'ROLLBACK_STORAGE_FIXTURE';
@@ -113,7 +91,7 @@ reset role;
 do $$ begin
  if exists(select 1 from public.strider_posts where user_id='00000000-0000-4000-8000-0000000f8001') then raise exception 'Posts survived account deletion'; end if;
  if exists(select 1 from public.strider_post_comments where id='00000000-0000-4000-8000-000000089001') then raise exception 'Comment survived deleted post'; end if;
- if exists(select 1 from public.strider_friendships where requester='00000000-0000-4000-8000-0000000f8001' or recipient='00000000-0000-4000-8000-0000000f8001') then raise exception 'Friends survived deletion'; end if;
+ if exists(select 1 from public.strider_follows where follower='00000000-0000-4000-8000-0000000f8001' or followed='00000000-0000-4000-8000-0000000f8001') then raise exception 'Friends survived deletion'; end if;
  if has_function_privilege('anon','public.strider_feed(text,text,jsonb)','execute') then raise exception 'Anonymous feed allowed'; end if;
 end $$;
 rollback;

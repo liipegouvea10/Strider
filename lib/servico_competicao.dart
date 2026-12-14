@@ -11,18 +11,12 @@ class PlanoStrider {
   bool get pro => ['pro1', 'pro2', 'pro3'].contains(id);
   int get limiteBoost => 0;
   double get multiplicador => 1;
-  int get cristaisMensais => switch (id) {
-    'pro1' => 1000,
-    'pro2' => 3000,
-    'pro3' => 6000,
-    _ => 0,
-  };
   String get nome => id == 'pro3'
-      ? 'LEGEND'
+      ? 'Pro 3'
       : id == 'pro2'
-      ? 'ELITE'
+      ? 'Pro 2'
       : id == 'pro1'
-      ? 'PRO'
+      ? 'Pro 1'
       : 'Básico';
   factory PlanoStrider.fromMap(Map<String, dynamic> data) => PlanoStrider(
     id: data['plan'] as String? ?? 'basic',

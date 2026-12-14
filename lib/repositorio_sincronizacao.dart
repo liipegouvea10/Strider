@@ -34,8 +34,13 @@ class RepositorioSupabase implements RepositorioSincronizacao {
     Map<String, dynamic> dados,
   ) async {
     if (usuarioAtual != usuario) throw StateError('A conta mudou.');
+    if (tipo == 'buy_frame') {
+      return; // Descarta somente operações pendentes do catálogo aposentado.
+    }
     try {
-      if (tipo == 'activity') {
+      if (tipo == 'pending_feed_posts') {
+        await _publicarFeed(usuario, id, dados);
+      } else if (tipo == 'activity') {
         final details = Map<String, dynamic>.from(dados['details'] as Map);
         final uploaded = <Map<String, String>>[];
         final media = details['media'] as List? ?? [];
@@ -139,12 +144,25 @@ class RepositorioSupabase implements RepositorioSincronizacao {
             .timeout(const Duration(seconds: 20));
       }
     } on PostgrestException catch (erro) {
+      if (tipo == 'pending_feed_posts' &&
+          (['22023', '23514', '23505'].contains(erro.code) ||
+              [
+                'Invalid post',
+                'Invalid photo',
+                'Invalid media',
+                'Invalid social media',
+                'Video exceeds 15 seconds',
+                'Conflicting publication',
+                'Conflicting post',
+                'Sync run first',
+              ].contains(erro.message))) {
+        throw OperacaoRejeitada(erro.message);
+      }
       if (erro.code == '22023' ||
           erro.code == '23514' ||
           (erro.code == 'P0001' &&
               [
                 'Insufficient coins',
-                'Insufficient crystals',
                 'Invalid run',
                 'Run id already used with different data',
               ].contains(erro.message))) {
@@ -152,6 +170,95 @@ class RepositorioSupabase implements RepositorioSincronizacao {
       }
       rethrow;
     }
+  }
+
+  Future<void> _publicarFeed(
+    String usuario,
+    String id,
+    Map<String, dynamic> dados,
+  ) async {
+    final corrida = dados['run'] as String?;
+    final arquivo = dados['arquivo'] as String?;
+    final video = dados['kind'] == 'video';
+    String? caminho;
+    if (arquivo != null) {
+      final bucket = corrida == null ? 'strider-social' : 'strider-media';
+      caminho = '$usuario/$id.${video ? 'mp4' : 'png'}';
+      // Após um timeout a mídia pode já existir. Reutiliza o mesmo caminho.
+      final file = File(arquivo);
+      if (!await file.exists()) {
+        throw const OperacaoRejeitada(
+          'O anexo local não está mais disponível.',
+        );
+      }
+      await cliente
+          .rpc('strider_ensure_profile')
+          .timeout(const Duration(seconds: 20));
+      if (usuarioAtual != usuario) throw StateError('A conta mudou.');
+      try {
+        await cliente.storage
+            .from(bucket)
+            .upload(
+              caminho,
+              file,
+              fileOptions: FileOptions(
+                contentType: video ? 'video/mp4' : 'image/png',
+              ),
+            )
+            .timeout(const Duration(seconds: 90));
+      } on StorageException catch (e) {
+        if (e.statusCode != '409' && e.error != 'Duplicate') rethrow;
+      }
+      if (usuarioAtual != usuario) throw StateError('A conta mudou.');
+      if (corrida != null) {
+        try {
+          await cliente
+              .rpc(
+                'strider_register_media',
+                params: {'p_path': caminho, 'p_kind': 'post'},
+              )
+              .timeout(const Duration(seconds: 20));
+        } on PostgrestException catch (e) {
+          if (e.code != '23505') rethrow;
+          final existente = await cliente
+              .from('strider_media')
+              .select('path')
+              .eq('path', caminho)
+              .eq('owner_id', usuario)
+              .eq('kind', 'post')
+              .maybeSingle()
+              .timeout(const Duration(seconds: 20));
+          if (existente == null) rethrow;
+        }
+      }
+    }
+    if (usuarioAtual != usuario) throw StateError('A conta mudou.');
+    await cliente
+        .rpc(
+          corrida == null ? 'strider_publish_social' : 'strider_publish_post',
+          params: {
+            'p_expected_user': usuario,
+            'p_id': id,
+            'p_caption': dados['caption'],
+            if (corrida == null)
+              'p_media': [
+                if (caminho != null)
+                  {
+                    'storage': caminho,
+                    'kind': video ? 'video' : 'photo',
+                    if (video) 'duration': dados['duration'],
+                  },
+              ]
+            else ...{
+              'p_run': corrida,
+              'p_photo': caminho,
+              'p_visibility': dados['visibility'],
+              'p_region': dados['region'],
+              'p_share_route': dados['share_route'],
+            },
+          },
+        )
+        .timeout(const Duration(seconds: 25));
   }
 
   @override
@@ -210,6 +317,11 @@ class RepositorioSupabase implements RepositorioSincronizacao {
             if (r['boost_requested'] == true) 'boostSolicitado': true,
             if ((r['coin_bonus'] as num? ?? 0) > 0)
               'bonusMoedas': r['coin_bonus'],
+            if (r['watch_platform'] != null)
+              'device_source': {
+                'kind': 'paired_watch',
+                'platform': r['watch_platform'],
+              },
             'id': r['id'],
             'data': r['recorded_at'],
             if (r['local_utc_offset_minutes'] != null)
@@ -256,11 +368,17 @@ class RepositorioSupabase implements RepositorioSincronizacao {
             if (rows.length < 100) break;
             offset += 100;
           }
+          final ocultas = List<String>.from(
+            await cliente.rpc('strider_hidden_activities') as List,
+          );
+          conferirUsuario();
+          for (final corrida in corridas) {
+            if (ocultas.contains(corrida['id'])) corrida['_oculta'] = true;
+          }
           return SnapshotRemoto({
             'fisico': pagina['physical_profile'],
             'moedas': (perfil['coins'] as num? ?? perfil['moedas'] as num)
                 .toInt(),
-            'crystals': (perfil['crystals'] as num? ?? 0).toInt(),
             'nivel': perfil['nivel'],
             'xp': perfil['xp'],
             'kmTotal': (perfil['km_total'] as num).toDouble(),

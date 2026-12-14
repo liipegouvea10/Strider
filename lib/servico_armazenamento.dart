@@ -1,5 +1,8 @@
+import 'ui/moldura_premium.dart';
 import 'anticheat_corrida.dart';
 import 'dart:convert';
+import 'dart:async';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 import 'repositorio_sincronizacao.dart';
@@ -11,31 +14,9 @@ import 'package:sqflite/sqflite.dart';
 class ServicoArmazenamento {
   static RepositorioSincronizacao? remoto;
   static void Function()? aoSalvar;
-  static const precosMolduras = {
-    'Branco': 500,
-    'Verde': 600,
-    'Azul': 750,
-    'Rosa': 900,
-    'Laranja': 1000,
-    'Violeta': 1200,
-    'Prata': 1500,
-    'Aqua': 2500,
-    'Neon': 3000,
-    'Cyber': 4500,
-    'Cromo': 3500,
-    'Aurora': 4000,
-    'Eletrico': 5000,
-    'Oceano': 2750,
-    'Magenta': 3250,
-    'Ouro': 10000,
-    'Fogo': 12000,
-    'Rubi': 11000,
-    'Titanio': 12500,
-    'Solar': 13500,
-    'Obsidiana': 14000,
-    'Diamante': 15000,
-  };
-  static final catalogoPrecos = Map<String, int>.of(precosMolduras);
+  static final dadosLocais = ValueNotifier<int>(0);
+  static const filaFeed = 'pending_feed_posts';
+
   static final estadoSync = ValueNotifier<EstadoSincronizacao>(
     const EstadoSincronizacao(),
   );
@@ -51,7 +32,7 @@ class ServicoArmazenamento {
     try {
       return await openDatabase(
         '${await getDatabasesPath()}/strider.db',
-        version: 2,
+        version: 3,
         onCreate: (db, version) async {
           await db.execute(
             'CREATE TABLE estados (conta TEXT PRIMARY KEY, dados TEXT NOT NULL)',
@@ -60,6 +41,7 @@ class ServicoArmazenamento {
             'CREATE TABLE corridas (conta TEXT NOT NULL, id TEXT NOT NULL, dados TEXT NOT NULL, PRIMARY KEY (conta, id))',
           );
           await _criarFila(db);
+          await _criarTreinoEmAndamento(db);
         },
         onUpgrade: (db, anterior, atual) async {
           if (anterior < 2) {
@@ -108,6 +90,7 @@ class ServicoArmazenamento {
               });
             }
           }
+          if (anterior < 3) await _criarTreinoEmAndamento(db);
         },
       );
     } catch (_) {
@@ -118,7 +101,6 @@ class ServicoArmazenamento {
 
   static Map<String, dynamic> _padrao() => {
     'moedas': 0,
-    'crystals': 0,
     'nivel': 1,
     'xp': 0,
     'kmTotal': 0.0,
@@ -145,10 +127,9 @@ class ServicoArmazenamento {
       final cached = Map<String, dynamic>.from(
         jsonDecode(rows.single['dados'] as String) as Map,
       );
-      if (!cached.containsKey('crystals')) {
-        cached['crystals'] = cached['moedas'] ?? 0;
-        cached['moedas'] = 0;
-      }
+      cached['molduraEquipada'] = EstiloMoldura.obter(
+        cached['molduraEquipada'],
+      ).id;
       return cached;
     }
     final dados = _padrao();
@@ -158,6 +139,9 @@ class ServicoArmazenamento {
         final valor = prefs.get(chave);
         if (valor != null) dados[chave] = valor;
       }
+      dados['molduraEquipada'] = EstiloMoldura.obter(
+        dados['molduraEquipada'],
+      ).id;
       // Dados inválidos interrompem a transação; a origem nunca é apagada.
       for (final item
           in (prefs.getStringList('strider_historico_corridas') ?? <String>[])
@@ -237,24 +221,12 @@ class ServicoArmazenamento {
         throw ArgumentError('Nome ou avatar inválido.');
       }
       final inventario = List<String>.from(atuais['moldurasCompradas'] as List);
-      var saldo = (atuais['crystals'] as num? ?? 0).toInt();
-      for (final frame in moldurasCompradas.toSet()) {
-        if (inventario.contains(frame)) continue;
-        final preco = catalogoPrecos[frame];
-        if (preco == null || saldo < preco) {
-          throw StateError('Saldo insuficiente ou moldura inválida.');
-        }
-        saldo -= preco;
-        inventario.add(frame);
-        if (conta != 'visitante') {
-          await _enfileirar(tx, conta, 'buy_frame', {
-            'frame': frame,
-            'expected_price': preco,
-            'currency': 'crystals',
-          });
-        }
-      }
-      if (!inventario.contains(molduraEquipada)) {
+      // Preserve an unchanged server-confirmed exclusive when editing name/photo.
+      if ((!EstiloMoldura.obter(
+                molduraEquipada,
+              ).liberada((atuais['kmTotal'] as num?) ?? 0, false) ||
+              EstiloMoldura.obter(molduraEquipada).id != molduraEquipada) &&
+          molduraEquipada != atuais['molduraEquipada']) {
         throw StateError('Moldura não adquirida.');
       }
       if (conta != 'visitante' &&
@@ -269,7 +241,6 @@ class ServicoArmazenamento {
       }
       // Totais são derivados de corridas e compras, nunca de um snapshot da UI.
       atuais.addAll({
-        'crystals': saldo,
         'nome': nome.trim(),
         'avatar': avatar,
         'molduraEquipada': molduraEquipada,
@@ -278,6 +249,59 @@ class ServicoArmazenamento {
       await _gravar(tx, conta, atuais);
     });
     aoSalvar?.call();
+  }
+
+  static Future<void> _criarTreinoEmAndamento(
+    DatabaseExecutor db,
+  ) => db.execute(
+    'CREATE TABLE treino_em_andamento (conta TEXT PRIMARY KEY, id TEXT NOT NULL, dados TEXT NOT NULL)',
+  );
+
+  static Future<Map<String, dynamic>?> carregarTreinoEmAndamento(
+    String conta,
+  ) async {
+    final db = await _banco();
+    final rows = await db.query(
+      'treino_em_andamento',
+      where: 'conta = ?',
+      whereArgs: [conta],
+    );
+    if (_conta != conta || rows.isEmpty) return null;
+    return Map<String, dynamic>.from(
+      jsonDecode(rows.single['dados'] as String) as Map,
+    );
+  }
+
+  static Future<void> gravarTreinoEmAndamento(
+    String conta,
+    Map<String, dynamic> dados,
+  ) async {
+    final db = await _banco();
+    if (_conta != conta || _excluindo.contains(conta)) return;
+    await db.insert('treino_em_andamento', {
+      'conta': conta,
+      'id': dados['id'],
+      'dados': jsonEncode(dados),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  static Future<void> descartarTreinoEmAndamento(
+    String conta,
+    String id,
+  ) async {
+    await _removerTreinoEmAndamento(await _banco(), conta, id);
+  }
+
+  static Future<void> _removerTreinoEmAndamento(
+    DatabaseExecutor db,
+    String conta,
+    String id,
+  ) async {
+    await db.delete(
+      'treino_em_andamento',
+      where: 'conta = ? AND id = ?',
+      whereArgs: [conta, id],
+    );
   }
 
   static Future<void> salvarCorrida({
@@ -290,6 +314,8 @@ class ServicoArmazenamento {
     Map<String, dynamic>? atividade,
     DateTime? concluidaEm,
     DateTime? iniciadaEm,
+    String? treinoGuiado,
+    int? etapasGuiadasConcluidas,
   }) async {
     if (id.isEmpty ||
         id.length > 80 ||
@@ -322,6 +348,7 @@ class ServicoArmazenamento {
             jsonEncode(anterior['rota']) != jsonEncode(rota)) {
           throw ArgumentError('O identificador já pertence a outro treino.');
         }
+        await _removerTreinoEmAndamento(tx, conta, id);
         return;
       }
       final corrida = <String, dynamic>{
@@ -337,6 +364,10 @@ class ServicoArmazenamento {
         'segundosTotais': segundosTotais,
         'paceMedio': paceMedio,
         'rota': rota,
+        if (treinoGuiado != null) ...{
+          'training_id': treinoGuiado,
+          'training_steps': etapasGuiadasConcluidas,
+        },
       };
       await tx.insert('corridas', {
         'conta': conta,
@@ -344,7 +375,12 @@ class ServicoArmazenamento {
         'dados': jsonEncode(corrida),
       });
       if (conta != 'visitante') {
-        if (!cycling) await _enfileirar(tx, conta, 'run', corrida);
+        if (!cycling) {
+          final upload = Map<String, dynamic>.from(corrida)
+            ..remove('training_id')
+            ..remove('training_steps');
+          await _enfileirar(tx, conta, 'run', upload);
+        }
         if (atividade != null) {
           await _enfileirar(tx, conta, 'activity', {
             'id': id,
@@ -358,11 +394,38 @@ class ServicoArmazenamento {
       }
       if (!cycling) _recompensar(dados, distanciaKm);
       await _gravar(tx, conta, dados);
+      await _removerTreinoEmAndamento(tx, conta, id);
     });
+    dadosLocais.value++;
     aoSalvar?.call();
   }
 
-  static Future<List<Map<String, dynamic>>> carregarCorridas() async {
+  static Future<void> ocultarAtividade(String id) async {
+    final conta = _conta;
+    final db = await _banco();
+    await db.transaction((tx) async {
+      final rows = await tx.query(
+        'corridas',
+        where: 'conta = ? AND id = ?',
+        whereArgs: [conta, id],
+      );
+      if (rows.isEmpty) return;
+      final dados = Map<String, dynamic>.from(
+        jsonDecode(rows.single['dados'] as String) as Map,
+      );
+      dados['_oculta'] = true;
+      await tx.update(
+        'corridas',
+        {'dados': jsonEncode(dados)},
+        where: 'conta = ? AND id = ?',
+        whereArgs: [conta, id],
+      );
+    });
+  }
+
+  static Future<List<Map<String, dynamic>>> carregarCorridas({
+    bool incluirOcultas = false,
+  }) async {
     final conta = _conta;
     final db = await _banco();
     return db.transaction((tx) async {
@@ -373,12 +436,28 @@ class ServicoArmazenamento {
         whereArgs: [conta],
         orderBy: "json_extract(dados, '\$.data') DESC, id DESC",
       );
+      final fila = await tx.query(
+        'sync_fila',
+        columns: ['tipo', 'dados', 'erro'],
+        where: "conta = ? AND tipo IN ('run', 'activity')",
+        whereArgs: [conta],
+      );
+      final estados = <Object?, String>{};
+      for (final op in fila) {
+        final id = (jsonDecode(op['dados'] as String) as Map)['id'];
+        if (op['erro'] != null) {
+          estados[id] = 'rejeitado';
+        } else {
+          estados.putIfAbsent(id, () => 'pendente');
+        }
+      }
       return rows
           .map(
             (row) => Map<String, dynamic>.from(
               jsonDecode(row['dados'] as String) as Map,
-            ),
+            )..['_sync'] = estados[row['id']],
           )
+          .where((r) => incluirOcultas || r['_oculta'] != true)
           .toList();
     });
   }
@@ -438,6 +517,53 @@ class ServicoArmazenamento {
     );
   }
 
+  static Future<bool> enfileirarPublicacao(
+    String conta,
+    Map<String, dynamic> dados,
+  ) async {
+    final db = await _banco();
+    final id = dados['id'] as String;
+    const filtro = 'conta = ? AND tipo = ? AND chave = ?';
+    final args = [conta, filaFeed, id];
+    await db.transaction((tx) async {
+      if (conta == 'visitante' ||
+          _conta != conta ||
+          _excluindo.contains(conta)) {
+        throw StateError('Entre na sua conta para publicar.');
+      }
+      await tx.insert('sync_fila', {
+        'conta': conta,
+        'id': id,
+        'tipo': filaFeed,
+        'chave': id,
+        'dados': jsonEncode(dados),
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    });
+
+    // Dá a uma conexão saudável a oportunidade de confirmar a publicação.
+    // O prazo limita só a espera do editor. A operação já está em disco.
+    final emCurso = _sincronizacoes[conta];
+    Future<void> enviar() async {
+      if (emCurso != null) await emCurso;
+      if (_conta == conta) await sincronizar();
+    }
+
+    await enviar().timeout(const Duration(seconds: 3), onTimeout: () {});
+    final rows = await db.query('sync_fila', where: filtro, whereArgs: args);
+    if (rows.isEmpty) return true;
+    final erro = rows.single['erro'] as String?;
+    if (erro != null) {
+      // O editor ainda está aberto e pode corrigir e reenviar o rascunho.
+      await db.delete(
+        'sync_fila',
+        where: '$filtro AND erro IS NOT NULL',
+        whereArgs: args,
+      );
+      throw StateError(erro);
+    }
+    return false;
+  }
+
   /// Coalesce chamadas simultâneas por conta. Erros de rede mantêm a fila em disco.
   static Future<void> sincronizar() async {
     final conta = _conta;
@@ -486,18 +612,18 @@ class ServicoArmazenamento {
           'sync_fila',
           where: 'conta = ? AND erro IS NULL',
           whereArgs: [conta],
-          orderBy: 'seq',
+          orderBy:
+              "CASE WHEN tipo = 'pending_feed_posts' THEN 1 ELSE 0 END, seq",
           limit: 1,
         );
         if (fila.isEmpty) break;
         final op = fila.single;
         try {
-          await repo.enviar(
-            conta,
-            op['tipo'] as String,
-            op['id'] as String,
-            Map<String, dynamic>.from(jsonDecode(op['dados'] as String) as Map),
+          final tipo = op['tipo'] as String;
+          final dados = Map<String, dynamic>.from(
+            jsonDecode(op['dados'] as String) as Map,
           );
+          await repo.enviar(conta, tipo, op['id'] as String, dados);
           conferir();
           // Removida somente após confirmação. Timeout após commit será repetido com o mesmo ID.
           await db.delete(
@@ -505,6 +631,14 @@ class ServicoArmazenamento {
             where: 'conta = ? AND seq = ?',
             whereArgs: [conta, op['seq']],
           );
+          if (tipo == filaFeed && dados['arquivo'] is String) {
+            final arquivo = dados['arquivo'] as String;
+            try {
+              await File(arquivo).delete();
+            } on FileSystemException {
+              /* Já removido. */
+            }
+          }
         } on OperacaoRejeitada catch (erro) {
           conferir();
           await db.update(
@@ -523,7 +657,7 @@ class ServicoArmazenamento {
         final dados = Map<String, dynamic>.from(
           jsonDecode(jsonEncode(snapshot.perfil)) as Map,
         );
-        dados.putIfAbsent('crystals', () => 0);
+
         final idsRemotos = snapshot.corridas.map((r) => r['id']).toSet();
         for (final remoteRun in snapshot.corridas) {
           final r = Map<String, dynamic>.from(remoteRun);
@@ -534,6 +668,7 @@ class ServicoArmazenamento {
           );
           if (local.isNotEmpty) {
             final old = jsonDecode(local.single['dados'] as String) as Map;
+            if (old['_oculta'] == true) r['_oculta'] = true;
             if (old['atividade'] != null && r['atividade'] == null) {
               r['atividade'] = old['atividade'];
             }
@@ -561,30 +696,12 @@ class ServicoArmazenamento {
               if (!idsRemotos.contains(payload['id'])) {
                 _recompensar(dados, (payload['distanciaKm'] as num).toDouble());
               }
-            case 'buy_frame':
-              final frames = List<String>.from(
-                dados['moldurasCompradas'] as List,
-              );
-              final frame = payload['frame'] as String;
-              if (!frames.contains(frame)) {
-                final preco =
-                    (payload['expected_price'] as num?)?.toInt() ??
-                    catalogoPrecos[frame];
-                if (payload['currency'] == 'crystals' &&
-                    preco != null &&
-                    (dados['crystals'] as num? ?? 0) >= preco) {
-                  dados['crystals'] =
-                      (dados['crystals'] as num? ?? 0).toInt() - preco;
-                  frames.add(frame);
-                  dados['moldurasCompradas'] = frames;
-                }
-              }
             case 'profile':
               dados['nome'] = payload['name'];
               dados['avatar'] = payload['avatar'];
-              if ((dados['moldurasCompradas'] as List).contains(
-                payload['frame'],
-              )) {
+              final moldura = EstiloMoldura.obter(payload['frame']);
+              if (moldura.id == payload['frame'] &&
+                  moldura.liberada(dados['kmTotal'] as num, false)) {
                 dados['molduraEquipada'] = payload['frame'];
               }
           }
@@ -649,16 +766,35 @@ class ServicoArmazenamento {
       if (conta != _conta) throw StateError('A conta mudou.');
       await excluirRemoto();
       final db = await _banco();
+      final arquivos = <String>[];
       await db.transaction((tx) async {
+        final posts = await tx.query(
+          'sync_fila',
+          columns: ['dados'],
+          where: 'conta = ? AND tipo = ?',
+          whereArgs: [conta, filaFeed],
+        );
+        for (final post in posts) {
+          final dados = jsonDecode(post['dados'] as String) as Map;
+          if (dados['arquivo'] case final String caminho) arquivos.add(caminho);
+        }
         for (final tabela in [
           'sync_fila',
           'sync_backups',
+          'treino_em_andamento',
           'corridas',
           'estados',
         ]) {
           await tx.delete(tabela, where: 'conta = ?', whereArgs: [conta]);
         }
       });
+      for (final arquivo in arquivos) {
+        try {
+          await File(arquivo).delete();
+        } on FileSystemException {
+          /* Já removido. */
+        }
+      }
       if (_conta == conta) estadoSync.value = const EstadoSincronizacao();
     } finally {
       _excluindo.remove(conta);

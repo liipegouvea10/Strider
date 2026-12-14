@@ -1,11 +1,17 @@
+import 'package:strider/l10n/texto_strider.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
+
 import 'package:url_launcher/url_launcher.dart';
 import '../servico_assinatura.dart';
 import '../servico_competicao.dart';
 import '../telas/tela_privacidade.dart';
-import '../ui/moldura_premium.dart';
 import '../ui/strider_ui.dart';
+
+String precoReferencia(String plano) => switch (plano) {
+  'pro1' => 'R\$ 9,90',
+  'pro2' => 'R\$ 19,90',
+  _ => 'R\$ 59,90',
+};
 
 class TelaPlanos extends StatefulWidget {
   const TelaPlanos({super.key, this.gateway, this.service});
@@ -20,7 +26,8 @@ class _TelaPlanosState extends State<TelaPlanos> with WidgetsBindingObserver {
   late final _service = widget.service ?? ServicoCompeticao();
   PlanoStrider _plan = const PlanoStrider();
   List<ProdutoAssinatura> _produtos = [];
-  bool _busy = false, _loading = true;
+  bool _busy = false;
+  bool _planoConsultado = false;
   String? _message;
   @override
   void initState() {
@@ -43,7 +50,12 @@ class _TelaPlanosState extends State<TelaPlanos> with WidgetsBindingObserver {
   Future<void> _load() async {
     try {
       final plan = await _service.plano();
-      if (mounted) setState(() => _plan = plan);
+      if (mounted) {
+        setState(() {
+          _plan = plan;
+          _planoConsultado = true;
+        });
+      }
     } catch (_) {
       /* Nunca concede PRO a partir do cache de compras. */
     }
@@ -58,7 +70,6 @@ class _TelaPlanosState extends State<TelaPlanos> with WidgetsBindingObserver {
         );
       }
     }
-    if (mounted) setState(() => _loading = false);
   }
 
   Future<void> _acao(Future<void> Function() action, String message) async {
@@ -96,94 +107,66 @@ class _TelaPlanosState extends State<TelaPlanos> with WidgetsBindingObserver {
     if (mounted) await _load();
   }
 
-  Widget _card(String id, double width) {
+  Widget _card(String id, {bool alinharBotao = false}) {
     final matching = _produtos.where((p) => p.plano == id);
     final product = matching.isEmpty ? null : matching.first;
     final color = id == 'pro1'
-        ? const Color(0xFFA5CEEF)
+        ? const Color(0xFFC9C9C9)
         : id == 'pro2'
-        ? StriderUI.amber
-        : const Color(0xFFFF684A);
-    final benefits = id == 'pro1'
-        ? [
-            '1.000 cristais por mês',
-            'Cristais para itens cosméticos',
-            'Até 3 duelos simultâneos',
-            'Moldura exclusiva PRO',
-          ]
-        : id == 'pro2'
-        ? [
-            '3.000 cristais por mês',
-            'Cristais para itens cosméticos',
-            'Até 6 duelos simultâneos',
-            'Moldura exclusiva ELITE',
-          ]
-        : [
-            'Todas as molduras da loja enquanto ativo',
-            '6.000 cristais na assinatura e por mês',
-            'Cristais para itens cosméticos',
-            'Moldura exclusiva LEGEND',
-            'Até 6 duelos simultâneos',
-          ];
+        ? StriderUI.emphasis
+        : const Color(0xFF898989);
+    final benefits = [
+      id == 'pro1'
+          ? '3 duelos aceitos por semana'
+          : '5 duelos aceitos por semana',
+      'Liga PRO enquanto a assinatura estiver ativa',
+      'Molduras exclusivas com acesso permanente',
+      if (id == 'pro2') 'Planilhas Strider com acesso permanente',
+    ];
     return SizedBox(
-      width: width,
+      width: double.infinity,
       child: PremiumCard(
         accent: color,
-        gradientColors: id == 'pro1'
-            ? const [Color(0xFF34475B), Color(0xFF1A222D), Color(0xFF10151B)]
-            : id == 'pro2'
-            ? const [Color(0xFF49371C), Color(0xFF211C15), Color(0xFF14120F)]
-            : const [Color(0xFF23151B), Color(0xFF0E0E10), Color(0xFF171112)],
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(
-              child: MolduraPremium(
-                radius: 30,
-                id: id == 'pro1'
-                    ? 'PRO1'
-                    : id == 'pro2'
-                    ? 'PRO2'
-                    : 'PRO3',
-                child: const ColoredBox(
-                  color: StriderUI.bg,
-                  child: Center(
-                    child: Icon(
-                      Icons.directions_run,
-                      size: 32,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
+            Icon(Icons.directions_run, color: color, size: 26),
+            const SizedBox(height: 8),
             Text(
               id == 'pro1'
-                  ? 'PRO'
+                  ? 'Pro 1'
                   : id == 'pro2'
-                  ? 'ELITE'
-                  : 'LEGEND',
+                  ? 'Pro 2'
+                  : 'Pro 3',
               style: TextStyle(
-                fontWeight: FontWeight.w900,
+                fontFamily: StriderUI.font,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                fontWeight: FontWeight.w700,
                 fontSize: 23,
                 color: color,
               ),
             ),
             const SizedBox(height: 8),
             Text(
-              product?.preco ?? (_loading ? 'Consultando…' : 'Indisponível'),
-              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 22),
+              product?.preco ?? precoReferencia(id),
+              style: const TextStyle(
+                fontFamily: StriderUI.font,
+                fontFeatures: [FontFeature.tabularFigures()],
+                fontWeight: FontWeight.w700,
+                fontSize: 22,
+              ),
             ),
-            const Text(
-              '/mês · assinatura na loja',
-              style: TextStyle(color: Colors.white54, fontSize: 11),
+            Text(
+              product == null
+                  ? '/mês · preço de referência'
+                  : '/mês · assinatura na loja',
+              style: const TextStyle(color: Colors.white54, fontSize: 11),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 10),
             ...benefits.map(
               (s) => Padding(
-                padding: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.only(bottom: 6),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -199,14 +182,24 @@ class _TelaPlanosState extends State<TelaPlanos> with WidgetsBindingObserver {
                 ),
               ),
             ),
+            if (alinharBotao) const Spacer(),
             SizedBox(
               width: double.infinity,
               child: FilledButton(
-                onPressed: _busy || _plan.pro || product == null
+                onPressed: _busy
                     ? null
-                    : () => _checkout(id),
+                    : () => _plan.pro
+                          ? _acao(
+                              _gateway.gerenciar,
+                              'Consulte sua assinatura na loja.',
+                            )
+                          : _checkout(id),
                 child: Text(
-                  _plan.id == id ? 'SEU PLANO' : 'ASSINAR',
+                  _plan.id == id
+                      ? 'PLANO ATUAL'
+                      : _plan.pro
+                      ? 'GERENCIAR'
+                      : 'ASSINAR',
                   style: const TextStyle(fontSize: 11),
                 ),
               ),
@@ -217,109 +210,117 @@ class _TelaPlanosState extends State<TelaPlanos> with WidgetsBindingObserver {
     );
   }
 
-  Widget _legend(double width) {
-    final card = _card('pro3', width);
-    if (MediaQuery.disableAnimationsOf(context)) return card;
-    return card.animate().shimmer(
-      duration: const Duration(seconds: 4),
-      color: const Color(0x18FF7A51),
-    );
-  }
-
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Planos Strider')),
+    appBar: AppBar(title: const TextoStrider('Planos Strider')),
     body: ListView(
       padding: const EdgeInsets.all(22),
       children: [
-        const Text(
+        const TextoStrider(
           'SEU PRÓXIMO\nNÍVEL COMEÇA AQUI.',
           style: TextStyle(
-            fontWeight: FontWeight.w900,
+            fontFamily: StriderUI.font,
+            fontFeatures: [FontFeature.tabularFigures()],
+            fontWeight: FontWeight.w700,
             fontSize: 30,
             height: 1.05,
           ),
         ),
         const SizedBox(height: 12),
-        Text(
-          'Plano atual: ${_plan.nome}',
-          style: const TextStyle(color: StriderUI.amber),
-        ),
-        const SizedBox(height: 24),
-        LayoutBuilder(
-          builder: (context, box) {
-            final cols =
-                box.maxWidth >= 300 &&
-                    MediaQuery.textScalerOf(context).scale(12) < 17
-                ? 2
-                : 1;
-            final width = (box.maxWidth - (cols - 1) * 12) / cols;
-            return Wrap(
-              spacing: 12,
-              runSpacing: 16,
-              children: [
-                _card('pro1', width),
-                _card('pro2', width),
-                _legend(box.maxWidth),
-              ],
-            );
-          },
-        ),
-        if (!_loading && _produtos.isEmpty) ...[
-          const SizedBox(height: 18),
-          const PremiumCard(
-            child: Text(
-              'As assinaturas ainda não estão disponíveis nesta versão. Os produtos e preços serão exibidos após a configuração das lojas.',
-            ),
-          ),
-        ],
-        const SizedBox(height: 24),
-        const PremiumCard(
+        BadgeRelevo(
+          color: StriderUI.emphasis,
           child: Text(
-            'BÁSICO · GRATUITO\nRecompensas padrão, 1 duelo simultâneo e seu inventário atual preservado.',
+            _planoConsultado
+                ? 'Plano ${_plan.nome} (Atual)'
+                : 'Consultando plano atual…',
+            style: const TextStyle(color: StriderUI.emphasis),
           ),
         ),
         const SizedBox(height: 16),
+        LayoutBuilder(
+          builder: (context, box) {
+            final ladoALado =
+                box.maxWidth >= 300 &&
+                MediaQuery.textScalerOf(context).scale(12) < 17;
+            if (!ladoALado) {
+              return Column(
+                children: [
+                  _card('pro1'),
+                  const SizedBox(height: 16),
+                  _card('pro2'),
+                ],
+              );
+            }
+            return IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: _card('pro1', alinharBotao: true)),
+                  const SizedBox(width: 12),
+                  Expanded(child: _card('pro2', alinharBotao: true)),
+                ],
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 12),
+        const TextoStrider(
+          'A cota de duelos renova toda segunda-feira, à meia-noite de Brasília. Duelos não usados não acumulam.',
+        ),
         if (_message != null)
           Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.only(bottom: 6),
             child: Text(
               _message!,
-              style: const TextStyle(color: StriderUI.amber),
+              style: const TextStyle(color: StriderUI.emphasis),
             ),
           ),
-        OutlinedButton.icon(
-          onPressed: _busy
-              ? null
-              : () => _acao(
-                  () async {
-                    await _gateway.restaurar();
-                    await _gateway.atualizar();
-                  },
-                  'Restauração enviada. Os benefícios aparecem após a confirmação do servidor.',
-                ),
-          icon: const Icon(Icons.restore),
-          label: const Text('RESTAURAR COMPRAS'),
+        PremiumCard(
+          padding: EdgeInsets.zero,
+          child: ExpansionTile(
+            title: const TextoStrider(
+              'Gerenciar assinatura e termos',
+              style: TextStyle(fontSize: 13),
+            ),
+            childrenPadding: const EdgeInsets.all(12),
+            children: [
+              OutlinedButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () => _acao(
+                        () async {
+                          await _gateway.restaurar();
+                          await _gateway.atualizar();
+                        },
+                        'Restauração enviada. Os benefícios aparecem após a confirmação do servidor.',
+                      ),
+                icon: const Icon(Icons.restore),
+                label: const TextoStrider('RESTAURAR COMPRAS'),
+              ),
+              TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => _acao(
+                        _gateway.atualizar,
+                        'Status consultado no servidor.',
+                      ),
+                child: const TextoStrider('ATUALIZAR STATUS DO PLANO'),
+              ),
+              TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => _acao(
+                        _gateway.gerenciar,
+                        'Gerencie a renovação na loja em que assinou.',
+                      ),
+                child: const TextoStrider('GERENCIAR ASSINATURA NA LOJA'),
+              ),
+              if (_busy) const Center(child: CircularProgressIndicator()),
+              const SizedBox(height: 12),
+              const _CondicoesAssinatura(),
+            ],
+          ),
         ),
-        TextButton(
-          onPressed: _busy
-              ? null
-              : () =>
-                    _acao(_gateway.atualizar, 'Status consultado no servidor.'),
-          child: const Text('ATUALIZAR STATUS DO PLANO'),
-        ),
-        TextButton(
-          onPressed: _busy
-              ? null
-              : () => _acao(
-                  _gateway.gerenciar,
-                  'Gerencie a renovação na loja em que assinou.',
-                ),
-          child: const Text('GERENCIAR ASSINATURA NA LOJA'),
-        ),
-        if (_busy) const Center(child: CircularProgressIndicator()),
-        const SizedBox(height: 12),
-        const _CondicoesAssinatura(),
         const SizedBox(height: 24),
       ],
     ),
@@ -366,12 +367,23 @@ class _TelaCheckoutState extends State<TelaCheckout> {
   }
 
   Future<void> _comprar() async {
-    if (_busy || _product == null) return;
+    if (_busy) return;
     setState(() {
       _busy = true;
       _message = null;
     });
     try {
+      if (_product == null) {
+        await _load();
+        if (!mounted) return;
+        if (_product == null) {
+          setState(
+            () => _message =
+                'A loja ainda não disponibilizou este plano para sua conta. O valor exibido é uma referência. Tente novamente em instantes.',
+          );
+          return;
+        }
+      }
       final result = await _gateway.comprar(widget.plan);
       if (!mounted) return;
       if (result == ResultadoCompra.cancelada) return;
@@ -418,44 +430,60 @@ class _TelaCheckoutState extends State<TelaCheckout> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Assinatura na loja')),
+    appBar: AppBar(title: const TextoStrider('Assinatura na loja')),
     body: ListView(
       padding: const EdgeInsets.all(22),
       children: [
         Text(
           widget.plan == 'pro3'
-              ? 'STRIDER LEGEND'
+              ? 'STRIDER PRO 3'
               : widget.plan == 'pro2'
-              ? 'STRIDER ELITE'
-              : 'STRIDER PRO',
-          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 28),
+              ? 'STRIDER PRO 2'
+              : 'STRIDER PRO 1',
+          style: const TextStyle(
+            fontFamily: StriderUI.font,
+            fontFeatures: [FontFeature.tabularFigures()],
+            fontWeight: FontWeight.w700,
+            fontSize: 28,
+          ),
         ),
         const SizedBox(height: 16),
         Text(
-          _product == null ? 'Preço indisponível' : '${_product!.preco}/mês',
+          '${_product?.preco ?? precoReferencia(widget.plan)}/mês',
           style: const TextStyle(
-            fontWeight: FontWeight.w900,
+            fontFamily: StriderUI.font,
+            fontFeatures: [FontFeature.tabularFigures()],
+            fontWeight: FontWeight.w700,
             fontSize: 30,
-            color: StriderUI.amber,
+            color: StriderUI.emphasis,
           ),
         ),
+        if (_product == null)
+          const TextoStrider(
+            'Preço de referência. O preço final será confirmado pela loja.',
+            style: TextStyle(fontSize: 12, color: Colors.white60),
+          ),
         const SizedBox(height: 24),
         const PremiumCard(
-          child: Text(
+          child: TextoStrider(
             'A confirmação e o pagamento acontecem no Google Play ou na App Store. As formas de pagamento disponíveis são definidas pela sua loja.',
           ),
         ),
         const SizedBox(height: 24),
+        const SizedBox(height: 12),
+        const TextoStrider(
+          'A cota de duelos renova toda segunda-feira, à meia-noite de Brasília. Duelos não usados não acumulam.',
+        ),
         if (_message != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 16),
             child: Text(
               _message!,
-              style: const TextStyle(color: StriderUI.amber),
+              style: const TextStyle(color: StriderUI.emphasis),
             ),
           ),
         FilledButton(
-          onPressed: _busy || _product == null ? null : _comprar,
+          onPressed: _busy ? null : _comprar,
           child: Text(_busy ? 'CONFIRMANDO…' : 'ASSINAR PELA LOJA'),
         ),
         const SizedBox(height: 24),
@@ -471,8 +499,8 @@ class _CondicoesAssinatura extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const Text(
-        'Assinatura mensal com renovação automática, salvo cancelamento nas configurações da loja. O preço e as condições finais são apresentados pela loja antes da confirmação. A exclusão da conta Strider não cancela a assinatura na loja. Benefícios dependem da confirmação do servidor.',
+      const TextoStrider(
+        'Assinatura mensal com renovação automática, salvo cancelamento nas configurações da loja. O preço e as condições finais são apresentados pela loja antes da confirmação. A exclusão da conta Strider não cancela a assinatura na loja. A cota de duelos e o acesso à Liga PRO duram até o fim do período pago. As molduras e as planilhas desbloqueadas permanecem na conta após o cancelamento. Os benefícios dependem da confirmação do servidor.',
         style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.5),
       ),
       TextButton(
@@ -480,7 +508,7 @@ class _CondicoesAssinatura extends StatelessWidget {
           context,
           MaterialPageRoute<void>(builder: (_) => const TelaPrivacidade()),
         ),
-        child: const Text('Política de Privacidade'),
+        child: const TextoStrider('Política de Privacidade'),
       ),
       TextButton(
         onPressed: () async {
@@ -491,7 +519,7 @@ class _CondicoesAssinatura extends StatelessWidget {
             mode: LaunchMode.externalApplication,
           );
         },
-        child: const Text('Termos padrão da App Store (EULA)'),
+        child: const TextoStrider('Termos padrão da App Store (EULA)'),
       ),
     ],
   );

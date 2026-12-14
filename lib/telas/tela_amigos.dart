@@ -1,84 +1,153 @@
+import 'package:strider/l10n/texto_strider.dart';
+import '../ui/emblema_progressao.dart';
+import '../ui/atalhos_perfil.dart';
+import '../social/menu_moderacao.dart';
+import '../ui/acoes_perfil_corredor.dart';
+import '../social/grupos_perfil.dart';
+import '../ui/lotacao_clan.dart';
+import '../ui/botao_seguir.dart';
+import '../ui/avatar_ampliado.dart';
+import 'conteudo_perfil_publico.dart';
+import '../social/desafiar_corredor.dart';
+import '../ui/feedback_strider.dart';
+import 'detalhes_corrida.dart';
+import '../ui/card_corrida.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../convites_strider.dart';
 import '../servico_feed.dart';
 import '../servico_social.dart';
 import '../ui/strider_ui.dart';
+import 'tela_contatos.dart';
 
-class TelaAmigos extends StatefulWidget {
-  const TelaAmigos({super.key, this.service});
-  final ServicoFeed? service;
+class ContadoresRede extends StatelessWidget {
+  const ContadoresRede({
+    super.key,
+    required this.perfil,
+    required this.onAbrir,
+  });
+  final Map<String, dynamic> perfil;
+  final ValueChanged<String> onAbrir;
   @override
-  State<TelaAmigos> createState() => _TelaAmigosState();
+  Widget build(BuildContext context) => Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      for (final item in [
+        ('followers', 'Seguidores', perfil['followers']),
+        ('following', 'Seguindo', perfil['following_count']),
+      ])
+        Flexible(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 140),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+              child: ToqueStrider(
+                onTap: () => onAbrir(item.$1),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 10,
+                  ),
+                  child: Builder(
+                    builder: (context) {
+                      final quantidade = '${item.$3 ?? '—'}';
+                      final numero = FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          quantidade,
+                          style: const TextStyle(
+                            fontFamily: StriderUI.font,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                            fontWeight: FontWeight.w700,
+                            fontSize: 18,
+                            color: Colors.white,
+                          ),
+                        ),
+                      );
+                      final rotulo = FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: TextoStrider(
+                          item.$2,
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                      );
+                      if (quantidade.length >= 6 ||
+                          MediaQuery.textScalerOf(context).scale(18) > 23.4) {
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [numero, const SizedBox(height: 3), rotulo],
+                        );
+                      }
+                      return Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(child: numero),
+                          const SizedBox(width: 4),
+                          Flexible(child: rotulo),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+    ],
+  );
 }
 
-class _TelaAmigosState extends State<TelaAmigos> {
-  late final _service = widget.service ?? ServicoFeed();
-  final _search = TextEditingController();
-  Timer? _debounce;
-  final _items = <Map<String, dynamic>>[];
-  bool _buscar = false, _loading = false;
-  String? _busy, _error;
-  int _version = 0;
-  int? _next;
+class PerfilCorredor extends StatefulWidget {
+  const PerfilCorredor({super.key, required this.id, required this.service});
+  final String id;
+  final ServicoFeed service;
+  @override
+  State<PerfilCorredor> createState() => _PerfilCorredorState();
+}
+
+class _PerfilCorredorState extends State<PerfilCorredor> {
+  Map<String, dynamic>? perfil;
+  String? erro;
+  bool busy = false;
+  late final StreamSubscription<void> sub;
+  String abaPublica = 'Progresso';
+  int versao = 0;
   @override
   void initState() {
     super.initState();
-    _load();
+    sub = widget.service.observarRede().listen((_) => load());
+    load();
   }
 
   @override
   void dispose() {
-    _debounce?.cancel();
-    _search.dispose();
+    sub.cancel();
     super.dispose();
   }
 
-  Future<void> _load({bool more = false}) async {
-    final query = _buscar ? _search.text.trim() : '';
-    final version = ++_version;
-    if (_buscar && query.length < 2) {
-      setState(() {
-        _items.clear();
-        _loading = false;
-        _error = null;
-        _next = null;
-      });
-      return;
-    }
-    setState(() {
-      _loading = true;
-      _error = null;
-      if (!more) {
-        _items.clear();
-        _next = null;
-      }
-    });
+  Future<void> load() async {
+    final n = ++versao;
     try {
-      final page = await _service.pagina('strider_people', {
-        'p_query': query,
-        'p_offset': more ? _next : 0,
+      final p = await widget.service.pagina('strider_social_profile', {
+        'p_id': widget.id,
       });
-      if (mounted && version == _version) {
+      if (mounted && n == versao) {
         setState(() {
-          _items.addAll(itensFeed(page));
-          _next = page['next_offset'] as int?;
+          perfil = p;
+          erro = null;
         });
       }
     } catch (e) {
-      if (mounted && version == _version) {
-        setState(() => _error = ServicoSocial.erro(e));
-      }
-    } finally {
-      if (mounted && version == _version) setState(() => _loading = false);
+      if (mounted && n == versao) setState(() => erro = ServicoSocial.erro(e));
     }
   }
 
-  Future<void> _action(Map<String, dynamic> person, String action) async {
-    if (_busy != null) return;
-    setState(() => _busy = person['id'] as String);
+  Future<void> toggle() async {
+    if (busy) return;
+    setState(() => busy = true);
     try {
-      await _service.amizade(person['id'] as String, action);
-      await _load();
+      await widget.service.seguir(widget.id, perfil!['following'] != true);
+      await load();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -86,174 +155,630 @@ class _TelaAmigosState extends State<TelaAmigos> {
         ).showSnackBar(SnackBar(content: Text(ServicoSocial.erro(e))));
       }
     } finally {
-      if (mounted) setState(() => _busy = null);
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = perfil;
+    return Scaffold(
+      appBar: AppBar(
+        title: const TextoStrider('Perfil do corredor'),
+        actions: [
+          if (p != null &&
+              widget.service.owner != null &&
+              widget.id != widget.service.owner)
+            MenuModeracao(
+              service: widget.service,
+              tipo: 'runner',
+              id: widget.id,
+              autor: widget.id,
+              rotulo: 'corredor',
+              aoBloquear: () => Navigator.maybePop(context),
+            ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          if (erro != null)
+            TextButton(
+              onPressed: load,
+              child: Text('$erro · Tentar novamente'),
+            ),
+          if (p == null && erro == null) const LinearProgressIndicator(),
+          if (p != null) ...[
+            Center(
+              child: GestureDetector(
+                onTap: () => ampliarAvatar(
+                  context,
+                  avatar: p['avatar'] ?? '🏃',
+                  frame: p['frame'],
+                  prestige: (p['prestige'] as num?)?.toInt() ?? 0,
+                  seloPrestigio3D: true,
+                ),
+                child: StriderAvatar(
+                  avatar: p['avatar'],
+                  frameId: p['frame'],
+                  prestigio: p['prestige'] ?? 0,
+                  seloPrestigio3D: true,
+                  radius: 44,
+                ),
+              ),
+            ),
+            Text(
+              p['name'],
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            TextoPrestigioPerfil(nivel: (p['prestige'] as num?)?.toInt() ?? 0),
+            ContadoresRede(
+              perfil: p,
+              onAbrir: (scope) => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => TelaAmigos(
+                    service: widget.service,
+                    perfil: widget.id,
+                    escopo: scope,
+                  ),
+                ),
+              ),
+            ),
+            if (widget.id != widget.service.owner)
+              AcoesPerfilCorredor(
+                following: p['following'] == true,
+                onSeguir: busy ? null : toggle,
+                onDesafiar: () => desafiarCorredor(
+                  context,
+                  id: widget.id,
+                  nome: p['name'],
+                  service: widget.service,
+                ),
+              ),
+            const SizedBox(height: 16),
+            if (widget.id != widget.service.owner)
+              ConviteClanPerfil(
+                key: ValueKey('convite-clan-${widget.id}'),
+                id: widget.id,
+                nome: p['name'],
+                service: widget.service,
+              ),
+            AtalhosPerfil(
+              key: ValueKey('atalhos-${widget.id}'),
+              user: widget.id,
+              nome: p['name'] as String?,
+              service: widget.service,
+            ),
+            const SizedBox(height: 16),
+            AbasPerfil3D(
+              selecionada: abaPublica,
+              onSelecionar: (v) => setState(() => abaPublica = v),
+            ),
+            const SizedBox(height: 16),
+            if (abaPublica == 'Progresso')
+              ProgressoPublico(
+                id: widget.id,
+                service: widget.service,
+                nome: p['name'] as String?,
+              )
+            else if (abaPublica == 'Atividades')
+              HistoricoPublico(service: widget.service, id: widget.id, autor: p)
+            else
+              GaleriaPublica(id: widget.id, service: widget.service),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class TelaAmigos extends StatefulWidget {
+  const TelaAmigos({
+    super.key,
+    this.service,
+    this.perfil,
+    this.escopo = 'discover',
+    this.tipoConvite,
+    this.alvoConvite,
+    this.selecionarCorredor = false,
+  });
+  final ServicoFeed? service;
+  final String? perfil, tipoConvite, alvoConvite;
+  final String escopo;
+  final bool selecionarCorredor;
+  @override
+  State<TelaAmigos> createState() => _TelaAmigosState();
+}
+
+class _TelaAmigosState extends State<TelaAmigos> {
+  late final service = widget.service ?? ServicoFeed();
+  late String scope = widget.escopo;
+  final busca = TextEditingController();
+  List<Map<String, dynamic>> pessoas = [], convites = [];
+  final ocupados = <String>{}, enviados = <String>{};
+  int? next;
+  bool loading = false;
+  String? erro;
+  Timer? timer;
+  late final StreamSubscription<void> sub;
+  StreamSubscription<void>? _clanSub;
+  int versao = 0;
+  Map<String, dynamic> _clanCapacity = {};
+  Set<String> _membrosClan = {};
+  bool _canInviteClan = false;
+  bool get _conviteClan => widget.tipoConvite == 'clan';
+  bool get _podeConvidarClan =>
+      !_conviteClan || LotacaoClan.fromMap(_clanCapacity).podeEntrar;
+  bool get seletor => widget.tipoConvite != null;
+  @override
+  void initState() {
+    super.initState();
+    sub = service.observarRede().listen((_) {
+      agendar();
+    });
+    if (_conviteClan && widget.alvoConvite != null) {
+      _clanSub = service
+          .observarClan(widget.alvoConvite!)
+          .listen((_) => agendar());
+    }
+    load();
+  }
+
+  void agendar() {
+    timer?.cancel();
+    timer = Timer(const Duration(milliseconds: 250), () {
+      if (mounted) load();
+    });
+  }
+
+  @override
+  void dispose() {
+    sub.cancel();
+    _clanSub?.cancel();
+    timer?.cancel();
+    busca.dispose();
+    super.dispose();
+  }
+
+  Future<void> load({bool mais = false}) async {
+    final n = ++versao;
+    if (!mounted) return;
+    setState(() {
+      loading = true;
+      erro = null;
+    });
+    try {
+      if (_conviteClan) {
+        final capacity = await service.pagina('strider_clan_capacity', {
+          'p_clan': widget.alvoConvite,
+        });
+        if (!mounted || versao != n) return;
+        final invitations = await service.pagina('strider_clan_invite_state', {
+          'p_clan': widget.alvoConvite,
+        });
+        if (!mounted || versao != n) return;
+        setState(() {
+          _clanCapacity = capacity;
+          enviados
+            ..clear()
+            ..addAll(
+              (invitations['items'] as List? ?? [])
+                  .where((v) => v['status'] == 'pending')
+                  .map((v) => v['id'] as String),
+            );
+          _membrosClan = Set<String>.from(
+            invitations['members'] as List? ?? [],
+          );
+        });
+      } else if (!seletor && !widget.selecionarCorredor) {
+        Map<String, dynamic> clans = {};
+        try {
+          clans = await service.pagina('strider_managed_clans');
+        } catch (_) {
+          /* Existing runner search remains available. */
+        }
+        if (!mounted || versao != n) return;
+        setState(
+          () => _canInviteClan = (clans['items'] as List? ?? []).isNotEmpty,
+        );
+      }
+      final resultado = mais ? [...pessoas] : <Map<String, dynamic>>[];
+      int? offset = mais ? next : 0;
+      do {
+        final pagina = await service.pagina('strider_network', {
+          'p_id': widget.perfil ?? service.owner,
+          'p_scope': scope,
+          'p_query': busca.text.trim(),
+          'p_offset': offset,
+        });
+        if (!mounted || versao != n) return;
+        resultado.addAll(itensFeed(pagina));
+        offset = pagina['next_offset'] as int?;
+      } while (!mais && offset != null && resultado.length < pessoas.length);
+      final inbox = scope == 'discover' && !seletor
+          ? await service.convitesRecebidos()
+          : <Map<String, dynamic>>[];
+      if (mounted && n == versao) {
+        setState(() {
+          pessoas = resultado;
+          next = offset;
+          convites = inbox;
+        });
+      }
+    } catch (e) {
+      if (mounted && n == versao) setState(() => erro = ServicoSocial.erro(e));
+    } finally {
+      if (mounted && n == versao) setState(() => loading = false);
+    }
+  }
+
+  Future<void> acao(Map<String, dynamic> p) async {
+    if (widget.selecionarCorredor) {
+      Navigator.pop(context, p);
+      return;
+    }
+    final id = p['id'] as String;
+    if (ocupados.contains(id) ||
+        !_podeConvidarClan ||
+        _conviteClan && (enviados.contains(id) || _membrosClan.contains(id))) {
+      return;
+    }
+    setState(() => ocupados.add(id));
+    try {
+      if (seletor) {
+        if (_conviteClan) {
+          final capacity = await service.pagina('strider_clan_capacity', {
+            'p_clan': widget.alvoConvite,
+          });
+          if (!mounted) return;
+          setState(() => _clanCapacity = capacity);
+          if (!LotacaoClan.fromMap(capacity).podeEntrar) return;
+        }
+        await service.chamar('strider_invite_connection', {
+          'p_recipient': id,
+          'p_kind': widget.tipoConvite,
+          'p_target': widget.alvoConvite,
+        });
+        if (mounted) setState(() => enviados.add(id));
+      } else {
+        await service.seguir(id, p['following'] != true);
+        if (mounted) await load();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(ServicoSocial.erro(e))));
+      }
+      if (_conviteClan && mounted) await load();
+    } finally {
+      if (mounted) setState(() => ocupados.remove(id));
     }
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Meus Amigos')),
-    body: RefreshIndicator(
-      onRefresh: () => _load(),
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(22, 12, 22, 40),
-        children: [
-          const Text(
-            'CORRA COM\nSUA REDE.',
-            style: TextStyle(
-              fontWeight: FontWeight.w900,
-              fontSize: 32,
-              height: 1.05,
+    appBar: AppBar(
+      title: Text(
+        widget.selecionarCorredor
+            ? 'Selecionar corredor'
+            : seletor
+            ? 'Convidar conexão'
+            : 'Rede de corredores',
+      ),
+      actions: [
+        if (!seletor && !widget.selecionarCorredor && widget.perfil == null)
+          IconButton(
+            tooltip: 'Encontrar contatos',
+            icon: const Icon(Icons.contacts_outlined),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => TelaContatos(service: service),
+              ),
             ),
           ),
-          const SizedBox(height: 24),
+      ],
+    ),
+    body: RefreshIndicator(
+      onRefresh: () => load(),
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
           Wrap(
-            spacing: 10,
+            spacing: 6,
             children: [
-              ChoiceChip(
-                label: const Text('Minha rede'),
-                selected: !_buscar,
-                onSelected: (_) {
-                  _debounce?.cancel();
-                  setState(() => _buscar = false);
-                  _load();
-                },
-              ),
-              ChoiceChip(
-                label: const Text('Buscar corredores'),
-                selected: _buscar,
-                onSelected: (_) {
-                  setState(() => _buscar = true);
-                  _load();
-                },
-              ),
+              for (final tab in {
+                if (!seletor &&
+                    !widget.selecionarCorredor &&
+                    widget.perfil == null)
+                  'discover': 'Descobrir',
+                'followers': 'Seguidores',
+                'following': 'Seguindo',
+              }.entries)
+                ChoiceChip(
+                  label: TextoStrider(tab.value),
+                  selected: scope == tab.key,
+                  onSelected: (_) {
+                    setState(() {
+                      scope = tab.key;
+                      pessoas = [];
+                      next = null;
+                      convites = [];
+                    });
+                    load();
+                  },
+                ),
             ],
           ),
-          if (_buscar) ...[
-            const SizedBox(height: 16),
-            TextField(
-              controller: _search,
-              maxLength: 80,
-              decoration: const InputDecoration(
-                labelText: 'Buscar pelo nome',
-                hintText: 'Digite pelo menos 2 caracteres',
-                prefixIcon: Icon(Icons.search),
+          TextField(
+            controller: busca,
+            maxLength: 80,
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              hintText: 'Buscar corredor',
+              counterText: '',
+            ),
+            onChanged: (_) => agendar(),
+          ),
+          if (_conviteClan) ...[
+            LotacaoClanTexto(clan: _clanCapacity, compacto: true),
+            if (LotacaoClan.fromMap(_clanCapacity).cheio)
+              const AvisoClanLotado(),
+          ],
+          for (final c in convites)
+            ListTile(
+              leading: const Icon(Icons.mail_outline),
+              title: TextoStrider(
+                c['kind'] == 'duel' ? 'Convite para duelo' : 'Convite para clã',
               ),
-              onChanged: (_) {
-                _debounce?.cancel();
-                // Invalida respostas da pesquisa anterior imediatamente.
-                _version++;
-                _debounce = Timer(
-                  const Duration(milliseconds: 350),
-                  () => _load(),
-                );
+              subtitle: Text(c['name'] ?? ''),
+              onTap: () async {
+                try {
+                  await service.dispensarConvite(c);
+                  if (!context.mounted) return;
+                  Navigator.pop(context);
+                  ConvitesStrider.receber(
+                    Uri.parse("strider://${c['kind']}/${c['target']}"),
+                  );
+                } catch (e) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(ServicoSocial.erro(e))),
+                    );
+                  }
+                }
               },
             ),
-          ],
-          const SizedBox(height: 20),
-          if (_error != null)
+          if (loading) const LinearProgressIndicator(),
+          if (erro != null)
             TextButton(
-              onPressed: () => _load(),
-              child: Text('$_error Tentar novamente'),
+              onPressed: () => load(),
+              child: Text('$erro · Tentar novamente'),
             ),
-          if (!_loading && _items.isEmpty && _error == null)
-            Text(
-              _buscar
-                  ? 'Busque corredores pelo nome para ampliar sua rede.'
-                  : 'Sua rede começa com um convite. Busque um corredor para adicionar.',
-              style: const TextStyle(color: Colors.white54),
-            ),
-          if (!_buscar) ...[
-            ..._section('CONVITES RECEBIDOS', 'incoming'),
-            ..._section('CONVITES ENVIADOS', 'outgoing'),
-            ..._section('AMIGOS', 'friends'),
-          ] else
-            ..._items.map(_person),
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(child: CircularProgressIndicator()),
-            ),
-          if (_next != null && !_loading)
-            TextButton(
-              onPressed: () => _load(more: true),
-              child: const Text('CARREGAR MAIS'),
-            ),
-        ],
-      ),
-    ),
-  );
-
-  List<Widget> _section(String title, String relation) {
-    final people = _items.where((p) => p['relation'] == relation).toList();
-    if (people.isEmpty) return [];
-    return [
-      Padding(
-        padding: const EdgeInsets.only(top: 16, bottom: 12),
-        child: Text(
-          title,
-          style: const TextStyle(
-            color: Colors.white54,
-            fontWeight: FontWeight.w700,
-            fontSize: 11,
-            letterSpacing: 1,
-          ),
-        ),
-      ),
-      ...people.map(_person),
-    ];
-  }
-
-  Widget _person(Map<String, dynamic> p) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: PremiumCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              StriderAvatar(
-                avatar: p['avatar'] as String,
-                prestigio: (p['prestige'] as num?)?.toInt() ?? 0,
-                frameId: p['frame'] as String?,
-                radius: 22,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  p['name'] as String,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+          if (!loading && erro == null && pessoas.isEmpty)
+            const ListTile(title: TextoStrider('Nenhum corredor encontrado.')),
+          for (final p in pessoas)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: PremiumCard(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
+                child: Column(
+                  children: [
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: StriderAvatar(
+                        avatar: p['avatar'],
+                        frameId: p['frame'],
+                        prestigio: p['prestige'] ?? 0,
+                        radius: 20,
+                      ),
+                      title: Text(p['name']),
+                      onTap: () async {
+                        if (widget.selecionarCorredor) {
+                          await acao(p);
+                          return;
+                        }
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                PerfilCorredor(id: p['id'], service: service),
+                          ),
+                        );
+                        if (mounted) load();
+                      },
+                      trailing: p['id'] == service.owner
+                          ? null
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (!seletor && !widget.selecionarCorredor)
+                                  Tooltip(
+                                    message: 'Desafiar ${p['name']}',
+                                    child: SizedBox(
+                                      width: 44,
+                                      height: 44,
+                                      child: BotaoRelevo(
+                                        compacto: true,
+                                        child: const Icon(
+                                          Icons.bolt,
+                                          color: StriderUI.emphasis,
+                                          size: 20,
+                                        ),
+                                        onTap: () => desafiarCorredor(
+                                          context,
+                                          id: p['id'],
+                                          nome: p['name'],
+                                          service: service,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                const SizedBox(width: 6),
+                                if (seletor || widget.selecionarCorredor)
+                                  OutlinedButton(
+                                    onPressed:
+                                        _membrosClan.contains(p['id']) ||
+                                            !_podeConvidarClan ||
+                                            ocupados.contains(p['id']) ||
+                                            enviados.contains(p['id'])
+                                        ? null
+                                        : () => acao(p),
+                                    child: Text(
+                                      _conviteClan &&
+                                              _membrosClan.contains(p['id'])
+                                          ? 'Já integrante'
+                                          : enviados.contains(p['id'])
+                                          ? (_conviteClan
+                                                ? '✓ Convite Enviado'
+                                                : 'Enviado')
+                                          : 'Convidar',
+                                    ),
+                                  )
+                                else
+                                  BotaoSeguir(
+                                    following: p['following'] == true,
+                                    onTap: ocupados.contains(p['id'])
+                                        ? null
+                                        : () => acao(p),
+                                  ),
+                              ],
+                            ),
+                    ),
+                    if (_canInviteClan &&
+                        !seletor &&
+                        !widget.selecionarCorredor &&
+                        p['id'] != service.owner)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          onPressed: () => convidarParaClan(
+                            context,
+                            id: p['id'],
+                            nome: p['name'],
+                            service: service,
+                          ),
+                          icon: const Icon(Icons.shield_outlined, size: 17),
+                          label: const TextoStrider('Convidar para Clã'),
+                        ),
+                      ),
+                  ],
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerRight,
-            child: Wrap(
-              spacing: 8,
-              children: switch (p['relation']) {
-                'incoming' => [
-                  _button(p, 'reject', 'RECUSAR'),
-                  _button(p, 'accept', 'ACEITAR'),
-                ],
-                'outgoing' => [_button(p, 'cancel', 'CANCELAR CONVITE')],
-                'friends' => [_button(p, 'remove', 'REMOVER AMIZADE')],
-                _ => [_button(p, 'request', 'ADICIONAR AMIGO')],
-              },
             ),
-          ),
+          if (next != null)
+            TextButton(
+              onPressed: loading ? null : () => load(mais: true),
+              child: const TextoStrider('Carregar mais'),
+            ),
         ],
       ),
     ),
   );
-  Widget _button(Map<String, dynamic> p, String action, String label) =>
-      TextButton(
-        onPressed: _busy != null ? null : () => _action(p, action),
-        child: Text(
-          _busy == p['id'] ? 'AGUARDE…' : label,
-          style: const TextStyle(fontSize: 11),
+}
+
+class HistoricoPublico extends StatefulWidget {
+  const HistoricoPublico({
+    super.key,
+    required this.service,
+    required this.id,
+    this.autor = const {},
+  });
+  final Map<String, dynamic> autor;
+  final ServicoFeed service;
+  final String id;
+  @override
+  State<HistoricoPublico> createState() => _HistoricoPublicoState();
+}
+
+class _HistoricoPublicoState extends State<HistoricoPublico> {
+  final atividades = <Map<String, dynamic>>[];
+  int total = 0;
+  num km = 0, seg = 0;
+  bool busy = false;
+  String? erro;
+  @override
+  void initState() {
+    super.initState();
+    carregar();
+  }
+
+  Future<void> carregar() async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      erro = null;
+    });
+    try {
+      final r = await widget.service.pagina('strider_public_runs', {
+        'p_user': widget.id,
+        'p_offset': atividades.length,
+      });
+      if (mounted) {
+        setState(() {
+          atividades.addAll(itensFeed(r));
+          total = r['count'];
+          km = r['km'];
+          seg = r['seconds'];
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => erro = ServicoSocial.erro(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SizedBox(height: 24),
+      TextoStrider(
+        'Atividades públicas',
+        style: Theme.of(context).textTheme.titleLarge,
+      ),
+      if (erro == null)
+        Text(
+          '$total atividades • ${km.toStringAsFixed(1)} km • ${tempoFeed(seg)}',
         ),
-      );
+      for (final r in atividades)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: ToqueStrider(
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(builder: (_) => DetalhesCorrida(r)),
+            ),
+            child: CardCorrida(
+              post: {
+                ...r,
+                'name': widget.autor['name'] ?? 'Corredor',
+                'avatar': widget.autor['avatar'] ?? '🏃',
+                'frame': widget.autor['frame'],
+                'prestige': widget.autor['prestige'] ?? 0,
+                'route': r['route'] ?? [],
+                'likes': 0,
+                'comments': 0,
+              },
+              somenteLeitura: true,
+              onCurtir: (_) async => {},
+              onComentarios: () {},
+            ),
+          ),
+        ),
+      if (busy) const LinearProgressIndicator(),
+      if (erro != null || atividades.length < total)
+        TextButton(
+          onPressed: busy ? null : carregar,
+          child: Text(erro ?? 'Carregar mais'),
+        ),
+    ],
+  );
 }

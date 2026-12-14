@@ -1,3 +1,4 @@
+import 'package:strider/l10n/texto_strider.dart';
 import 'dart:io';
 import 'dart:async';
 import 'package:latlong2/latlong.dart';
@@ -16,23 +17,21 @@ class TelaSalvarAtividade extends StatefulWidget {
     required this.km,
     required this.segundos,
     required this.salvar,
+    this.descartar,
   });
   final List<Map<String, double>> rota;
   final double km;
   final int segundos;
   final Future<void> Function(Map<String, dynamic>) salvar;
+  final Future<void> Function()? descartar;
   @override
   State<TelaSalvarAtividade> createState() => _TelaSalvarAtividadeState();
 }
 
 class _TelaSalvarAtividadeState extends State<TelaSalvarAtividade> {
   final titulo = TextEditingController(text: 'Minha conquista de hoje');
-  final descricao = TextEditingController(), notas = TextEditingController();
-  String tipo = 'run',
-      tag = 'Treino leve',
-      esforco = 'Moderado',
-      visibilidade = 'private';
-  bool silencio = true, busy = false;
+  String visibilidade = 'public';
+  bool busy = false;
   String? erro;
   bool committed = false;
   Future<void> apagar(String path) async {
@@ -50,8 +49,6 @@ class _TelaSalvarAtividadeState extends State<TelaSalvarAtividade> {
       }
     }
     titulo.dispose();
-    descricao.dispose();
-    notas.dispose();
     super.dispose();
   }
 
@@ -123,13 +120,13 @@ class _TelaSalvarAtividadeState extends State<TelaSalvarAtividade> {
       committed = true;
       await widget.salvar({
         'title': titulo.text.trim(),
-        'description': descricao.text.trim(),
-        'private_notes': notas.text.trim(),
-        'activity_type': tipo,
-        'tag': tag,
-        'effort': esforco,
-        'visibility': silencio ? 'private' : visibilidade,
-        'muted': silencio,
+        'description': '',
+        'private_notes': '',
+        'activity_type': 'run',
+        'tag': 'Treino leve',
+        'effort': 'Moderado',
+        'visibility': visibilidade,
+        'muted': visibilidade == 'private',
         'media': midias,
       });
     } catch (e) {
@@ -145,30 +142,55 @@ class _TelaSalvarAtividadeState extends State<TelaSalvarAtividade> {
     }
   }
 
-  Widget escolhas(
-    String title,
-    List<String> values,
-    String selected,
-    void Function(String) change,
-  ) => Column(
+  Future<void> descartar() async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      final confirmado = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const TextoStrider('Descartar atividade?'),
+          content: const TextoStrider(
+            'Esta corrida não será salva. O percurso e os anexos serão descartados.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const TextoStrider('Cancelar'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const TextoStrider('Descartar'),
+            ),
+          ],
+        ),
+      );
+      if (confirmado != true || !mounted) return;
+      if (widget.descartar != null) {
+        await widget.descartar!();
+      } else {
+        Navigator.pop(context, true);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => erro = 'Não foi possível descartar. Tente novamente.');
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Widget metrica(String valor, String legenda) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-      const SizedBox(height: 10),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: values
-            .map(
-              (v) => ChoiceChip(
-                label: Text(v),
-                selected: v == selected,
-                onSelected: busy ? null : (_) => setState(() => change(v)),
-              ),
-            )
-            .toList(),
+      Text(valor, style: StriderUI.metricaCorrida.copyWith(fontSize: 20)),
+      Text(
+        legenda,
+        style: TextStyle(
+          fontSize: 11,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
       ),
-      const SizedBox(height: 22),
     ],
   );
   @override
@@ -176,186 +198,234 @@ class _TelaSalvarAtividadeState extends State<TelaSalvarAtividade> {
     canPop: !busy,
     child: Scaffold(
       appBar: AppBar(
-        automaticallyImplyLeading: false,
-        leadingWidth: 100,
-        leading: TextButton(
+        title: const TextoStrider('Salvar atividade'),
+        leading: IconButton(
+          tooltip: 'Retomar corrida',
           onPressed: busy ? null : () => Navigator.pop(context, false),
-          child: const Text('Retomar'),
+          icon: const Icon(Icons.arrow_back),
         ),
-        title: const Text('Sua conquista', style: TextStyle(fontSize: 15)),
-        actions: [
-          TextButton(
-            onPressed: busy ? null : confirmar,
-            child: Text(busy ? 'Salvando…' : 'Salvar Atividade'),
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            12,
+            20,
+            12 + MediaQuery.viewInsetsOf(context).bottom,
           ),
-        ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: busy ? null : confirmar,
+                  child: Text(busy ? 'Aguarde…' : 'Salvar Atividade'),
+                ),
+              ),
+              TextButton(
+                onPressed: busy ? null : descartar,
+                child: TextoStrider(
+                  'Descartar Atividade',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
         children: [
-          const Text(
-            'CADA PASSO.\nUMA NOVA HISTÓRIA.',
-            style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 20),
-          PremiumCard(
-            child: Text(
-              '${widget.km.toStringAsFixed(2)} km  •  ${tempoFeed(widget.segundos)}',
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
-            ),
-          ),
-          const SizedBox(height: 20),
           TextField(
             controller: titulo,
             maxLength: 100,
             enabled: !busy,
-            decoration: const InputDecoration(labelText: 'Título da atividade'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: descricao,
-            maxLength: 1000,
-            maxLines: 3,
-            enabled: !busy,
+            textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(
-              labelText: 'Descrição / comentários',
+              labelText: 'Título da atividade',
+              counterText: '',
             ),
           ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: notas,
-            maxLength: 2000,
-            maxLines: 3,
-            enabled: !busy,
-            decoration: const InputDecoration(
-              labelText: 'Notas privadas',
-              helperText:
-                  'Visíveis somente para você. Nunca publicadas no feed.',
-            ),
-          ),
-          const SizedBox(height: 22),
-          DropdownButtonFormField<String>(
-            initialValue: tipo,
-            decoration: const InputDecoration(labelText: 'Atividade'),
-            items: const [
-              DropdownMenuItem(value: 'run', child: Text('Corrida')),
-              DropdownMenuItem(value: 'walk', child: Text('Caminhada')),
-              DropdownMenuItem(value: 'cycle', child: Text('Ciclismo')),
-            ],
-            onChanged: busy ? null : (v) => setState(() => tipo = v!),
-          ),
-          if (tipo == 'cycle')
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: Text(
-                'Ciclismo não concede Honra, XP, ranking ou pontuação de duelos.',
-                style: TextStyle(color: Colors.amber),
-              ),
-            ),
           const SizedBox(height: 20),
-          if (widget.rota.isNotEmpty)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(18),
-              child: SizedBox(
-                height: 240,
-                child: MapaCorridaMapbox(
-                  preview: true,
-                  posicao: LatLng(
-                    widget.rota.last['lat']!,
-                    widget.rota.last['lng']!,
+          PremiumCard(
+            padding: const EdgeInsets.all(16),
+            child: LayoutBuilder(
+              builder: (ctx, box) {
+                final compacto =
+                    box.maxWidth >= 270 &&
+                    MediaQuery.textScalerOf(ctx).scale(12) <= 18;
+                final itens = [
+                  metrica('${widget.km.toStringAsFixed(2)} km', 'DISTÂNCIA'),
+                  metrica(
+                    '${paceFeed(widget.km, widget.segundos)}/km',
+                    'PACE MÉDIO',
                   ),
-                  rota: widget.rota
-                      .map((p) => LatLng(p['lat']!, p['lng']!))
-                      .toList(),
-                ),
-              ),
-            )
-          else
-            const PremiumCard(child: Text('Trajeto GPS indisponível.')),
-          const SizedBox(height: 12),
-          const Text(
-            'Até 4 anexos, com até 50 MB cada. O envio será retomado quando houver conexão.',
-            style: TextStyle(fontSize: 12, color: Colors.white54),
+                  metrica(tempoFeed(widget.segundos), 'TEMPO TOTAL'),
+                ];
+                return compacto
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: itens.map((e) => Expanded(child: e)).toList(),
+                      )
+                    : Wrap(spacing: 24, runSpacing: 16, children: itens);
+              },
+            ),
           ),
+          const SizedBox(height: 16),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: SizedBox(
+              height: 160,
+              child: widget.rota.isNotEmpty
+                  ? MapaCorridaMapbox(
+                      preview: true,
+                      posicao: LatLng(
+                        widget.rota.last['lat']!,
+                        widget.rota.last['lng']!,
+                      ),
+                      rota: widget.rota
+                          .map((p) => LatLng(p['lat']!, p['lng']!))
+                          .toList(),
+                    )
+                  : const Center(child: TextoStrider('Percurso indisponível')),
+            ),
+          ),
+          const SizedBox(height: 8),
           Wrap(
             spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              OutlinedButton.icon(
+              TextButton.icon(
                 onPressed: busy ? null : () => midia(false),
-                icon: const Icon(Icons.add_a_photo_outlined),
-                label: const Text('Adicionar fotos'),
+                icon: const Icon(Icons.add_a_photo_outlined, size: 20),
+                label: const TextoStrider('Foto'),
               ),
-              OutlinedButton.icon(
+              TextButton.icon(
                 onPressed: busy ? null : () => midia(true),
-                icon: const Icon(Icons.video_library_outlined),
-                label: const Text('Adicionar vídeo'),
+                icon: const Icon(Icons.video_library_outlined, size: 20),
+                label: const TextoStrider('Vídeo'),
+              ),
+              PopupMenuButton<String>(
+                enabled: !busy,
+                tooltip: 'Visibilidade da atividade',
+                initialValue: visibilidade,
+                onSelected: (v) => setState(() => visibilidade = v),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: 'private',
+                    child: TextoStrider('Somente eu'),
+                  ),
+                  PopupMenuItem(
+                    value: 'public',
+                    child: TextoStrider('Para todos (Feed)'),
+                  ),
+                  PopupMenuItem(
+                    value: 'clan',
+                    child: TextoStrider('Compartilhar com clãs'),
+                  ),
+                ],
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        visibilidade == 'private'
+                            ? Icons.lock_outline
+                            : Icons.people_outline,
+                        size: 16,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          {
+                            'private': 'Somente eu',
+                            'public': 'Para todos (Feed)',
+                            'clan': 'Clãs',
+                          }[visibilidade]!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const Icon(Icons.expand_more, size: 16),
+                    ],
+                  ),
+                ),
               ),
             ],
           ),
-          for (final m in midias)
-            ListTile(
-              leading: Icon(
-                m['kind'] == 'video' ? Icons.videocam : Icons.image,
-              ),
-              title: Text(
-                m['kind'] == 'video' ? 'Vídeo adicionado' : 'Foto adicionada',
-              ),
-              subtitle: const Text(
-                'Compartilhado somente conforme a visibilidade da atividade',
-              ),
-              trailing: IconButton(
-                onPressed: busy
-                    ? null
-                    : () {
-                        setState(() => midias.remove(m));
-                        unawaited(apagar(m['path']!));
-                      },
-                icon: const Icon(Icons.close),
+          if (midias.isNotEmpty)
+            SizedBox(
+              height: 84,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: midias.length,
+                separatorBuilder: (_, i) => const SizedBox(width: 8),
+                itemBuilder: (ctx, i) {
+                  final m = midias[i];
+                  return SizedBox(
+                    width: 84,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: InkWell(
+                            onTap: busy
+                                ? null
+                                : () => showModalBottomSheet<void>(
+                                    context: context,
+                                    isScrollControlled: true,
+                                    showDragHandle: true,
+                                    builder: (_) => SafeArea(
+                                      child: SingleChildScrollView(
+                                        padding: const EdgeInsets.all(16),
+                                        child: MidiasAtividade(media: [m]),
+                                      ),
+                                    ),
+                                  ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: m['kind'] == 'photo'
+                                  ? Image.file(
+                                      File(m['path']!),
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, e, s) =>
+                                          const Icon(Icons.image_outlined),
+                                    )
+                                  : const Center(
+                                      child: Icon(Icons.play_circle_outline),
+                                    ),
+                            ),
+                          ),
+                        ),
+                        Align(
+                          alignment: Alignment.topRight,
+                          child: IconButton(
+                            tooltip: 'Remover anexo ${i + 1}',
+                            onPressed: busy
+                                ? null
+                                : () {
+                                    setState(() => midias.remove(m));
+                                    unawaited(apagar(m['path']!));
+                                  },
+                            icon: const Icon(Icons.cancel, size: 20),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
-          if (midias.isNotEmpty) MidiasAtividade(media: midias),
-          const SizedBox(height: 22),
-          escolhas(
-            'Tag da atividade',
-            ['Treino leve', 'Longão', 'Intervalado', 'Corrida de Clã'],
-            tag,
-            (v) => tag = v,
-          ),
-          escolhas(
-            'Grau de esforço',
-            ['Fácil', 'Moderado', 'Difícil', 'Épico'],
-            esforco,
-            (v) => esforco = v,
-          ),
-          DropdownButtonFormField<String>(
-            initialValue: visibilidade,
-            decoration: const InputDecoration(labelText: 'Visibilidade'),
-            items: const [
-              DropdownMenuItem(value: 'public', child: Text('Todos')),
-              DropdownMenuItem(value: 'clan', child: Text('Clãs')),
-              DropdownMenuItem(value: 'private', child: Text('Somente Eu')),
-            ],
-            onChanged: busy ? null : (v) => setState(() => visibilidade = v!),
-          ),
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            value: silencio,
-            onChanged: busy ? null : (v) => setState(() => silencio = v!),
-            title: const Text(
-              'Não publicar no feed Início nem nos feeds de clubes',
-            ),
-            subtitle: const Text(
-              'A atividade permanece privada no seu perfil.',
-            ),
-          ),
           if (erro != null)
-            Text(erro!, style: const TextStyle(color: Colors.redAccent)),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: busy ? null : confirmar,
-            child: Text(busy ? 'Salvando…' : 'Salvar Atividade'),
-          ),
-          const SizedBox(height: 24),
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(
+                erro!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
         ],
       ),
     ),

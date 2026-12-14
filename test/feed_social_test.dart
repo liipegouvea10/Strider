@@ -1,0 +1,464 @@
+import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:strider/social/tela_criar_post.dart';
+import 'package:strider/telas/tela_feed.dart';
+import 'package:strider/ui/strider_ui.dart';
+import 'package:strider/ui/card_corrida.dart';
+import 'feed_amigos_test.dart' show FakeFeed, post;
+
+class RedeSocialFake extends FakeFeed {
+  final eventos = StreamController<void>.broadcast();
+  final chamadas = <Map<String, dynamic>>[];
+  final posts = <Map<String, dynamic>>[
+    {
+      ...post(),
+      'post_type': 'social',
+      'following': false,
+      'caption': 'Uma história real, sem corrida vinculada.',
+      'media': [],
+    },
+  ];
+  bool bloqueado = false;
+  @override
+  void conferir() {}
+  @override
+  Future<void> seguir(String target, bool ativo) async {
+    actions.add('$target:$ativo');
+    for (final p in posts.where((p) => p['user_id'] == target)) {
+      p['following'] = ativo;
+    }
+  }
+
+  @override
+  Future<bool> publicarComFila(String id, Map<String, dynamic> dados) async {
+    await chamar('strider_publish_social', {
+      'p_id': id,
+      'p_caption': dados['caption'],
+      'p_media': [],
+    });
+    return true;
+  }
+
+  @override
+  Stream<void> observarFeed() => eventos.stream;
+  @override
+  Future<dynamic> chamar(
+    String fn, [
+    Map<String, dynamic> params = const {},
+  ]) async {
+    chamadas.add({'fn': fn, ...params});
+    if (fn == 'strider_block_user') bloqueado = true;
+    return null;
+  }
+
+  @override
+  Future<Map<String, dynamic>> pagina(
+    String fn, [
+    Map<String, dynamic> params = const {},
+  ]) async {
+    if (fn == 'strider_social_profile' && params['p_id'] == 'me') {
+      return {
+        'name': 'Felipe Real',
+        'avatar': '🏃',
+        'frame': null,
+        'prestige': 0,
+      };
+    }
+    if (fn == 'strider_feed') {
+      return {'items': bloqueado ? [] : posts, 'next_cursor': null};
+    }
+    if (fn == 'strider_post_detail') return posts.first;
+    return super.pagina(fn, params);
+  }
+}
+
+class RedeComentariosFake extends RedeSocialFake {
+  final comentarios = <Map<String, dynamic>>[
+    {
+      'id': 'proprio',
+      'user_id': 'me',
+      'name': 'Eu',
+      'avatar': '🏃',
+      'body': 'Meu comentário',
+    },
+    {
+      'id': 'terceiro',
+      'user_id': 'person-1',
+      'name': 'Ana',
+      'avatar': '🏃',
+      'body': 'Comentário de Ana',
+    },
+  ];
+
+  RedeComentariosFake() {
+    posts.single['comments'] = comentarios.length;
+  }
+
+  @override
+  Future<Map<String, dynamic>> pagina(
+    String fn, [
+    Map<String, dynamic> params = const {},
+  ]) async {
+    if (fn == 'strider_comments') {
+      return {'items': comentarios, 'next_cursor': null};
+    }
+    return super.pagina(fn, params);
+  }
+
+  @override
+  Future<Map<String, dynamic>> excluirComentario(String post, String id) async {
+    chamadas.add({'delete': id});
+    comentarios.removeWhere((c) => c['id'] == id);
+    posts.single['comments'] = comentarios.length;
+    return {'comments': comentarios.length, 'comments_preview': []};
+  }
+}
+
+class CorridaFeedFake extends RedeSocialFake {
+  int consultas = 0;
+  bool ocultarPercurso = false, falhou = false;
+
+  CorridaFeedFake() {
+    posts.single.addAll({
+      'post_type': 'activity',
+      'caption': 'Corrida no parque',
+      'kcal': 345,
+      'splits': [
+        {'m': 1000, 's': 300, 'e': 48},
+      ],
+    });
+  }
+
+  @override
+  Future<Map<String, dynamic>> pagina(
+    String fn, [
+    Map<String, dynamic> params = const {},
+  ]) async {
+    if (fn != 'strider_post_detail') return super.pagina(fn, params);
+    consultas++;
+    if (falhou) throw StateError('Rede indisponível');
+    return {...posts.single, if (ocultarPercurso) 'route': const []};
+  }
+}
+
+void main() {
+  testWidgets(
+    'corrida começa recolhida e consulta o percurso apenas ao expandir',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(412, 940);
+      addTearDown(t.view.resetDevicePixelRatio);
+      addTearDown(t.view.resetPhysicalSize);
+      final service = CorridaFeedFake();
+      addTearDown(service.eventos.close);
+      await t.pumpWidget(MaterialApp(home: TelaFeed(service: service)));
+      await t.pumpAndSettle();
+
+      expect(find.text('5.25 km'), findsOneWidget);
+      expect(find.text('5:00 /km'), findsOneWidget);
+      expect(find.text('26min 15s'), findsOneWidget);
+      expect(find.byType(MiniRotaFeed), findsNothing);
+      expect(service.consultas, 0);
+
+      service.falhou = true;
+      await t.tap(find.text('5.25 km'));
+      await t.pumpAndSettle();
+      expect(service.consultas, 1);
+      expect(find.byType(MiniRotaFeed), findsNothing);
+
+      service.falhou = false;
+      await t.tap(find.text('Tentar carregar o percurso novamente'));
+      await t.pumpAndSettle();
+      expect(service.consultas, 2);
+      expect(find.byType(MiniRotaFeed), findsOneWidget);
+      expect(find.text('345 kcal'), findsOneWidget);
+      expect(find.text('+48 m'), findsOneWidget);
+
+      await t.ensureVisible(find.text('Recolher detalhes'));
+      await t.tap(find.text('Recolher detalhes'));
+      await t.pumpAndSettle();
+      expect(find.byType(MiniRotaFeed), findsNothing);
+
+      service.ocultarPercurso = true;
+      await t.ensureVisible(find.text('Ver detalhes da corrida'));
+      await t.tap(find.text('Ver detalhes da corrida'));
+      await t.pumpAndSettle();
+      expect(service.consultas, 3);
+      expect(find.byType(MiniRotaFeed), findsNothing);
+      expect(
+        find.text('Trajeto não compartilhado ou indisponível'),
+        findsOneWidget,
+      );
+
+      await t.tap(find.text('Abrir análise completa'));
+      await t.pumpAndSettle();
+      expect(find.text('Detalhes da atividade'), findsOneWidget);
+      expect(service.consultas, 4);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'grade compacta mantém métricas e anexa fotos com vídeo em tela estreita',
+    (t) async {
+      final service = CorridaFeedFake();
+      addTearDown(service.eventos.close);
+      service.posts.single['route'] = const [];
+      service.posts.single['media'] = [
+        {'kind': 'photo', 'path': 'assets/frames/frame_5km.png'},
+        {'kind': 'video', 'path': 'video-teste.mp4'},
+        {'kind': 'photo', 'path': 'assets/frames/frame_10km.png'},
+        {'kind': 'photo', 'path': 'assets/frames/frame_50km.png'},
+      ];
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(325, 850);
+      addTearDown(t.view.resetDevicePixelRatio);
+      addTearDown(t.view.resetPhysicalSize);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: StriderUI.theme,
+          home: TelaFeed(service: service),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('4 anexos'), findsOneWidget);
+      expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+      expect(find.text('5.25 km'), findsOneWidget);
+      expect(find.text('Ver detalhes da corrida'), findsOneWidget);
+      expect(find.byType(MiniRotaFeed), findsNothing);
+      expect(service.consultas, 0);
+
+      await t.tap(find.text('Ver detalhes da corrida'));
+      await t.pumpAndSettle();
+      expect(
+        find.text('Trajeto não compartilhado ou indisponível'),
+        findsOneWidget,
+      );
+      expect(service.consultas, 0);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Somente o autor pode deslizar, cancelar ou excluir seu comentário',
+    (t) async {
+      final service = RedeComentariosFake();
+      addTearDown(service.eventos.close);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: StriderUI.theme,
+          home: TelaFeed(service: service),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('2 Comentários'));
+      await t.tap(find.text('2 Comentários'));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('terceiro')), findsNothing);
+      await t.drag(find.text('Comentário de Ana'), const Offset(-500, 0));
+      await t.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+
+      final swipe = find.byKey(const ValueKey('proprio'));
+      await t.drag(swipe, const Offset(-500, 0));
+      await t.pumpAndSettle();
+      expect(find.text('Excluir comentário'), findsOneWidget);
+      await t.tap(find.text('Cancelar'));
+      await t.pumpAndSettle();
+      expect(find.text('Meu comentário'), findsOneWidget);
+      expect(service.chamadas, isEmpty);
+
+      await t.drag(swipe, const Offset(-500, 0));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Excluir'));
+      await t.pumpAndSettle();
+      expect(service.chamadas.single['delete'], 'proprio');
+      expect(find.text('Meu comentário'), findsNothing);
+      expect(find.text('Comentário de Ana'), findsOneWidget);
+      expect(find.text('1 Comentários', skipOffstage: false), findsOneWidget);
+      expect(t.takeException(), isNull);
+    },
+  );
+  testWidgets('Seguir pelo card atualiza o badge sem abrir o perfil', (
+    t,
+  ) async {
+    final service = RedeSocialFake();
+    addTearDown(service.eventos.close);
+    await t.pumpWidget(
+      MaterialApp(
+        theme: StriderUI.theme,
+        home: TelaFeed(service: service),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Seguir'));
+    await t.tap(find.text('Seguir'));
+    await t.pumpAndSettle();
+    expect(service.actions, ['person-1:true']);
+    expect(find.text('Seguir'), findsNothing);
+    expect(find.text('✓ Seguindo'), findsOneWidget);
+    await t.tap(find.text('✓ Seguindo'));
+    await t.pumpAndSettle();
+    expect(service.actions.last, 'person-1:false');
+  });
+  testWidgets('Feed limpo abre editor dedicado e publica somente texto', (
+    t,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final service = RedeSocialFake();
+    addTearDown(service.eventos.close);
+    await t.pumpWidget(
+      MaterialApp(
+        theme: StriderUI.theme,
+        home: TelaFeed(service: service, embedded: true),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(
+      t
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Explorar'))
+          .selected,
+      true,
+    );
+    expect(find.text('FEED DE CORRIDAS'), findsNothing);
+    expect(find.textContaining('CADA CORRIDA'), findsNothing);
+    expect(find.textContaining('Definir cidade'), findsNothing);
+    await t.tap(find.text('Escreva algo ou compartilhe um treino...'));
+    await t.pumpAndSettle();
+    expect(find.byType(TelaCriarPost), findsOneWidget);
+    expect(
+      t
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Publicar'))
+          .onPressed,
+      isNull,
+    );
+    await t.enterText(
+      find.byType(TextField),
+      'Minha rotina de treino, só texto.',
+    );
+    await t.pump();
+    expect(
+      t
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Publicar'))
+          .onPressed,
+      isNotNull,
+    );
+    await t.tap(find.text('Publicar'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('Termos da comunidade'), findsOneWidget);
+    await t.tap(find.text('Cancelar'));
+    await t.pumpAndSettle();
+    expect(
+      service.chamadas.where((c) => c['fn'] == 'strider_publish_social'),
+      isEmpty,
+    );
+    await t.tap(find.text('Publicar'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.text('Aceitar e continuar'));
+    await t.pumpAndSettle();
+    final request = service.chamadas.singleWhere(
+      (c) => c['fn'] == 'strider_publish_social',
+    );
+    expect(request['p_caption'], 'Minha rotina de treino, só texto.');
+    expect(request['p_media'], isEmpty);
+    expect(request.containsKey('p_run'), false);
+    expect(find.byType(TelaCriarPost), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+  testWidgets(
+    'Post social abre texto e comentários; atualização em tempo real atualiza contador',
+    (t) async {
+      final service = RedeSocialFake();
+      addTearDown(service.eventos.close);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: StriderUI.theme,
+          home: TelaFeed(service: service),
+        ),
+      );
+      await t.pumpAndSettle();
+      service.posts[0] = {...service.posts.first, 'likes': 8};
+      service.eventos.add(null);
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pumpAndSettle();
+      expect(find.text('8 curtidas'), findsOneWidget);
+      await t.tap(find.text('Uma história real, sem corrida vinculada.'));
+      await t.pumpAndSettle();
+      expect(find.byType(TelaPublicacaoExpandida), findsOneWidget);
+      expect(find.text('Boa corrida!'), findsOneWidget);
+      expect(find.text('DISTÂNCIA · KM'), findsNothing);
+      expect(
+        find.widgetWithText(TextField, 'Adicione um comentário...'),
+        findsOneWidget,
+      );
+      expect(t.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'Denúncia persiste o motivo e bloqueio remove imediatamente o autor',
+    (t) async {
+      final service = RedeSocialFake();
+      addTearDown(service.eventos.close);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: StriderUI.theme,
+          home: TelaFeed(service: service),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Opções da publicação'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Denunciar publicação'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Spam ou fraude'));
+      await t.pumpAndSettle();
+      expect(
+        service.chamadas.any(
+          (c) =>
+              c['fn'] == 'strider_report_post' &&
+              c['p_reason'] == 'Spam ou fraude',
+        ),
+        true,
+      );
+      await t.tap(find.byTooltip('Opções da publicação'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Bloquear usuário'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Bloquear'));
+      await t.pumpAndSettle();
+      expect(
+        find.text('Uma história real, sem corrida vinculada.'),
+        findsNothing,
+      );
+      expect(service.bloqueado, true);
+      expect(t.takeException(), isNull);
+    },
+  );
+  testWidgets('Comentários ficam acima do teclado em tela estreita', (t) async {
+    final service = RedeSocialFake();
+    addTearDown(service.eventos.close);
+    t.view.physicalSize = const Size(360, 800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    addTearDown(t.view.resetViewInsets);
+    await t.pumpWidget(
+      MaterialApp(
+        theme: StriderUI.theme,
+        home: TelaFeed(service: service),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('1 Comentários'));
+    await t.tap(find.text('1 Comentários'));
+    await t.pumpAndSettle();
+    t.view.viewInsets = const FakeViewPadding(bottom: 280);
+    await t.pumpAndSettle();
+    expect(t.getBottomLeft(find.byType(TextField)).dy, lessThanOrEqualTo(520));
+    expect(t.takeException(), isNull);
+  });
+}

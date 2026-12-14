@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../economia_strider.dart';
 
 class ProdutoAssinatura {
   const ProdutoAssinatura({
@@ -51,7 +50,7 @@ class GatewayRevenueCat implements GatewayAssinatura {
   };
   Future<void> _fila = Future.value();
   final Map<String, Package> _packages = {};
-  final Map<String, StoreProduct> _coins = {};
+
   String? _catalogUser;
   bool _listenerRegistrado = false;
   DateTime? _ultimaReconciliacao;
@@ -125,7 +124,7 @@ class GatewayRevenueCat implements GatewayAssinatura {
     if (!configurado) return;
     final user = _client.auth.currentUser?.id;
     _packages.clear();
-    _coins.clear();
+
     _catalogUser = null;
     if (user != null) {
       await _identificar(user);
@@ -171,6 +170,7 @@ class GatewayRevenueCat implements GatewayAssinatura {
     await _identificar(user);
     await _catalogo(user);
     return _packages.entries
+        .where((entry) => entry.key != 'pro3')
         .map(
           (e) => ProdutoAssinatura(
             plano: e.key,
@@ -182,6 +182,9 @@ class GatewayRevenueCat implements GatewayAssinatura {
   });
   @override
   Future<ResultadoCompra> comprar(String plano) => _serial(() async {
+    if (plano != 'pro1' && plano != 'pro2') {
+      throw StateError('Plano indisponível para novas assinaturas.');
+    }
     final user = _client.auth.currentUser?.id;
     if (user == null) throw StateError('Entre na sua conta para assinar.');
     final options = await _client.rpc(
@@ -200,7 +203,7 @@ class GatewayRevenueCat implements GatewayAssinatura {
     // Evita abrir uma segunda assinatura enquanto o webhook da primeira chega.
     final current = await Purchases.getCustomerInfo();
     _mesmaConta(user);
-    if (current.entitlements.active.isNotEmpty) {
+    if (current.activeSubscriptions.isNotEmpty) {
       throw StateError(
         'Você já possui uma assinatura. Atualize o status ou gerencie pela loja.',
       );
@@ -248,40 +251,39 @@ class GatewayRevenueCat implements GatewayAssinatura {
     _mesmaConta(user);
   }
 
-  Future<bool> _moedasHabilitadas(String user) async {
-    final options = await _client.rpc('strider_store_options');
-    _mesmaConta(user);
-    return options is Map && options['coins_enabled'] == true;
-  }
-
-  Future<Map<String, String>> produtosMoedas() => _serial(() async {
-    if (!configurado) return {};
+  static const produtoPacote = 'strider_frames_pack';
+  static const produtoPlanilhas = 'strider_training_pack';
+  Future<String?> precoPacote() =>
+      _precoAvulso(produtoPacote, 'strider_frame_sales_enabled');
+  Future<String?> precoPlanilhas() =>
+      _precoAvulso(produtoPlanilhas, 'strider_training_sales_enabled');
+  Future<String?> _precoAvulso(String id, String flag) => _serial(() async {
     final user = _client.auth.currentUser?.id;
-    if (user == null || !await _moedasHabilitadas(user)) return {};
+    if (!configurado || user == null) return null;
+    if (await _client.rpc(flag) != true) return null;
     await _identificar(user);
-    final products = await Purchases.getProducts(
-      PacoteMoedas.catalogo.map((p) => p.id).toList(),
-      productCategory: ProductCategory.nonSubscription,
-    );
+    final produtos = await Purchases.getProducts([
+      id,
+    ], productCategory: ProductCategory.nonSubscription);
     _mesmaConta(user);
-    _coins.clear();
-    for (final product in products) {
-      if (PacoteMoedas.catalogo.any((p) => p.id == product.identifier)) {
-        _coins[product.identifier] = product;
-      }
-    }
-    return _coins.map((id, product) => MapEntry(id, product.priceString));
+    return produtos.where((p) => p.identifier == id).firstOrNull?.priceString;
   });
-
-  Future<ResultadoCompra> comprarMoedas(String id) => _serial(() async {
+  Future<ResultadoCompra> comprarPacote() =>
+      _comprarAvulso(produtoPacote, 'strider_frame_sales_enabled');
+  Future<ResultadoCompra> comprarPlanilhas() =>
+      _comprarAvulso(produtoPlanilhas, 'strider_training_sales_enabled');
+  Future<ResultadoCompra> _comprarAvulso(
+    String id,
+    String flag,
+  ) => _serial(() async {
     final user = _client.auth.currentUser?.id;
-    if (user == null) {
-      throw StateError('Entre na sua conta para comprar moedas.');
+    if (user == null || !configurado) {
+      throw StateError('Entre na sua conta para adquirir o pacote.');
     }
-    if (!PacoteMoedas.catalogo.any((p) => p.id == id) ||
-        !await _moedasHabilitadas(user)) {
-      throw StateError('Pacotes de moedas indisponíveis.');
+    if (await _client.rpc(flag) != true) {
+      throw StateError('Pacote indisponível.');
     }
+
     await _identificar(user);
     // Reconsulta o produto para evitar usar preço/conta de uma sessão anterior.
     final products = await Purchases.getProducts([
@@ -305,7 +307,7 @@ class GatewayRevenueCat implements GatewayAssinatura {
         return ResultadoCompra.pendente;
       }
       throw StateError(
-        'A loja não conseguiu concluir a compra de moedas. Tente novamente.',
+        'A loja não conseguiu concluir a compra do pacote. Tente novamente.',
       );
     }
   });

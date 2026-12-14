@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../ui/strider_ui.dart';
 
 class TelaLojaPro extends StatefulWidget {
   final int saldoMoedas;
@@ -38,7 +39,7 @@ class _TelaLojaProState extends State<TelaLojaPro> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1C1C21),
+        backgroundColor: StriderUI.surfaceRaised,
         title: Text('Adquirir $titulo'),
         content: const Text(
           'Deseja equipar esta moldura no seu perfil agora mesmo ou apenas guardar no seu inventário?',
@@ -60,7 +61,7 @@ class _TelaLojaProState extends State<TelaLojaPro> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF19A94D),
+              backgroundColor: const Color(0xFFFFFFFF),
               foregroundColor: Colors.black,
             ),
             onPressed: () {
@@ -69,7 +70,7 @@ class _TelaLojaProState extends State<TelaLojaPro> {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text('$titulo comprada e equipada!'),
-                  backgroundColor: const Color(0xFF19A94D),
+                  backgroundColor: const Color(0xFFFFFFFF),
                 ),
               );
             },
@@ -92,7 +93,7 @@ class _TelaLojaProState extends State<TelaLojaPro> {
         children: [
           const Row(
             children: [
-              Icon(Icons.local_mall, color: Color(0xFF19A94D), size: 26),
+              Icon(Icons.local_mall, color: Color(0xFFFFFFFF), size: 26),
               SizedBox(width: 8),
               Text(
                 'Loja Strider & Planos PRO',
@@ -113,18 +114,16 @@ class _TelaLojaProState extends State<TelaLojaPro> {
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  const Color(0xFF19A94D).withValues(alpha: 0.25),
-                  const Color(0xFF1C1C21),
+                  const Color(0xFFFFFFFF).withValues(alpha: 0.25),
+                  StriderUI.surfaceRaised,
                 ],
               ),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: const Color(0xFF19A94D).withValues(alpha: 0.5),
-              ),
+              border: Border.all(color: StriderUI.outlineSuave, width: .65),
             ),
             child: SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              activeThumbColor: const Color(0xFF19A94D),
+              activeThumbColor: Colors.black,
               title: const Text(
                 'Usar 200 Moedas = R\$ 10 OFF',
                 style: TextStyle(fontWeight: FontWeight.bold),
@@ -179,7 +178,7 @@ class _TelaLojaProState extends State<TelaLojaPro> {
             titulo: 'STRIDER PRO 1',
             precoOriginal: 'R\$ 39,90',
             precoComDesconto: 'R\$ 29,90',
-            corDestaque: const Color(0xFF19A94D),
+            corDestaque: const Color(0xFFFFFFFF),
             beneficios: const [
               'Até 5 duelos simultâneos ativos',
               'Ganho de Moedas Multiplicado (1.5x fixo)',
@@ -191,10 +190,10 @@ class _TelaLojaProState extends State<TelaLojaPro> {
 
           // PLANO PRO 2
           _cardPlanoPro(
-            titulo: 'STRIDER PRO 2 (ELITE)',
+            titulo: 'STRIDER PRO 2 ',
             precoOriginal: 'R\$ 79,90',
             precoComDesconto: 'R\$ 69,90',
-            corDestaque: Colors.amber,
+            corDestaque: const Color(0xFFE4E4E4),
             beneficios: const [
               'Duelos simultâneos ILIMITADOS (1x1 e Clãs)',
               'Ganho de Moedas Multiplicado (2x fixo)',
@@ -271,12 +270,9 @@ class _TelaLojaProState extends State<TelaLojaPro> {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: const Color(0xFF1C1C21),
+        color: StriderUI.surfaceRaised,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: corDestaque.withValues(alpha: 0.5),
-          width: 1.5,
-        ),
+        border: Border.all(color: StriderUI.dividerSuave, width: .65),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -386,7 +382,7 @@ class _TelaLojaProState extends State<TelaLojaPro> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF1C1C21),
+        color: StriderUI.surfaceRaised,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: equipada ? corBorda : Colors.white10,
@@ -420,7 +416,7 @@ class _TelaLojaProState extends State<TelaLojaPro> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: equipada
                           ? Colors.white12
-                          : const Color(0xFF19A94D),
+                          : const Color(0xFFFFFFFF),
                       foregroundColor: equipada ? Colors.white70 : Colors.black,
                     ),
                     onPressed: equipada
@@ -441,8 +437,8 @@ class _TelaLojaProState extends State<TelaLojaPro> {
                   )
                 : OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: Colors.amber),
-                      foregroundColor: Colors.amber,
+                      side: const BorderSide(color: Colors.white),
+                      foregroundColor: Colors.white,
                     ),
                     icon: const Icon(Icons.monetization_on, size: 16),
                     label: Text(

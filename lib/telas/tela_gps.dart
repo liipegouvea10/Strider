@@ -1,3 +1,11 @@
+import 'package:strider/l10n/texto_strider.dart';
+import '../voz/coach_voz.dart';
+import '../planilhas/modelo_planilha.dart';
+import '../voz/controle_voz.dart';
+import '../modelos/filtro_qualidade_gps.dart';
+import '../modelos/parciais_corrida.dart';
+import '../ui/feedback_strider.dart';
+import '../ui/cores_strider.dart';
 import 'tela_salvar_atividade.dart';
 import '../acompanhamento_corrida.dart';
 import '../anticheat_corrida.dart';
@@ -17,20 +25,26 @@ import '../calorias_corrida.dart';
 import '../ui/metricas_corrida.dart';
 import '../servico_competicao.dart';
 import '../servico_clima_corrida.dart';
-import 'tela_aquecimento_permissoes.dart';
+import '../ui/avisos_corrida.dart';
 
 class TelaGps extends StatefulWidget {
-  const TelaGps({super.key});
+  const TelaGps({super.key, this.treino});
+  final TreinoPlanilha? treino;
 
   @override
   State<TelaGps> createState() => _TelaGpsState();
 }
 
-class _TelaGpsState extends State<TelaGps> {
+class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
+  SessaoCoach? _coach;
+  AcompanhamentoPlanilha? _guiado;
   AntiCheatCorrida _antiCheat = AntiCheatCorrida();
   StreamSubscription<motion.Activity>? _movimento;
   DateTime? _movimentoEm;
   bool _veiculo = false;
+  bool _paradoConfirmado = false;
+  Position? _ultimoGpsConfiavel;
+  final _filtroGps = const FiltroQualidadeGps();
   DateTime? _ultimoFix;
   Future<void> _iniciarMovimento() async {
     try {
@@ -48,6 +62,9 @@ class _TelaGpsState extends State<TelaGps> {
       _movimento = sensor.activityStream.listen(
         (a) {
           _movimentoEm = DateTime.now();
+          _paradoConfirmado =
+              a.confidence == motion.ActivityConfidence.HIGH &&
+              a.type == motion.ActivityType.STILL;
           _veiculo =
               a.confidence == motion.ActivityConfidence.HIGH &&
               (a.type == motion.ActivityType.IN_VEHICLE ||
@@ -55,10 +72,12 @@ class _TelaGpsState extends State<TelaGps> {
         },
         onError: (Object _) {
           _veiculo = false;
+          _paradoConfirmado = false;
         },
       );
     } catch (_) {
       _veiculo = false;
+      _paradoConfirmado = false;
     }
   }
 
@@ -84,7 +103,7 @@ class _TelaGpsState extends State<TelaGps> {
   }
 
   void _atualizarEnergia() => _energia.atualizar(
-    segundosAtivos: _cronometro.elapsed.inSeconds,
+    segundosAtivos: _tempoAtivoMs ~/ 1000,
     distanciaKm: _distanciaKm,
     perfil: _fisicoCorrida,
   );
@@ -93,12 +112,142 @@ class _TelaGpsState extends State<TelaGps> {
           (_emCorrida ? _fisicoCorrida : _fisico)!.idade < 19
       ? '—'
       : _energia.kcal.toStringAsFixed(0);
+  final _avisos = GlobalKey<AvisosCorridaState>();
   bool _gpsPronto = false;
+  bool _buscandoGps = false;
+  int _consultaGps = 0;
   String? _erroGps;
   String? _idCorrida;
   DateTime? _iniciadaEm, _concluidaEm;
   LatLng? _ultimoPonto;
   final Stopwatch _cronometro = Stopwatch();
+  int _tempoRecuperadoMs = 0;
+  int get _tempoAtivoMs => _tempoRecuperadoMs + _cronometro.elapsedMilliseconds;
+  bool _carregandoTreino = true;
+  bool _treinoRecuperado = false;
+  String? _erroCheckpoint;
+  Future<void> _ultimaGravacao = Future.value();
+
+  void _checkpoint() {
+    final id = _idCorrida;
+    if (!_emCorrida || _salvando || id == null) return;
+    final dados = {
+      'id': id,
+      'iniciada': _iniciadaEm!.toUtc().toIso8601String(),
+      'concluida': _concluidaEm?.toUtc().toIso8601String(),
+      'ms': _tempoAtivoMs,
+      'km': _distanciaKm,
+      'pace': _calcularPace(),
+      'kcal': _energia.kcal,
+      'fisico': _fisicoCorrida?.toMap(),
+      'boost': _boostCorrida,
+      'parciais': _parciais.checkpoint(),
+      if (_guiado != null) 'planilha': _guiado!.checkpoint(),
+      'rota': _rotaSerializada(),
+      'ultimo_km': _coach?.marcos.ultimo ?? 0,
+      'anticheat': [
+        _antiCheat.altaMetros,
+        _antiCheat.altaSegundos,
+        _antiCheat.veiculoMetros,
+        _antiCheat.veiculoSegundos,
+        _antiCheat.motivo,
+      ],
+    };
+    _ultimaGravacao =
+        ServicoArmazenamento.gravarTreinoEmAndamento(_contaDaAtividade, dados)
+            .then((_) {
+              if (mounted && _erroCheckpoint != null) {
+                setState(() => _erroCheckpoint = null);
+              }
+            })
+            .catchError((Object _) {
+              if (mounted && _erroCheckpoint == null) {
+                setState(
+                  () => _erroCheckpoint =
+                      'Não foi possível gravar o progresso agora. O Strider vai tentar novamente.',
+                );
+              }
+            });
+  }
+
+  List<Map<String, double>> _rotaSerializada() => [
+    for (final ponto in _rotaPontos)
+      {'lat': ponto.latitude, 'lng': ponto.longitude},
+  ];
+
+  Future<void> _recuperarTreino() async {
+    try {
+      final dados = await ServicoArmazenamento.carregarTreinoEmAndamento(
+        _contaDaAtividade,
+      );
+      if (!mounted || dados == null) return;
+      final rota = (dados['rota'] as List)
+          .map(
+            (p) => LatLng(
+              (p['lat'] as num).toDouble(),
+              (p['lng'] as num).toDouble(),
+            ),
+          )
+          .toList();
+      final iniciada = DateTime.parse(dados['iniciada'] as String);
+      final concluida = DateTime.tryParse(
+        dados['concluida'] as String? ?? '',
+      )?.toLocal();
+      final parciais = ParciaisCorrida.restaurar(
+        Map<String, dynamic>.from(dados['parciais'] as Map),
+      );
+      final seguranca = dados['anticheat'] as List;
+      setState(() {
+        _idCorrida = dados['id'] as String;
+        _iniciadaEm = iniciada;
+        _concluidaEm = concluida;
+        _tempoRecuperadoMs = dados['ms'] as int;
+        _segundosTotais = _tempoAtivoMs ~/ 1000;
+        _distanciaKm = (dados['km'] as num).toDouble();
+        _rotaPontos.addAll(rota);
+        if (rota.isNotEmpty) _posicaoAtual = rota.last;
+        _parciais = parciais;
+        if (dados['planilha'] case final Map planilha) {
+          _guiado = AcompanhamentoPlanilha.restaurar(planilha);
+        }
+        _fisicoCorrida = DadosFisicos.fromMap(dados['fisico']);
+        _energia.restaurar((dados['kcal'] as num).toDouble(), _segundosTotais);
+        _boostCorrida = dados['boost'] == true;
+        _antiCheat
+          ..altaMetros = (seguranca[0] as num).toDouble()
+          ..altaSegundos = (seguranca[1] as num).toDouble()
+          ..veiculoMetros = (seguranca[2] as num).toDouble()
+          ..veiculoSegundos = (seguranca[3] as num).toDouble()
+          ..motivo = seguranca[4] as String?;
+        _emCorrida = true;
+        _pausado = true;
+        _treinoRecuperado = true;
+      });
+      _coach = CoachVoz.instance.novaSessao(
+        ultimoKmRecuperado: dados['ultimo_km'] as int,
+      );
+      AcompanhamentoCorrida.iniciar(_idCorrida!);
+      _publicarAcompanhamento(inicio: true);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _erroCheckpoint =
+              'Não foi possível ler o treino local. Reabra esta tela para tentar novamente.',
+        );
+      }
+      return;
+    } finally {
+      if (mounted && _erroCheckpoint == null) {
+        setState(() => _carregandoTreino = false);
+      }
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _checkpoint();
+  }
+
   bool _emCorrida = false;
   bool _pausado = false;
   bool _salvando = false;
@@ -109,6 +258,7 @@ class _TelaGpsState extends State<TelaGps> {
   int _segundosTotais = 0;
   Timer? _timer;
 
+  var _parciais = ParciaisCorrida();
   double _distanciaKm = 0.0;
   final List<LatLng> _rotaPontos = [];
   var _posicaoAtual = const LatLng(-22.906847, -43.172896);
@@ -118,7 +268,11 @@ class _TelaGpsState extends State<TelaGps> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _aquecimento());
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_recuperarTreino());
+    unawaited(CoachVoz.instance.preparar());
+    AcompanhamentoCorrida.preparar();
+    AcompanhamentoCorrida.retorno.addListener(_retornarAoTreino);
     _carregarPlano();
     _carregarFisico();
   }
@@ -133,59 +287,101 @@ class _TelaGpsState extends State<TelaGps> {
     }
   }
 
-  Future<void> _aquecimento() async {
-    final accepted = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(builder: (_) => const TelaAquecimentoPermissoes()),
+  void _retornarAoTreino() {
+    if (!mounted || !_emCorrida || _salvando) return;
+    final route = ModalRoute.of(context);
+    if (route != null) Navigator.of(context).popUntil((r) => r == route);
+  }
+
+  void _publicarAcompanhamento({bool inicio = false}) {
+    if (!_emCorrida) return;
+    unawaited(
+      AcompanhamentoCorrida.atualizar(
+        segundos: _tempoAtivoMs ~/ 1000,
+        km: _distanciaKm,
+        pausada: _pausado,
+        inicio: inicio,
+      ),
     );
-    if (!mounted) return;
-    if (accepted == true) {
-      await _verificarPermissoesGPS();
-    } else if (!_emCorrida) {
-      Navigator.pop(context);
-    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    AcompanhamentoCorrida.retorno.removeListener(_retornarAoTreino);
     _timer?.cancel();
     _movimento?.cancel();
     _positionStream?.cancel();
     _cronometro.stop();
+    _coach?.cancelar();
     unawaited(AcompanhamentoCorrida.encerrar());
     super.dispose();
   }
 
   Future<void> _verificarPermissoesGPS() async {
-    try {
-      bool servicoHabilitado = await Geolocator.isLocationServiceEnabled();
-      if (!servicoHabilitado) {
-        throw StateError('Ative a localização do aparelho.');
-      }
+    if (_buscandoGps || _emCorrida) return;
+    final consulta = ++_consultaGps;
+    setState(() {
+      _buscandoGps = true;
+      _erroGps = null;
+    });
 
-      LocationPermission permissao = await Geolocator.checkPermission();
-      if (permissao == LocationPermission.denied ||
-          permissao == LocationPermission.deniedForever) {
-        throw StateError(
-          'Autorize a localização nas configurações do aparelho.',
+    Position? posicao;
+    String? erro;
+    try {
+      final servicoAtivo = await Geolocator.isLocationServiceEnabled();
+      final permissao = await Geolocator.checkPermission();
+      if (!servicoAtivo) {
+        erro = 'Ative a localização do aparelho.';
+      } else if (permissao != LocationPermission.whileInUse &&
+          permissao != LocationPermission.always) {
+        erro = 'Permita a localização do Strider durante o uso.';
+      } else {
+        posicao = await Geolocator.getCurrentPosition(
+          timeLimit: const Duration(seconds: 30),
         );
       }
-
-      Position posicao = await Geolocator.getCurrentPosition();
-      if (!mounted) return;
-      setState(() {
-        _posicaoAtual = LatLng(posicao.latitude, posicao.longitude);
-        _gpsPronto = true;
-        _erroGps = null;
-      });
+    } on TimeoutException {
+      erro = 'O GPS ainda não localizou você. Tente ao ar livre.';
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          _gpsPronto = false;
-          _erroGps =
-              'GPS indisponível. Verifique a localização e as permissões.';
-        });
+      erro = 'Não foi possível obter sua posição pelo GPS.';
+    }
+
+    if (!mounted || consulta != _consultaGps) return;
+    setState(() {
+      _buscandoGps = false;
+      _gpsPronto = posicao != null;
+      _erroGps = erro;
+      if (posicao != null) {
+        _posicaoAtual = LatLng(posicao.latitude, posicao.longitude);
       }
+    });
+  }
+
+  bool _preparandoCorrida = false;
+  Future<void> _prepararCorrida() async {
+    if (_preparandoCorrida || _carregandoTreino || _buscandoGps || _emCorrida) {
+      return;
+    }
+    setState(() => _preparandoCorrida = true);
+    try {
+      if (!_gpsPronto) {
+        final disponivel = await _avisos.currentState?.recuperarParaIniciar();
+        if (mounted && disponivel == true) await _verificarPermissoesGPS();
+        return;
+      }
+      final iniciar = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const ContagemCorrida(),
+      );
+      if (mounted &&
+          iniciar == true &&
+          ServicoArmazenamento.contaAtual == _contaDaAtividade) {
+        _iniciarCorrida();
+      }
+    } finally {
+      if (mounted) setState(() => _preparandoCorrida = false);
     }
   }
 
@@ -196,7 +392,9 @@ class _TelaGpsState extends State<TelaGps> {
     _positionStream?.cancel();
     _antiCheat = AntiCheatCorrida();
     _ultimoFix = null;
+    _ultimoGpsConfiavel = null;
     _veiculo = false;
+    _paradoConfirmado = false;
     _movimentoEm = null;
     _idCorrida = const Uuid().v4();
     _iniciadaEm = DateTime.now();
@@ -206,6 +404,7 @@ class _TelaGpsState extends State<TelaGps> {
     _fisicoCorrida = _fisico;
     _energia.reiniciar();
     _ultimoPonto = null;
+    _tempoRecuperadoMs = 0;
     _cronometro
       ..reset()
       ..start();
@@ -214,25 +413,56 @@ class _TelaGpsState extends State<TelaGps> {
       _pausado = false;
       _segundosTotais = 0;
       _distanciaKm = 0.0;
+      _parciais = ParciaisCorrida();
       _rotaPontos.clear();
     });
 
+    _coach = CoachVoz.instance.novaSessao();
+    _guiado = widget.treino == null
+        ? null
+        : AcompanhamentoPlanilha(widget.treino!);
+    _anunciarEtapa();
+    AcompanhamentoCorrida.iniciar(_idCorrida!);
+    _publicarAcompanhamento(inicio: true);
+    _checkpoint();
+    _ativarRastreamento();
+  }
+
+  String _restantePlanilha(AcompanhamentoPlanilha guia) {
+    final falta = guia.falta(_segundosTotais, _distanciaKm);
+    return guia.etapa!.km > 0
+        ? '${falta.km.toStringAsFixed(2)} km'
+        : _formatarTempo(falta.segundos);
+  }
+
+  void _anunciarEtapa() {
+    final guia = _guiado;
+    if (guia == null) return;
+    final etapa = guia.etapa;
+    _coach?.anunciarEtapa(
+      etapa == null
+          ? mensagemStrider(context, 'Etapas do treino concluídas.')
+          : mensagemStrider(context, 'Etapa: {name}.', {
+              'name': mensagemStrider(context, etapa.nome),
+            }),
+    );
+  }
+
+  void _ativarRastreamento() {
     unawaited(_iniciarMovimento());
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (mounted && !_pausado) {
         setState(() {
-          _segundosTotais = _cronometro.elapsed.inSeconds;
+          _segundosTotais = _tempoAtivoMs ~/ 1000;
           _atualizarEnergia();
+          if (_guiado?.atualizar(_segundosTotais, _distanciaKm) == true) {
+            _anunciarEtapa();
+          }
         });
-        if (_segundosTotais % 5 == 0) {
-          unawaited(
-            AcompanhamentoCorrida.atualizar(
-              _formatarTempo(_segundosTotais),
-              _distanciaKm.toStringAsFixed(2),
-              _calcularPace(),
-            ),
-          );
-        }
+      }
+      if (mounted && timer.tick % 5 == 0) {
+        _publicarAcompanhamento();
+        if (!_pausado) _checkpoint();
       }
     });
 
@@ -265,7 +495,10 @@ class _TelaGpsState extends State<TelaGps> {
     _positionStream =
         Geolocator.getPositionStream(locationSettings: locationSettings).listen(
           (Position position) {
-            if (mounted && !_pausado && _emCorrida && position.accuracy <= 30) {
+            if (mounted &&
+                !_pausado &&
+                _emCorrida &&
+                _filtroGps.utilizavel(position)) {
               var novoPonto = LatLng(position.latitude, position.longitude);
 
               if (_ultimoPonto != null && _ultimoFix != null) {
@@ -286,9 +519,24 @@ class _TelaGpsState extends State<TelaGps> {
                   dt,
                   veiculo: _veiculo && fresh,
                 )) {
+                  _publicarAcompanhamento();
                   return;
                 }
               }
+              if (_ultimoGpsConfiavel != null &&
+                  !_filtroGps.deslocamento(
+                    _ultimoGpsConfiavel!,
+                    position,
+                    paradoConfirmado:
+                        _paradoConfirmado &&
+                        _movimentoEm != null &&
+                        DateTime.now().difference(_movimentoEm!).inSeconds <=
+                            30,
+                  )) {
+                _publicarAcompanhamento();
+                return;
+              }
+              _ultimoGpsConfiavel = position;
               _ultimoFix = position.timestamp;
               setState(() {
                 if (_ultimoPonto != null) {
@@ -298,20 +546,34 @@ class _TelaGpsState extends State<TelaGps> {
                     novoPonto.latitude,
                     novoPonto.longitude,
                   );
+                  _parciais.registrar(
+                    distanciaMetros,
+                    _tempoAtivoMs,
+                    position.altitudeAccuracy > 0 ? position.altitude : null,
+                  );
                   _distanciaKm += distanciaMetros / 1000;
+                }
+                if (_ultimoPonto == null) {
+                  _parciais.referencia(
+                    position.altitudeAccuracy > 0 ? position.altitude : null,
+                  );
                 }
                 _posicaoAtual = novoPonto;
                 _ultimoPonto = novoPonto;
                 _rotaPontos.add(novoPonto);
               });
+              _coach?.atualizar(_distanciaKm, _tempoAtivoMs ~/ 1000);
+              _checkpoint();
             }
+            // Core Location callbacks can arrive while UI timers are suspended.
+            _publicarAcompanhamento();
           },
           onError: (Object erro) {
             if (!mounted) return;
             _pausarCorrida();
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
-                content: Text(
+                content: TextoStrider(
                   'Sinal GPS interrompido. Treino pausado; verifique a localização.',
                 ),
               ),
@@ -321,21 +583,32 @@ class _TelaGpsState extends State<TelaGps> {
   }
 
   void _pausarCorrida() {
+    _coach?.pausar();
     _atualizarEnergia();
     _cronometro.stop();
     _ultimoPonto = null;
+    _ultimoGpsConfiavel = null;
     setState(() {
       _pausado = true;
     });
+    _publicarAcompanhamento();
+    _checkpoint();
   }
 
   void _retomarCorrida() {
+    _concluidaEm = null;
+    _coach?.retomar();
+    if (_guiado?.etapa != null) _anunciarEtapa();
     _cronometro.start();
     _ultimoPonto = null;
     _ultimoFix = null;
+    _ultimoGpsConfiavel = null;
     setState(() {
       _pausado = false;
     });
+    if (_positionStream == null) _ativarRastreamento();
+    _publicarAcompanhamento();
+    _checkpoint();
   }
 
   Future<void> _observarClima(String fase) async {
@@ -361,12 +634,12 @@ class _TelaGpsState extends State<TelaGps> {
       await showDialog<void>(
         context: context,
         builder: (c) => AlertDialog(
-          title: const Text('Atividade não pontuada'),
+          title: const TextoStrider('Atividade não pontuada'),
           content: Text(motivo),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c),
-              child: const Text('ENTENDI'),
+              child: const TextoStrider('ENTENDI'),
             ),
           ],
         ),
@@ -376,15 +649,20 @@ class _TelaGpsState extends State<TelaGps> {
 
     setState(() => _salvando = true);
 
-    final rotaSerializada = _rotaPontos
-        .map((ponto) => {'lat': ponto.latitude, 'lng': ponto.longitude})
-        .toList();
+    final rotaSerializada = _rotaSerializada();
 
+    atividade = {
+      ...atividade,
+      ..._parciais.resumo(_tempoAtivoMs),
+      if (double.tryParse(_kcalTexto) case final double kcal) 'kcal': kcal,
+    };
     final double kmRegistrado = _distanciaKm;
+    _guiado?.atualizar(_segundosTotais, kmRegistrado);
     final String tempoFormatado = _formatarTempo(_segundosTotais);
     final String paceFormatado = _calcularPace();
 
     try {
+      await _ultimaGravacao;
       await ServicoArmazenamento.salvarCorrida(
         id: _idCorrida!,
         atividade: atividade,
@@ -395,12 +673,15 @@ class _TelaGpsState extends State<TelaGps> {
         usarBoost: _boostCorrida,
         concluidaEm: _concluidaEm,
         iniciadaEm: _iniciadaEm,
+        treinoGuiado: _guiado?.treino.id,
+        etapasGuiadasConcluidas: _guiado?.concluidas,
       );
     } catch (_) {
       if (mounted) setState(() => _salvando = false);
       rethrow;
     }
 
+    _coach?.finalizar(kmRegistrado, _segundosTotais);
     // Primeiro garante a gravação local; a rede nunca é requisito para salvar.
     try {
       await _positionStream?.cancel();
@@ -410,7 +691,7 @@ class _TelaGpsState extends State<TelaGps> {
     _positionStream = null;
     await AcompanhamentoCorrida.encerrar();
     _timer?.cancel();
-    await _observarClima('end');
+    unawaited(_observarClima('end'));
 
     if (!mounted) return;
     setState(() => _emCorrida = false);
@@ -420,20 +701,67 @@ class _TelaGpsState extends State<TelaGps> {
     Navigator.pop(context, {
       'idCorrida': _idCorrida,
       'atividadeEditada': true,
+      if (_guiado != null) ...{
+        'training_id': _guiado!.treino.id,
+        'training_steps': _guiado!.concluidas,
+        'training_seconds': _segundosTotais,
+      },
+      'resumo': {
+        'distanciaKm': kmRegistrado,
+        'segundosTotais': _segundosTotais,
+        'atividade': atividade,
+        'rota': rotaSerializada,
+      },
       'km': kmRegistrado,
       'duracao': tempoFormatado,
+      'kcal': _kcalTexto,
       'pace': paceFormatado,
     });
   }
 
+  Future<void> _limparTreinoLocal() async {
+    setState(() => _salvando = true);
+    try {
+      await _ultimaGravacao;
+      await ServicoArmazenamento.descartarTreinoEmAndamento(
+        _contaDaAtividade,
+        _idCorrida!,
+      );
+    } catch (_) {
+      if (mounted) setState(() => _salvando = false);
+      rethrow;
+    }
+  }
+
+  Future<void> _descartarAtividade() async {
+    if (_salvando) return;
+    await _limparTreinoLocal();
+    if (!mounted) return;
+    _coach?.cancelar();
+    _cronometro.stop();
+    _timer?.cancel();
+    try {
+      await _positionStream?.cancel();
+    } catch (_) {}
+    _positionStream = null;
+    await AcompanhamentoCorrida.encerrar();
+    if (!mounted) return;
+    setState(() => _emCorrida = false);
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    Navigator.pop(context, true);
+    Navigator.pop(context);
+  }
+
   Future<void> _finalizarCorrida() async {
-    _concluidaEm = DateTime.now();
+    _concluidaEm ??= DateTime.now();
     _pausarCorrida();
-    _segundosTotais = _cronometro.elapsed.inSeconds;
+    _segundosTotais = _tempoAtivoMs ~/ 1000;
     final result = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
         builder: (_) => TelaSalvarAtividade(
+          descartar: _descartarAtividade,
           rota: _rotaPontos
               .map((p) => {'lat': p.latitude, 'lng': p.longitude})
               .toList(),
@@ -482,6 +810,7 @@ class _TelaGpsState extends State<TelaGps> {
         body: Stack(
           children: [
             MapaCorridaMapbox(
+              ornamentsAtBottom: true,
               posicao: _posicaoAtual,
               rota: List.unmodifiable(_rotaPontos),
             ),
@@ -500,24 +829,64 @@ class _TelaGpsState extends State<TelaGps> {
                           ),
                           onPressed: _confirmarSaida,
                         ),
-                        const Text(
-                          'STRIDER LIVE GPS',
-                          style: TextStyle(
-                            color: Colors.white70,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 1.5,
+                        const Flexible(
+                          child: Text(
+                            'STRIDER LIVE GPS',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 1.5,
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 48),
+                        const BotaoCoachVoz(),
+                        IconButton(
+                          tooltip: mensagemStrider(context, 'Acompanhamento'),
+                          onPressed: () => _avisos.currentState?.configurar(),
+                          icon: const Icon(Icons.tune, color: Colors.white70),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 12),
+                    AvisosCorrida(
+                      key: _avisos,
+                      onLocalizacao: (ready) {
+                        if (!mounted) return;
+                        if (!ready) {
+                          _consultaGps++;
+                          setState(() {
+                            _gpsPronto = false;
+                            _buscandoGps = false;
+                            _erroGps = null;
+                          });
+                        } else if (!_emCorrida) {
+                          _verificarPermissoesGPS();
+                        }
+                      },
+                    ),
+                    if (_erroCheckpoint != null)
+                      Text(
+                        _erroCheckpoint!,
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                    if (_treinoRecuperado && _pausado)
+                      const TextoStrider(
+                        'Treino recuperado deste aparelho. Retome ou finalize.',
+                      ),
+                    if (_buscandoGps)
+                      const TextoStrider(
+                        'Buscando posição pelo GPS…',
+                        style: TextStyle(color: Colors.white70),
+                      ),
                     if (_erroGps != null)
                       TextButton(
-                        onPressed: _aquecimento,
+                        onPressed: _verificarPermissoesGPS,
                         child: Text('$_erroGps Tentar novamente.'),
                       ),
-                    if (!_emCorrida && _plano.pro) ...[
+                    if (!_emCorrida &&
+                        _plano.pro &&
+                        _plano.limiteBoost > 0) ...[
                       FilterChip(
                         selected: _usarBoost,
                         onSelected: _plano.boostRestante > 0
@@ -528,18 +897,57 @@ class _TelaGpsState extends State<TelaGps> {
                           'Boost ${_plano.multiplicador}x · ${_plano.boostRestante}/${_plano.limiteBoost} nesta semana',
                         ),
                       ),
-                      const Text(
+                      const TextoStrider(
                         'O bônus é confirmado ao sincronizar o treino.',
                         style: TextStyle(color: Colors.white54, fontSize: 10),
                       ),
                     ],
-                    if (!_emCorrida && _plano.id == 'pro2')
+                    if (!_emCorrida &&
+                        _plano.id == 'pro2' &&
+                        _plano.limiteBoost > 0)
                       const Text(
-                        'ELITE · ATIVE UMA FICHA PARA RECEBER 2x',
+                        'Pro 2 · ATIVE UMA FICHA PARA RECEBER 2x',
                         style: TextStyle(
-                          color: Color(0xFFFFC86B),
+                          color: Color(0xFFE4E4E4),
                           fontWeight: FontWeight.w700,
                           fontSize: 11,
+                        ),
+                      ),
+                    if ((_guiado?.treino ?? widget.treino)
+                        case final TreinoPlanilha plano)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF181818),
+                          border: Border.all(color: const Color(0xFF464646)),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.timer_outlined,
+                              color: Color(0xFFEFEFEF),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextoStrider(
+                                _guiado == null
+                                    ? plano.tipo
+                                    : _guiado!.etapa?.nome ??
+                                          'Etapas concluídas',
+                              ),
+                            ),
+                            if (_guiado case final guia?)
+                              Text(
+                                guia.etapa == null
+                                    ? '✓'
+                                    : '${guia.concluidas + 1}/${plano.etapas.length} · ${_restantePlanilha(guia)}',
+                              ),
+                          ],
                         ),
                       ),
                     MetricasCorrida(
@@ -565,17 +973,24 @@ class _TelaGpsState extends State<TelaGps> {
                         height: 60,
                         child: ElevatedButton(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF19A94D),
-                            foregroundColor: Colors.black,
+                            backgroundColor: verdeStrider,
+                            foregroundColor: const Color(0xFF000000),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(16),
                             ),
                           ),
-                          onPressed: _gpsPronto ? _iniciarCorrida : null,
-                          child: const Text(
+                          onPressed:
+                              !_buscandoGps &&
+                                  !_preparandoCorrida &&
+                                  !_carregandoTreino
+                              ? _prepararCorrida
+                              : null,
+                          child: const TextoStrider(
                             'INICIAR CORRIDA',
                             style: TextStyle(
-                              fontWeight: FontWeight.w900,
+                              fontFamily: 'PlusJakartaSans',
+                              fontFeatures: [FontFeature.tabularFigures()],
+                              fontWeight: FontWeight.w800,
                               fontSize: 16,
                               letterSpacing: 1,
                             ),
@@ -587,7 +1002,7 @@ class _TelaGpsState extends State<TelaGps> {
                     if (_pausado) ...[
                       FloatingActionButton.large(
                         heroTag: 'retomar',
-                        backgroundColor: const Color(0xFF19A94D),
+                        backgroundColor: verdeStrider,
                         onPressed: _retomarCorrida,
                         child: const Icon(
                           Icons.play_arrow,
@@ -598,7 +1013,7 @@ class _TelaGpsState extends State<TelaGps> {
                     ] else ...[
                       FloatingActionButton.large(
                         heroTag: 'pausar',
-                        backgroundColor: Colors.orangeAccent,
+                        backgroundColor: const Color(0xFFD0D0D0),
                         onPressed: _pausarCorrida,
                         child: const Icon(
                           Icons.pause,
@@ -637,21 +1052,38 @@ class _TelaGpsState extends State<TelaGps> {
     final descartar = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Descartar treino?'),
-        content: const Text('O treino em andamento ainda não foi salvo.'),
+        title: const TextoStrider('Descartar treino?'),
+        content: const TextoStrider(
+          'O treino em andamento ainda não foi salvo.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('CONTINUAR'),
+            child: const TextoStrider('CONTINUAR'),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('DESCARTAR'),
+            child: const TextoStrider('DESCARTAR'),
           ),
         ],
       ),
     );
     if (descartar != true || !mounted) return;
+    try {
+      await _limparTreinoLocal();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: TextoStrider(
+              'Não foi possível descartar o treino. Tente novamente.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
     setState(() => _emCorrida = false);
     await WidgetsBinding.instance.endOfFrame;
     if (mounted) Navigator.pop(context);

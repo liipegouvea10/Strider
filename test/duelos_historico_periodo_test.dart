@@ -1,0 +1,228 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:strider/telas/historico_duelos.dart';
+import 'package:strider/telas/detalhes_semana.dart';
+import 'package:strider/ui/avatar_ampliado.dart';
+import 'package:strider/ui/strider_ui.dart';
+import 'package:strider/ui/botao_seguir.dart';
+import 'feed_amigos_test.dart' show FakeFeed;
+
+Map<String, dynamic> dueloTeste() => {
+  'id': 'duel-1',
+  'creator_id': 'me',
+  'opponent_id': 'other',
+  'creator_name': 'Felipe',
+  'opponent_name': 'Ana',
+  'status': 'finished',
+  'winner_side': 0,
+  'score_a': 3.0,
+  'score_b': 2.0,
+  'period': 'day',
+  'starts_at': '2026-11-25T00:00:00Z',
+  'ends_at': '2026-11-26T00:00:00Z',
+  'profile_side': 0,
+  'creator_card': {'avatar': '🏃', 'rank': 'Aspirante'},
+  'opponent_card': {'avatar': '🏃', 'rank': 'Corredor'},
+};
+
+class HistoricoFake extends FakeFeed {
+  final calls = <Map<String, dynamic>>[];
+  @override
+  Future<Map<String, dynamic>> pagina(
+    String fn, [
+    Map<String, dynamic> params = const {},
+  ]) async {
+    calls.add({'fn': fn, ...params});
+    if (fn == 'strider_duel_history') {
+      return {
+        'total': params['p_period'] == 'month' ? 0 : 1,
+        'items': params['p_period'] == 'month' ? [] : [dueloTeste()],
+      };
+    }
+    if (fn == 'strider_duel_progress') {
+      return {
+        'duel': dueloTeste(),
+        'metrics': [
+          {'side': 0, 'km': 3, 'seconds': 900, 'kcal': 200, 'runs': 1},
+          {'side': 1, 'km': 2, 'seconds': 660, 'kcal': null, 'runs': 1},
+        ],
+        'runs': [],
+        'viewer_side': 0,
+      };
+    }
+    return super.pagina(fn, params);
+  }
+}
+
+void main() {
+  test(
+    'resultado usa a perspectiva do corredor e não inventa dados ausentes',
+    () {
+      final d = dueloTeste();
+      expect(resultadoDuelo(d, side: 0), 'VITÓRIA');
+      expect(resultadoDuelo(d, side: 1), 'DERROTA');
+      expect(resultadoDuelo({...d, 'status': 'draw'}, side: 1), 'EMPATE');
+      expect(
+        metricText('Ritmo Médio', 0, d, [
+          {'side': 0, 'km': 3, 'seconds': 900},
+        ]),
+        '5:00/km',
+      );
+      expect(
+        metricText('Ritmo Médio', 0, d, [
+          {'side': 0, 'km': 1, 'seconds': 300},
+        ]),
+        '—',
+      );
+      expect(
+        metricText('Calorias', 1, d, [
+          {'side': 1, 'km': 2, 'seconds': 660},
+        ]),
+        '—',
+      );
+    },
+  );
+  test('semana e mês filtram datas reais sem descartar o começo do mês', () {
+    final now = DateTime(2026, 11, 26);
+    final rows = [
+      {'data': DateTime(2026, 11, 1).toIso8601String()},
+      {'data': DateTime(2026, 11, 25).toIso8601String()},
+      {'data': DateTime(2026, 12, 1).toIso8601String()},
+    ];
+    expect(
+      filtrarCorridasPeriodo(
+        rows,
+        inicioPeriodoCorridas(now, false),
+        DateTime(2026, 11, 30),
+      ).length,
+      1,
+    );
+    expect(
+      filtrarCorridasPeriodo(
+        rows,
+        inicioPeriodoCorridas(now, true),
+        DateTime(2026, 12),
+      ).length,
+      2,
+    );
+  });
+  testWidgets('histórico filtra Mensal e abre resultado sem editar o duelo', (
+    t,
+  ) async {
+    final service = HistoricoFake();
+    await t.pumpWidget(
+      MaterialApp(
+        theme: StriderUI.theme,
+        home: HistoricoDuelos(user: 'me', service: service),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('VITÓRIA'), findsOneWidget);
+    await t.tap(find.byType(ArenaDueloCard));
+    await t.pumpAndSettle();
+    expect(find.text('Resultado do Duelo'), findsOneWidget);
+    await t.scrollUntilVisible(
+      find.text('Compartilhar Resultado'),
+      250,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Compartilhar Resultado'), findsOneWidget);
+    expect(find.text('200 kcal'), findsOneWidget);
+    expect(find.text('ACEITAR DESAFIO'), findsNothing);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Mensal'));
+    await t.tap(find.text('Mensal'));
+    await t.pumpAndSettle();
+    expect(service.calls.last['p_period'], 'month');
+    expect(find.text('Nenhum duelo concluído neste filtro.'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+  testWidgets('avatar ampliado mantém moldura e oferece zoom e fechar', (
+    t,
+  ) async {
+    await t.pumpWidget(
+      MaterialApp(
+        theme: StriderUI.theme,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () =>
+                  ampliarAvatar(context, avatar: '🏃', frame: 'km_5'),
+              child: const Text('Foto'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('Foto'));
+    await t.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    expect(t.widget<StriderAvatar>(find.byType(StriderAvatar)).frameId, 'km_5');
+    await t.tap(find.byTooltip('Fechar foto'));
+    await t.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsNothing);
+  });
+  testWidgets('Seguir neutro e Seguindo iluminado preservam ação', (t) async {
+    var n = 0;
+    for (final following in [false, true]) {
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: BotaoSeguir(following: following, onTap: () => n++),
+          ),
+        ),
+      );
+      expect(t.widget<BotaoRelevo>(find.byType(BotaoRelevo)).ativo, following);
+      await t.tap(find.byType(BotaoSeguir));
+    }
+    expect(n, 2);
+  });
+  testWidgets('Semana e Mês recalculam indicadores em uma tela de celular', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final now = DateTime.now();
+    final rows = [
+      {
+        'data': DateTime(now.year, now.month, now.day).toIso8601String(),
+        'distanciaKm': 2.0,
+        'segundosTotais': 600,
+        'atividade': {
+          'kcal': 100,
+          'splits': [
+            {'e': 3},
+          ],
+        },
+      },
+      {
+        'data': DateTime(now.year, now.month, 1).toIso8601String(),
+        'distanciaKm': 3.0,
+        'segundosTotais': 900,
+        'atividade': {
+          'kcal': 150,
+          'splits': [
+            {'e': 5},
+          ],
+        },
+      },
+    ];
+    await t.pumpWidget(
+      MaterialApp(
+        theme: StriderUI.theme,
+        home: DetalhesSemana(corridas: rows),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Semana'), findsOneWidget);
+    await t.tap(find.text('Mês'));
+    await t.pumpAndSettle();
+    expect(find.text('5.00 km'), findsOneWidget);
+    expect(find.text('250 kcal'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+}

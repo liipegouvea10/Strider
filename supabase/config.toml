@@ -1,3 +1,6 @@
+[auth.email]
+otp_length = 6
+
 [functions.strider-public]
 verify_jwt = false
 
@@ -7,3 +10,7 @@ verify_jwt = false
 
 [functions.strider-weather]
 verify_jwt = true
+
+# Verifies the current user explicitly before checking a device signature.
+[functions.strider-watch]
+verify_jwt = false

@@ -4,6 +4,12 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>pt-BR</string>
+		<string>en</string>
+		<string>es</string>
+	</array>
 	<key>CFBundleDisplayName</key>
 	<string>Strider</string>
 	<key>CFBundleExecutable</key>
@@ -12,6 +18,8 @@
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Encontre corredores da sua agenda comparando e-mails e convide seus contatos para o Strider.</string>
 	<key>CFBundleName</key>
 	<string>strider</string>
 	<key>CFBundlePackageType</key>
@@ -56,11 +64,17 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>
+		<string>audio</string>
+		<string>remote-notification</string>
 	</array>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Escolha fotos para seu perfil, clã, stories e publicações de corrida do Strider.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Salve os cartões e adesivos das suas corridas na galeria quando desejar.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Tire fotos do seu pós-treino para publicar nos stories ou no feed de corridas.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>O Strider usa o microfone somente quando você escolhe gravar um vídeo com áudio para uma publicação.</string>
 	<key>FlutterDeepLinkingEnabled</key>
 	<false/>
 	<key>CFBundleURLTypes</key>

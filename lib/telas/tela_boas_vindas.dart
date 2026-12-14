@@ -1,3 +1,4 @@
+import 'package:strider/l10n/texto_strider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../ui/strider_ui.dart';
@@ -71,9 +72,10 @@ class _TelaBoasVindasState extends State<TelaBoasVindas>
                       child: Text(
                         'STRIDER',
                         style: TextStyle(
-                          fontFamily: 'Montserrat',
+                          fontFamily: StriderUI.font,
+                          fontFeatures: [FontFeature.tabularFigures()],
                           color: Colors.white,
-                          fontWeight: FontWeight.w900,
+                          fontWeight: FontWeight.w700,
                           letterSpacing: 3.5,
                           fontSize: 32,
                         ),
@@ -84,10 +86,10 @@ class _TelaBoasVindasState extends State<TelaBoasVindas>
                   const Spacer(),
                   const SizedBox(height: 36),
                   _entrada(
-                    const Text(
+                    const TextoStrider(
                       'CADA PASSO.\nUM NOVO\nLIMITE.',
                       style: TextStyle(
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w700,
                         fontSize: 46,
                         height: 1.05,
                         letterSpacing: -2,
@@ -97,9 +99,9 @@ class _TelaBoasVindasState extends State<TelaBoasVindas>
                   ),
                   const SizedBox(height: 22),
                   _entrada(
-                    const Text(
+                    const TextoStrider(
                       'Seu ritmo. Sua equipe. Sua próxima conquista.',
-                      style: TextStyle(color: Color(0xFFB8BDC6), height: 1.7),
+                      style: TextStyle(color: Color(0xFFBDBDBD), height: 1.7),
                     ),
                     delay: 260,
                   ),
@@ -113,10 +115,11 @@ class _TelaBoasVindasState extends State<TelaBoasVindas>
                       child: FilledButton(
                         style: FilledButton.styleFrom(
                           elevation: 4,
-                          shadowColor: StriderUI.green.withValues(alpha: .35),
+                          shadowColor: StriderUI.primary.withValues(alpha: .35),
                           textStyle: const TextStyle(
-                            fontFamily: 'Montserrat',
-                            fontWeight: FontWeight.w900,
+                            fontFamily: StriderUI.font,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                            fontWeight: FontWeight.w700,
                             letterSpacing: .5,
                           ),
                         ),
@@ -124,7 +127,7 @@ class _TelaBoasVindasState extends State<TelaBoasVindas>
                           context,
                           MaterialPageRoute(builder: (_) => const TelaLogin()),
                         ),
-                        child: const Text('COMEÇAR AGORA  →'),
+                        child: const TextoStrider('COMEÇAR AGORA  →'),
                       ),
                     ),
                   ),
@@ -139,12 +142,13 @@ class _TelaBoasVindasState extends State<TelaBoasVindas>
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(0, 52),
                         textStyle: const TextStyle(
-                          fontFamily: 'Montserrat',
-                          fontWeight: FontWeight.w900,
+                          fontFamily: StriderUI.font,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                          fontWeight: FontWeight.w700,
                           letterSpacing: .5,
                         ),
                       ),
-                      child: const Text('JÁ TENHO CONTA'),
+                      child: const TextoStrider('JÁ TENHO CONTA'),
                     ),
                   ),
                   Center(
@@ -155,7 +159,7 @@ class _TelaBoasVindasState extends State<TelaBoasVindas>
                           builder: (_) => const TelaDashboard(),
                         ),
                       ),
-                      child: const Text(
+                      child: const TextoStrider(
                         'Explorar como visitante',
                         style: TextStyle(color: Colors.white38, fontSize: 11),
                       ),

@@ -1,3 +1,4 @@
+import 'package:strider/l10n/texto_strider.dart';
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import '../convites_strider.dart';
@@ -42,7 +43,7 @@ class _ArenaConvitesCardState extends State<ArenaConvitesCard> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text(
+            content: TextoStrider(
               'Não foi possível abrir o compartilhamento. Tente novamente.',
             ),
           ),
@@ -62,17 +63,17 @@ class _ArenaConvitesCardState extends State<ArenaConvitesCard> {
         children: [
           const Row(
             children: [
-              FaIcon(FontAwesomeIcons.qrcode, size: 20, color: StriderUI.green),
+              FaIcon(FontAwesomeIcons.qrcode, size: 20, color: StriderUI.primary),
               SizedBox(width: 10),
               Expanded(
-                child: Text(
+                child: TextoStrider(
                   'ENTRAR COM CONVITE',
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -85,7 +86,7 @@ class _ArenaConvitesCardState extends State<ArenaConvitesCard> {
                   onFieldSubmitted: (_) => _entrar(),
                   style: const TextStyle(fontSize: 13),
                   decoration: const InputDecoration(
-                    hintText: 'Digite o código do convite',
+                    hint: TextoStrider('Digite o código do convite'),
                     hintMaxLines: 2,
                     errorMaxLines: 3,
                     contentPadding: EdgeInsets.symmetric(
@@ -109,7 +110,7 @@ class _ArenaConvitesCardState extends State<ArenaConvitesCard> {
                     fontWeight: FontWeight.w900,
                   ),
                 ),
-                child: const Text('ENTRAR'),
+                child: const TextoStrider('ENTRAR'),
               ),
             ],
           ),
@@ -117,14 +118,21 @@ class _ArenaConvitesCardState extends State<ArenaConvitesCard> {
           Builder(
             builder: (origin) => TextButton.icon(
               onPressed: _sharing ? null : () => _compartilhar(origin),
-              icon: const Icon(Icons.person_add_alt_1_outlined, size: 20),
-              label: const Text(
-                'Convidar Amigo via WhatsApp',
+              icon: const Icon(Icons.share_outlined, size: 18),
+              label: const TextoStrider(
+                'Convidar via WhatsApp',
                 style: TextStyle(fontSize: 12),
               ),
               style: TextButton.styleFrom(
                 alignment: Alignment.centerLeft,
-                padding: const EdgeInsets.symmetric(vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 10,
+                ),
+                backgroundColor: StriderUI.primary.withValues(alpha: .08),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
             ),
           ),

@@ -1,0 +1,66 @@
+STRIDER — ATIVAÇÃO DAS NOTIFICAÇÕES PUSH
+
+ESTADO
+A central interna, eventos automáticos e convites usam Supabase. O push com o
+aplicativo fechado depende da configuração externa Firebase/FCM e, no iOS, APNs.
+Nenhuma credencial fictícia ou conta alternativa foi usada.
+
+1. FIREBASE
+Crie/selecione o projeto no Firebase Console e registre o Android com o pacote
+com.felipegouvea.strider. Registre o iOS com o Bundle Identifier atual do Runner
+(neste código: com.example.strider; não foi alterado nesta implementação).
+Copie config/firebase.example.json para firebase.local.json e preencha os IDs
+e chaves de configuração pública dos aplicativos. Não coloque JSON de conta de
+serviço neste arquivo. Acrescente --dart-define-from-file=config/firebase.local.json
+aos comandos de execução/build, junto dos arquivos Mapbox e RevenueCat atuais.
+Sem essa configuração, o app mantém a central interna e não inicializa o Firebase.
+
+2. IPHONE
+No Apple Developer/Xcode, habilite Push Notifications no App ID e atualize o
+provisionamento. Cadastre a chave APNs no Firebase (Cloud Messaging > Apple app).
+O Runner já referencia entitlements APS e remote-notification. Debug usa ambiente
+development e Release/Profile, production. O dispositivo precisa autorizar avisos.
+Compilar e validar essa parte exige Mac/Xcode e iPhone compatível.
+
+3. SERVIDOR
+Habilite a API Firebase Cloud Messaging HTTP v1. Crie uma identidade de serviço
+com permissão somente de envio FCM no projeto Firebase correspondente.
+Guarde o JSON privado APENAS nos Secrets do Supabase como FIREBASE_SERVICE_ACCOUNT_JSON.
+Não envie esse JSON no chat, não coloque no Git e não use a chave do RevenueCat.
+Cadastre um segredo aleatório longo nos Secrets como STRIDER_PUSH_WORKER_SECRET.
+Publique strider-push com verificação JWT do gateway desativada SOMENTE nessa função:
+ela verifica o Bearer secreto do worker antes de acessar a fila. Não é um endpoint
+de envio livre para clientes.
+
+4. AGENDADOR
+No Vault do Supabase, cadastre:
+strider_push_url = https://kmocmybjhlcqxwujfbsq.supabase.co/functions/v1/strider-push
+strider_push_worker_secret = o mesmo valor de STRIDER_PUSH_WORKER_SECRET.
+O job strider-social-push consulta a fila a cada minuto. Sem os dois valores no
+Vault, o job não faz chamadas externas. A fila registra tentativas e falhas,
+limita lotes e não envia convites expirados, recusados ou aceitos.
+
+5. TESTE REAL
+Instale a versão configurada em dois aparelhos/contas. Na central, toque em
+Receber notificações no celular e autorize pelo sistema. Convide a segunda conta
+com o app dela minimizado e depois fechado normalmente. Verifique o aviso e o
+retorno ao duelo ao tocar. Teste Aceitar/Recusar, negação/revogação de permissão,
+saída/troca de conta e renovação do registro do dispositivo. Não confunda fechar
+a tela com forçar parada no Android; o sistema pode suspender a entrega após
+uma parada forçada. A entrega também depende da rede e do provedor.
+
+CONTATOS
+Os avisos de novos contatos são opcionais. Só hashes de e-mail autorizados são
+guardados por 90 dias; os nomes da agenda permanecem no aparelho. A descoberta
+também exige que o outro corredor permita ser encontrado. Desativar o aviso
+remove os hashes armazenados para a conta.
+
+DUELOS
+A exclusão por deslize oculta o duelo somente para aquela conta. Se o criador
+excluir um duelo aberto, ele é cancelado. Resultados e duelos em andamento são
+protegidos também no servidor; o histórico compartilhado não é destruído.
+
+REFERÊNCIAS OFICIAIS
+https://firebase.google.com/docs/cloud-messaging/flutter/get-started
+https://firebase.google.com/docs/cloud-messaging/flutter/receive
+https://firebase.google.com/docs/cloud-messaging/send/v1-api

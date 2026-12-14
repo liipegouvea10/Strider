@@ -1,3 +1,16 @@
+enum PatenteCorrida {
+  aspirante('Aspirante', 0),
+  corredor('Corredor', 100),
+  pro('PRO', 200),
+  elite('Elite', 500),
+  lenda('Lenda / Strider', 1000);
+
+  const PatenteCorrida(this.nome, this.metaKm);
+
+  final String nome;
+  final int metaKm;
+}
+
 /// Lifetime distance is immutable history; prestige resets only the journey's
 /// baseline. Subscription PRO/ELITE is independent from these running ranks.
 class ProgressaoCorrida {
@@ -15,41 +28,32 @@ class ProgressaoCorrida {
         prestigio: (data['prestigio'] as num?)?.toInt() ?? 0,
       );
   double get kmJornada => (kmCarreira - kmBase).clamp(0, double.infinity);
-  String get patente => kmJornada >= 1000
-      ? 'Lenda / Strider'
-      : kmJornada >= 500
-      ? 'Elite'
-      : kmJornada >= 200
-      ? 'PRO'
-      : kmJornada >= 100
-      ? 'Corredor'
-      : 'Aspirante';
-  double get inicioFaixa => kmJornada >= 1000
-      ? 1000
-      : kmJornada >= 500
-      ? 500
-      : kmJornada >= 200
-      ? 200
-      : kmJornada >= 100
-      ? 100
-      : 0;
-  double get proximoMarco => kmJornada >= 500
-      ? 1000
-      : kmJornada >= 200
-      ? 500
-      : kmJornada >= 100
-      ? 200
-      : 100;
+  PatenteCorrida get patenteAtual =>
+      PatenteCorrida.values.lastWhere((p) => kmJornada >= p.metaKm);
+
+  bool conquistouPatente(PatenteCorrida patente) =>
+      prestigio > 0 || kmJornada >= patente.metaKm;
+
+  String get patente => patenteAtual.nome;
+
+  PatenteCorrida get _proxima =>
+      PatenteCorrida.values[(patenteAtual.index + 1).clamp(
+        0,
+        PatenteCorrida.values.length - 1,
+      )];
+  String get proximaPatente => _proxima.nome;
+  String get textoProgresso => kmJornada >= 1000
+      ? 'Patente máxima desta jornada'
+      : '${kmJornada.toStringAsFixed(1)} / ${proximoMarco.toInt()} km para a patente $proximaPatente';
+  double get inicioFaixa => patenteAtual.metaKm.toDouble();
+  double get proximoMarco => _proxima.metaKm.toDouble();
   double get progresso => kmJornada >= 1000
       ? 1
       : ((kmJornada - inicioFaixa) / (proximoMarco - inicioFaixa)).clamp(0, 1);
   bool get podePrestigiar => prestigio < 5 && kmJornada >= 1000;
-  String get metal => switch (prestigio) {
-    1 => 'Bronze',
-    2 => 'Prata',
-    3 => 'Ouro',
-    4 => 'Platina',
-    5 => 'Rubi',
-    _ => 'Sem prestígio',
-  };
+  static const metais = ['Bronze', 'Prata', 'Ouro', 'Platina', 'Rubi'];
+
+  String get metal => prestigio >= 1 && prestigio <= metais.length
+      ? metais[prestigio - 1]
+      : 'Sem prestígio';
 }

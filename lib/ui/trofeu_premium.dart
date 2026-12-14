@@ -4,7 +4,7 @@ class TrofeuPremium extends StatelessWidget {
   const TrofeuPremium({
     super.key,
     required this.unlocked,
-    this.color = const Color(0xFFFFC86B),
+    this.color = const Color(0xFFE4E4E4),
     this.size = 88,
   });
   final bool unlocked;
@@ -32,7 +32,7 @@ class TrofeuPremium extends StatelessWidget {
             opacity: unlocked ? 1 : .28,
             child: CustomPaint(
               painter: _PintorTrofeu(
-                unlocked ? color : const Color(0xFF69707C),
+                unlocked ? color : const Color(0xFF707070),
               ),
             ),
           ),
@@ -109,7 +109,7 @@ class _PintorTrofeu extends CustomPainter {
         const Rect.fromLTWH(28, 88, 44, 6),
         const Radius.circular(2),
       ),
-      Paint()..color = const Color(0xFF242730),
+      Paint()..color = const Color(0xFF282828),
     );
     canvas.restore();
   }

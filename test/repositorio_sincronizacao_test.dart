@@ -72,7 +72,9 @@ http.Response resposta(Object? v) => http.Response(
 
 http.Client mock(Future<http.Response> Function(http.Request) handler) =>
     MockClient((request) async {
-      final response = request.url.path.endsWith('strider_activity_details')
+      final response =
+          (request.url.path.endsWith('strider_activity_details') ||
+              request.url.path.endsWith('strider_hidden_activities'))
           ? resposta([])
           : await handler(request);
       return http.Response.bytes(
@@ -219,18 +221,18 @@ void main() {
     },
   );
   test(
-    'RPC inclui proprietário esperado e rejeição de saldo não é tratada como falha de rede',
+    'RPC inclui proprietário esperado e rejeição de perfil não é tratada como falha de rede',
     () async {
       final c = await cliente(
         mock((r) async {
           expect(r.url.path, endsWith('strider_apply_operation'));
           final body = jsonDecode(r.body) as Map;
           expect(body['p_expected_user'], usuario);
-          expect(body['p_kind'], 'buy_frame');
+          expect(body['p_kind'], 'profile');
           return http.Response(
             jsonEncode({
-              'code': 'P0001',
-              'message': 'Insufficient coins',
+              'code': '22023',
+              'message': 'Invalid profile',
               'details': null,
               'hint': null,
             }),
@@ -243,7 +245,7 @@ void main() {
         await expectLater(
           RepositorioSupabase(c).enviar(
             usuario,
-            'buy_frame',
+            'profile',
             '22222222-2222-4222-8222-222222222222',
             {'frame': 'Neon'},
           ),

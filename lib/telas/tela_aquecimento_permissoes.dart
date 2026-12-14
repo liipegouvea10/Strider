@@ -1,3 +1,4 @@
+import 'package:strider/l10n/texto_strider.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import '../servico_permissoes_corrida.dart';
@@ -111,7 +112,7 @@ class _TelaAquecimentoPermissoesState extends State<TelaAquecimentoPermissoes>
     final abrir = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Antes de abrir os ajustes'),
+        title: const TextoStrider('Antes de abrir os ajustes'),
         content: const SingleChildScrollView(
           child: Text(
             '1. Procure Strider na lista. Se necessário, selecione “Todos os apps”.\n\n2. Abra as opções de bateria. Os nomes podem ser “Não otimizar”, “Sem restrições” ou “Permitir atividade em segundo plano”.\n\n3. Volte ao Strider para conferir o estado.\n\nAs telas variam conforme o fabricante. Se a lista não abrir, tentaremos as configurações gerais do Strider. Este ajuste é opcional e pode aumentar o consumo de bateria.',
@@ -120,11 +121,11 @@ class _TelaAquecimentoPermissoesState extends State<TelaAquecimentoPermissoes>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('CANCELAR'),
+            child: const TextoStrider('CANCELAR'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('ABRIR AJUSTES'),
+            child: const TextoStrider('ABRIR AJUSTES'),
           ),
         ],
       ),
@@ -161,7 +162,7 @@ class _TelaAquecimentoPermissoesState extends State<TelaAquecimentoPermissoes>
         children: [
           Row(
             children: [
-              Icon(icon, color: StriderUI.green),
+              Icon(icon, color: StriderUI.primary),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
@@ -184,9 +185,9 @@ class _TelaAquecimentoPermissoesState extends State<TelaAquecimentoPermissoes>
             status,
             style: TextStyle(
               color: confirmado == true
-                  ? StriderUI.green
+                  ? StriderUI.activeText
                   : confirmado == false
-                  ? StriderUI.amber
+                  ? StriderUI.emphasis
                   : Colors.white60,
               fontSize: 12,
             ),
@@ -198,14 +199,14 @@ class _TelaAquecimentoPermissoesState extends State<TelaAquecimentoPermissoes>
   );
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Prepare sua corrida')),
+    appBar: AppBar(title: const TextoStrider('Prepare sua corrida')),
     body: SafeArea(
       child: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          const Icon(Icons.route_rounded, size: 64, color: StriderUI.green),
+          const Icon(Icons.route_rounded, size: 64, color: StriderUI.primary),
           const SizedBox(height: 20),
-          const Text(
+          const TextoStrider(
             'SUA CORRIDA.\nCADA PASSO CONTA.',
             style: TextStyle(
               fontSize: 28,
@@ -214,7 +215,7 @@ class _TelaAquecimentoPermissoesState extends State<TelaAquecimentoPermissoes>
             ),
           ),
           const SizedBox(height: 16),
-          const Text(
+          const TextoStrider(
             'Durante um treino iniciado por você, o Strider usa sua localização com a tela bloqueada para registrar a rota, calcular distância e pace e confirmar recompensas. O rastreamento termina ao encerrar o treino; não acompanhamos você fora da corrida.',
             style: TextStyle(color: Colors.white70, height: 1.5),
           ),
@@ -266,13 +267,13 @@ class _TelaAquecimentoPermissoesState extends State<TelaAquecimentoPermissoes>
                       onPressed: _busy
                           ? null
                           : () => _acao(_service.solicitarNotificacoes),
-                      child: const Text('PERMITIR NOTIFICAÇÕES'),
+                      child: const TextoStrider('PERMITIR NOTIFICAÇÕES'),
                     ),
                   TextButton(
                     onPressed: _busy
                         ? null
                         : () => _acao(_service.abrirNotificacoes),
-                    child: const Text('ABRIR AJUSTES DE NOTIFICAÇÕES'),
+                    child: const TextoStrider('ABRIR AJUSTES DE NOTIFICAÇÕES'),
                   ),
                 ],
               ),
@@ -296,7 +297,7 @@ class _TelaAquecimentoPermissoesState extends State<TelaAquecimentoPermissoes>
                 ? OutlinedButton.icon(
                     onPressed: _busy ? null : _bateriaAjuda,
                     icon: const Icon(Icons.settings_outlined),
-                    label: const Text('REVISAR BATERIA'),
+                    label: const TextoStrider('REVISAR BATERIA'),
                   )
                 : null,
           ),
@@ -309,8 +310,8 @@ class _TelaAquecimentoPermissoesState extends State<TelaAquecimentoPermissoes>
               ),
             ),
           if (_erro != null)
-            Text(_erro!, style: const TextStyle(color: StriderUI.amber)),
-          const Text(
+            Text(_erro!, style: const TextStyle(color: StriderUI.emphasis)),
+          const TextoStrider(
             'Clima: ao iniciar e concluir um treino conectado, uma posição aproximada é enviada pelo Supabase à OpenWeather para verificar chuva e trovoada. A rota completa não é enviada à OpenWeather.',
             style: TextStyle(fontSize: 12, color: Colors.white54, height: 1.5),
           ),
@@ -323,11 +324,11 @@ class _TelaAquecimentoPermissoesState extends State<TelaAquecimentoPermissoes>
           ),
           TextButton(
             onPressed: _busy ? null : () => _acao(() async {}),
-            child: const Text('VERIFICAR NOVAMENTE'),
+            child: const TextoStrider('VERIFICAR NOVAMENTE'),
           ),
           TextButton(
             onPressed: _busy ? null : () => Navigator.pop(context, false),
-            child: const Text('AGORA NÃO'),
+            child: const TextoStrider('AGORA NÃO'),
           ),
         ],
       ),

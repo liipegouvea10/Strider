@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:strider/servico_armazenamento.dart';
+import 'package:strider/modelos/parciais_corrida.dart';
 import 'package:strider/repositorio_sincronizacao.dart';
 
 Map<String, dynamic> copiar(Map<String, dynamic> v) =>
@@ -30,6 +31,7 @@ class RemotoFalso implements RepositorioSincronizacao {
   final recibos = <String>{};
   bool offline = false;
   bool perderResposta = false;
+  String? perderRespostaTipo;
   int envios = 0;
   Future<void> Function()? antesEnviar;
   Future<void> Function()? duranteLeitura;
@@ -65,15 +67,6 @@ class RemotoFalso implements RepositorioSincronizacao {
       }
     } else if (!recibos.contains(id)) {
       final frames = List<String>.from(perfil['moldurasCompradas'] as List);
-      if (tipo == 'buy_frame' && !frames.contains(dados['frame'])) {
-        final preco = ServicoArmazenamento.precosMolduras[dados['frame']]!;
-        if ((perfil['crystals'] as int) < preco) {
-          throw const OperacaoRejeitada('Insufficient coins');
-        }
-        perfil['crystals'] = (perfil['crystals'] as int) - preco;
-        frames.add(dados['frame'] as String);
-        perfil['moldurasCompradas'] = frames;
-      }
       if (tipo == 'profile') {
         if (!frames.contains(dados['frame'])) {
           throw const OperacaoRejeitada('Invalid profile');
@@ -84,8 +77,9 @@ class RemotoFalso implements RepositorioSincronizacao {
       }
       recibos.add(id);
     }
-    if (perderResposta) {
+    if (perderResposta || tipo == perderRespostaTipo) {
       perderResposta = false;
+      perderRespostaTipo = null;
       throw TimeoutException('servidor confirmou, resposta perdida');
     }
   }
@@ -152,6 +146,90 @@ void main() {
   }
 
   test(
+    'checkpoint sobrevive ao reinício e sai na transação que finaliza o treino',
+    () async {
+      final parciais = ParciaisCorrida()..registrar(1050, 330000, null);
+      final checkpoint = {
+        'id': 'recuperada',
+        'ms': 330000,
+        'rota': [
+          {'lat': -22.9, 'lng': -43.1},
+        ],
+        'parciais': parciais.checkpoint(),
+      };
+      await ServicoArmazenamento.gravarTreinoEmAndamento('ana', checkpoint);
+      await ServicoArmazenamento.fechar();
+      usuario = 'bruno';
+      expect(
+        await ServicoArmazenamento.carregarTreinoEmAndamento('bruno'),
+        isNull,
+      );
+      usuario = 'ana';
+      final salvo = (await ServicoArmazenamento.carregarTreinoEmAndamento(
+        'ana',
+      ))!;
+      expect(salvo, checkpoint);
+      final recuperadas = ParciaisCorrida.restaurar(
+        Map<String, dynamic>.from(salvo['parciais'] as Map),
+      );
+      parciais.registrar(450, 470000, null);
+      recuperadas.registrar(450, 470000, null);
+      expect(recuperadas.resumo(480000), parciais.resumo(480000));
+      await treino('recuperada');
+      expect(
+        await ServicoArmazenamento.carregarTreinoEmAndamento('ana'),
+        isNull,
+      );
+      expect(
+        (await ServicoArmazenamento.carregarCorridas()).single['_sync'],
+        'pendente',
+      );
+      expect((await ServicoArmazenamento.carregarDados())['kmTotal'], 5);
+      await ServicoArmazenamento.sincronizar();
+      expect(
+        (await ServicoArmazenamento.carregarCorridas()).single['_sync'],
+        isNull,
+      );
+    },
+  );
+
+  test(
+    'Feed offline preserva mídia e repete o post com o mesmo ID após timeout',
+    () async {
+      remoto.offline = true;
+      final anexo = await File('${pasta.path}/foto.png').writeAsString('foto');
+      expect(
+        await ServicoArmazenamento.enfileirarPublicacao('ana', {
+          'id': 'post-id',
+          'run': 'treino-post',
+          'caption': 'Meu treino',
+          'arquivo': anexo.path,
+        }),
+        isFalse,
+      );
+      // Mesmo se o post tiver entrado primeiro, o treino remoto precede o Feed.
+      await treino('treino-post');
+      await ServicoArmazenamento.fechar();
+      expect(await anexo.exists(), isTrue);
+      expect((await ServicoArmazenamento.operacoesPendentes()).length, 2);
+      remoto.offline = false;
+      remoto.perderRespostaTipo = ServicoArmazenamento.filaFeed;
+      await ServicoArmazenamento.sincronizar();
+      expect(remoto.treinos.keys, ['treino-post']);
+      expect(remoto.recibos, {'post-id'});
+      expect(
+        (await ServicoArmazenamento.operacoesPendentes()).single['id'],
+        'post-id',
+      );
+      expect(await anexo.exists(), isTrue);
+      await ServicoArmazenamento.sincronizar();
+      expect(remoto.recibos, {'post-id'});
+      expect(await ServicoArmazenamento.operacoesPendentes(), isEmpty);
+      expect(await anexo.exists(), isFalse);
+    },
+  );
+
+  test(
     'offline mantém treino e fila após reiniciar; conexão recupera sem perda',
     () async {
       remoto.offline = true;
@@ -200,7 +278,8 @@ void main() {
       final d = await ServicoArmazenamento.carregarDados();
       expect(d['nome'], 'Ana remota');
       expect(d['moedas'], 250);
-      expect(d['molduraEquipada'], 'Neon');
+      // A moldura removida do catálogo passa a Sem moldura.
+      expect(d['molduraEquipada'], 'Padrao');
       expect(
         (await ServicoArmazenamento.carregarCorridas()).single['id'],
         'restaurado',
@@ -242,46 +321,16 @@ void main() {
     expect((await ServicoArmazenamento.carregarDados())['corridas'], 1);
     expect(remoto.perfil['moedas'], 250);
   });
-  test(
-    'compra e perfil offline sincronizam em ordem e preservam preço do servidor',
-    () async {
-      await ServicoArmazenamento.sincronizar();
-      for (var i = 0; i < 12; i++) {
-        await treino('renda-$i');
-      }
-      await editar(
-        nome: 'Ana Silva',
-        frame: 'Neon',
-        frames: ['Padrao', 'Neon'],
-      );
-      expect((await ServicoArmazenamento.carregarDados())['crystals'], 0);
-      await ServicoArmazenamento.sincronizar();
-      expect(remoto.perfil['crystals'], 0);
-      expect(remoto.perfil['nome'], 'Ana Silva');
-      expect(remoto.perfil['molduraEquipada'], 'Neon');
-      expect(await ServicoArmazenamento.operacoesPendentes(), isEmpty);
-    },
-  );
-  test(
-    'compra rejeitada por gasto em outro aparelho preserva recibos para revisão',
-    () async {
-      for (var i = 0; i < 12; i++) {
-        await treino('renda-$i');
-      }
-      await ServicoArmazenamento.sincronizar();
-      await editar(frame: 'Neon', frames: ['Padrao', 'Neon']);
-      remoto.perfil['crystals'] = 0;
-      await ServicoArmazenamento.sincronizar();
-      final fila = await ServicoArmazenamento.operacoesPendentes();
-      expect(fila, hasLength(2));
-      expect(fila.every((op) => op['erro'] != null), isTrue);
-      expect(ServicoArmazenamento.estadoSync.value.rejeitados, 2);
-      final d = await ServicoArmazenamento.carregarDados();
-      expect(d['moedas'], 3000);
-      expect(d['crystals'], 0);
-      expect(d['moldurasCompradas'], ['Padrao']);
-    },
-  );
+  test('perfil offline sincroniza sem compras locais', () async {
+    await ServicoArmazenamento.sincronizar();
+    await editar(nome: 'Ana Silva', frame: 'Padrao', frames: ['Padrao']);
+    await ServicoArmazenamento.sincronizar();
+    expect(remoto.perfil['nome'], 'Ana Silva');
+    await expectLater(
+      editar(nome: 'Ana', frame: 'paid_fogo', frames: ['Padrao', 'paid_fogo']),
+      throwsStateError,
+    );
+  });
   test('visitante nunca envia dados sem vinculação explícita', () async {
     usuario = null;
     await treino('guest');

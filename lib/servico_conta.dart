@@ -1,3 +1,6 @@
+import 'social/servico_push.dart';
+import 'planilhas/servico_planilhas.dart';
+import 'stri/historico_stri.dart';
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -23,6 +26,21 @@ class ServicoConta {
       await ServicoArmazenamento.excluirConta(
         conta: id,
         excluirRemoto: () async {
+          for (var batch = 0; batch < 1000; batch++) {
+            if (client.auth.currentUser?.id != id) {
+              throw StateError('A conta mudou.');
+            }
+            final paths = List<String>.from(
+              await client.rpc('strider_social_media_paths') as List,
+            );
+            if (paths.isEmpty) break;
+            await client.storage.from('strider-social').remove(paths);
+            if (batch == 999) {
+              throw StateError(
+                'Há muitas mídias. Tente novamente para concluir.',
+              );
+            }
+          }
           for (var batch = 0; batch < 1000; batch++) {
             if (client.auth.currentUser?.id != id) {
               throw StateError('A conta mudou.');
@@ -73,8 +91,18 @@ class ServicoConta {
           /* The remote deletion has already completed. */
         }
       }
-      if (excluidaNoServidor && client.auth.currentUser?.id == id) {
-        await client.auth.signOut(scope: SignOutScope.local);
+      if (excluidaNoServidor) {
+        try {
+          if (client.auth.currentUser?.id == id) {
+            await ServicoPush.desativar();
+            await client.auth.signOut(scope: SignOutScope.local);
+          }
+        } finally {
+          await Future.wait([
+            ServicoPlanilhas(id).limparDadosLocais(),
+            HistoricoStri(id).apagar(),
+          ]);
+        }
       }
     }
   }

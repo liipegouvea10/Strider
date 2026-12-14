@@ -6,6 +6,11 @@ class CaloriasCorrida {
   double _kcal = 0;
   int _ultimoSegundo = 0;
   double get kcal => _kcal;
+  void restaurar(double kcal, int segundo) {
+    _kcal = kcal;
+    _ultimoSegundo = segundo;
+  }
+
   void reiniciar() {
     _kcal = 0;
     _ultimoSegundo = 0;

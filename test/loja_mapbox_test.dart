@@ -5,6 +5,7 @@ import 'package:strider/ui/loja_destaque.dart';
 import 'package:strider/ui/strider_ui.dart';
 import 'package:strider/mapa/configuracao_mapbox.dart';
 import 'package:strider/mapa/mapa_corrida_mapbox.dart';
+import 'package:strider/mapa/percurso_reproduzivel.dart';
 
 void main() {
   test('rota GeoJSON preserva longitude/latitude e não inventa segmentos', () {
@@ -32,6 +33,53 @@ void main() {
       isTrue,
     );
   });
+  test('largada e chegada usam apenas os extremos registrados da rota', () {
+    const largada = LatLng(-23, -43);
+    const meio = LatLng(-23.2, -43.4);
+    const chegada = LatLng(-23.1, -43.3);
+    expect(extremosRotaMapbox([])['features'], isEmpty);
+    expect(extremosRotaMapbox([largada])['features'], isEmpty);
+    final extremos =
+        extremosRotaMapbox([largada, meio, chegada])['features'] as List;
+    expect(extremos.map((f) => f['properties']['marcador']), [
+      'largada',
+      'chegada',
+    ]);
+    expect(extremos.map((f) => f['geometry']['coordinates']), [
+      [-43.0, -23.0],
+      [-43.3, -23.1],
+    ]);
+    final circular =
+        extremosRotaMapbox([largada, meio, largada])['features'] as List;
+    expect(circular.single['properties']['marcador'], 'largadaEChegada');
+    expect(circular.single['geometry']['coordinates'], [-43.0, -23.0]);
+  });
+  test('reprodução avança pela distância, preservando curvas e extremos', () {
+    const largada = LatLng(0, 0);
+    const curva = LatLng(0, .001);
+    const chegada = LatLng(0, .004);
+    final percurso = PercursoReproduzivel([largada, largada, curva, chegada]);
+    expect(percurso.disponivel, isTrue);
+    expect(percurso.posicaoEm(0), largada);
+    expect(percurso.posicaoEm(.25).longitude, closeTo(curva.longitude, 1e-10));
+    expect(percurso.posicaoEm(.50).longitude, closeTo(.002, 1e-10));
+    expect(percurso.posicaoEm(1), chegada);
+    expect(PercursoReproduzivel([largada, largada]).disponivel, isFalse);
+  });
+  test(
+    'reprodução aceita volta ao ponto de largada e cruza o meridiano 180',
+    () {
+      const largada = LatLng(0, 179.9), virada = LatLng(0, -179.9);
+      final circuito = PercursoReproduzivel([largada, virada, largada]);
+      expect(circuito.disponivel, isTrue);
+      expect(circuito.posicaoEm(.25).longitude.abs(), closeTo(180, 1e-10));
+      expect(
+        circuito.posicaoEm(.5).longitude,
+        closeTo(virada.longitude, 1e-10),
+      );
+      expect(circuito.posicaoEm(1), largada);
+    },
+  );
   testWidgets('ambos CTAs da loja abrem o mesmo modal sem alterar navegação', (
     tester,
   ) async {

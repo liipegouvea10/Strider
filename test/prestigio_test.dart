@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strider/modelos/progressao_corrida.dart';
+import 'package:strider/telas/hierarquia_patentes.dart';
+import 'package:strider/ui/celebracao_progressao.dart';
+import 'package:strider/ui/emblema_progressao.dart';
 import 'package:strider/ui/painel_patente.dart';
 import 'package:strider/ui/strider_ui.dart';
 import 'package:strider/ui/estrelas_prestigio.dart';
-import 'package:strider/servico_armazenamento.dart';
 
 void main() {
   test('patentes respeitam todos os limites sem depender de XP', () {
@@ -52,7 +54,6 @@ void main() {
       ).podePrestigiar,
       isFalse,
     );
-    expect(ServicoArmazenamento.precosMolduras.containsKey('Imortal'), isFalse);
   });
   testWidgets(
     'ativação só aparece a 1000 km e passa a ação ao confirmar na tela',
@@ -122,5 +123,100 @@ void main() {
     expect(find.byIcon(Icons.star_rounded), findsNWidgets(5));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('perfil abre galeria 3D com o histórico e o nível atual', (
+    t,
+  ) async {
+    const progressao = ProgressaoCorrida(
+      kmCarreira: 3750,
+      kmBase: 3000,
+      prestigio: 3,
+    );
+    await t.pumpWidget(
+      MaterialApp(
+        theme: StriderUI.theme,
+        home: Scaffold(
+          body: ListView(
+            children: [
+              const Center(
+                child: StriderAvatar(
+                  avatar: 'A',
+                  radius: 44,
+                  prestigio: 3,
+                  seloPrestigio3D: true,
+                ),
+              ),
+              PainelPatente(
+                progressao: progressao,
+                corridas: 12,
+                onPrestigio: () {},
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final selo = find.byType(SeloPrestigio3D);
+    expect(selo, findsOneWidget);
+    final foto = t.getRect(find.byType(StriderAvatar));
+    final emblema = t.getRect(selo);
+    expect(emblema.width, lessThan(foto.width / 3));
+    expect(emblema.center.dx, greaterThan(foto.center.dx));
+    expect(emblema.center.dy, greaterThan(foto.center.dy));
+    final acesso = find.text('Galeria de Patentes e Prestígios');
+    await t.ensureVisible(acesso);
+    await t.tap(acesso);
+    await t.pumpAndSettle();
+    expect(find.byType(HierarquiaPatentes), findsOneWidget);
+    expect(find.text('Patente Atual'), findsOneWidget);
+    final artes = t.widgetList<EmblemaProgressao>(
+      find.byType(EmblemaProgressao),
+    );
+    expect(artes.singleWhere((a) => a.arquivo == 'lenda').bloqueado, isFalse);
+    await t.scrollUntilVisible(find.text('Rubi'), 180);
+    final estrelas = t.widgetList<EmblemaProgressao>(
+      find.byType(EmblemaProgressao),
+    );
+    expect(
+      estrelas.singleWhere((a) => a.arquivo == 'prestigio_5').bloqueado,
+      isTrue,
+    );
+    expect(
+      estrelas.singleWhere((a) => a.arquivo == 'prestigio_3').bloqueado,
+      isFalse,
+    );
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('celebração de patente usa o escudo e pode ser fechada', (
+    t,
+  ) async {
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => celebrarProgressao(
+                context,
+                progresso: const ProgressaoCorrida(kmCarreira: 102),
+              ),
+              child: const Text('Abrir'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('Abrir'));
+    await t.pumpAndSettle();
+    expect(find.text('NOVA PATENTE'), findsOneWidget);
+    expect(find.text('CORREDOR'), findsOneWidget);
+    expect(
+      t.widget<EmblemaProgressao>(find.byType(EmblemaProgressao)).arquivo,
+      'corredor',
+    );
+    await t.tap(find.text('Continuar'));
+    await t.pumpAndSettle();
+    expect(find.text('NOVA PATENTE'), findsNothing);
   });
 }

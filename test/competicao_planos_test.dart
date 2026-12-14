@@ -86,9 +86,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Você · Corredor'), findsOneWidget);
       expect(find.text('#11'), findsOneWidget);
-      await tester.tap(find.text('Amigos'));
+      await tester.tap(find.text('Seguindo'));
       await tester.pumpAndSettle();
-      expect(service.last['p_scope'], 'friends');
+      expect(service.last['p_scope'], 'following');
       await tester.tap(find.text('Filtrar'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Diário'));
@@ -114,7 +114,14 @@ void main() {
       final button = tester.widget<FilledButton>(
         find.widgetWithText(FilledButton, 'ASSINAR PELA LOJA'),
       );
-      expect(button.onPressed, isNull);
+      expect(button.onPressed, isNotNull);
+      expect(find.text('R\$ 9,90/mês'), findsOneWidget);
+      await tester.tap(find.text('ASSINAR PELA LOJA'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('A loja ainda não disponibilizou'),
+        findsOneWidget,
+      );
       expect(find.text('Pix'), findsNothing);
       expect(find.text('Cartão de Crédito'), findsNothing);
       expect(gateway.calls, 0);
@@ -168,6 +175,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Gerenciar assinatura e termos'),
+      300,
+    );
+    await tester.tap(find.text('Gerenciar assinatura e termos'));
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('RESTAURAR COMPRAS'), 300);
     await tester.ensureVisible(
       find.widgetWithText(OutlinedButton, 'RESTAURAR COMPRAS'),
@@ -201,6 +214,32 @@ void main() {
       'sku=plan',
     );
   });
+  testWidgets('botões de assinatura alinham em cards lado a lado', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 850);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: StriderUI.theme,
+        home: TelaPlanos(service: FakeCompetition(), gateway: FakeGateway()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final botoes = find.widgetWithText(FilledButton, 'ASSINAR');
+    expect(botoes, findsNWidgets(2));
+    expect(
+      tester.getTopLeft(botoes.first).dx,
+      lessThan(tester.getTopLeft(botoes.last).dx),
+    );
+    expect(
+      tester.getBottomRight(botoes.first).dy,
+      closeTo(tester.getBottomRight(botoes.last).dy, .01),
+    );
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('planos cabem em 320 pixels com fonte ampliada', (tester) async {
     tester.view.physicalSize = const Size(320, 850);
     tester.view.devicePixelRatio = 1;
@@ -216,7 +255,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('ELITE'), 350);
+    await tester.scrollUntilVisible(find.text('Pro 2'), 350);
     expect(tester.takeException(), isNull);
   });
 }

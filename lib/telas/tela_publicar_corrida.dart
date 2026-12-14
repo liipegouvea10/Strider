@@ -1,3 +1,8 @@
+import 'package:strider/l10n/texto_strider.dart';
+import '../social/termos_strider.dart';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'package:image_picker/image_picker.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
@@ -16,6 +21,7 @@ class TelaPublicarCorrida extends StatefulWidget {
 
 class _TelaPublicarCorridaState extends State<TelaPublicarCorrida> {
   final _service = ServicoFeed();
+  final _titulo = TextEditingController();
   final _caption = TextEditingController(), _region = TextEditingController();
   final _id = const Uuid().v4();
   final _draftPhotos = <String>{};
@@ -32,6 +38,7 @@ class _TelaPublicarCorridaState extends State<TelaPublicarCorrida> {
   @override
   void dispose() {
     unawaited(_limparFotos());
+    _titulo.dispose();
     _caption.dispose();
     _region.dispose();
     super.dispose();
@@ -39,16 +46,7 @@ class _TelaPublicarCorridaState extends State<TelaPublicarCorrida> {
 
   Future<void> _limparFotos() async {
     for (final path in _draftPhotos) {
-      try {
-        final removable = await _service.chamar('strider_discard_post_photo', {
-          'p_path': path,
-        });
-        if (removable == true) {
-          await _service.client.storage.from('strider-media').remove([path]);
-        }
-      } catch (_) {
-        /* Uma foto publicada nunca é removida; falhas deixam rascunho privado. */
-      }
+      await ServicoFeed.apagarRascunhoFeed(path);
     }
   }
 
@@ -56,12 +54,6 @@ class _TelaPublicarCorridaState extends State<TelaPublicarCorrida> {
     try {
       _service.conferir();
       final runs = await ServicoArmazenamento.carregarCorridas();
-      String region = '';
-      try {
-        region = await _service.regiao();
-      } catch (_) {
-        /* Treino local continua disponível offline. */
-      }
       if (!mounted) return;
       _service.conferir();
       setState(() {
@@ -69,8 +61,20 @@ class _TelaPublicarCorridaState extends State<TelaPublicarCorrida> {
         _run = runs.any((r) => r['id'] == widget.runId)
             ? widget.runId
             : runs.firstOrNull?['id'] as String?;
-        _region.text = region;
+        final selecionada = runs.where((r) => r['id'] == _run).firstOrNull;
+        if (selecionada?['atividade'] case final Map atividade) {
+          _titulo.text = atividade['title'] as String? ?? '';
+          _caption.text = atividade['description'] as String? ?? '';
+        }
       });
+      try {
+        final region = await _service.regiao().timeout(
+          const Duration(seconds: 3),
+        );
+        if (mounted && _region.text.isEmpty) _region.text = region;
+      } catch (_) {
+        // A região é opcional. As corridas locais já estão disponíveis.
+      }
     } catch (e) {
       if (mounted) setState(() => _error = ServicoSocial.erro(e));
     }
@@ -80,15 +84,30 @@ class _TelaPublicarCorridaState extends State<TelaPublicarCorrida> {
     setState(() => _busy = true);
     try {
       _service.conferir();
-      final path = await ServicoSocial.instance.escolherFoto(
-        'post',
-        camera: camera,
+      final imagem = await ImagePicker().pickImage(
+        source: camera ? ImageSource.camera : ImageSource.gallery,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 85,
+        requestFullMetadata: false,
       );
-      if (mounted && path != null) {
-        _service.conferir();
-        _draftPhotos.add(path);
-        setState(() => _photo = path);
+      if (imagem == null || !mounted) return;
+      final bytes = await compute(prepararFoto, {
+        'bytes': await imagem.readAsBytes(),
+        'circle': false,
+      });
+      if (bytes.length > 5242880) {
+        throw StateError('Escolha uma foto menor que 5 MB.');
       }
+      _service.conferir();
+      final arquivo = await ServicoFeed.arquivoRascunhoFeed(video: false);
+      _draftPhotos.add(arquivo.path);
+      await arquivo.writeAsBytes(bytes, flush: true);
+      if (!mounted) {
+        await ServicoFeed.apagarRascunhoFeed(arquivo.path);
+        return;
+      }
+      setState(() => _photo = arquivo.path);
     } catch (e) {
       if (mounted) setState(() => _error = ServicoSocial.erro(e));
     } finally {
@@ -98,21 +117,46 @@ class _TelaPublicarCorridaState extends State<TelaPublicarCorrida> {
 
   Future<void> _publicar() async {
     if (_busy || _run == null) return;
+    final legenda = [
+      _titulo.text.trim(),
+      _caption.text.trim(),
+    ].where((texto) => texto.isNotEmpty).join('\n\n');
+    if (legenda.runes.length > 1000) {
+      setState(
+        () => _error = 'Use até 1.000 caracteres entre o título e a legenda.',
+      );
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await _service.publicar(
-        id: _id,
-        run: _run!,
-        caption: _caption.text.trim(),
-        visibility: _visibility,
-        region: _region.text.trim(),
-        shareRoute: _shareRoute,
-        photo: _photo,
-      );
-      if (mounted) Navigator.pop(context, true);
+      if (!await aceitarTermosComunidade(context, _service.owner) || !mounted) {
+        return;
+      }
+      final photo = _photo;
+      final enviada = await _service.publicarComFila(_id, {
+        'run': _run,
+        'caption': legenda,
+        'visibility': _visibility,
+        'region': _region.text.trim(),
+        'share_route': _shareRoute,
+        if (photo != null) 'arquivo': photo,
+      });
+      if (photo != null) _draftPhotos.remove(photo);
+      if (!mounted) return;
+      if (!enviada) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: TextoStrider(
+              'Sem internet no momento. Sua corrida já foi salva no seu perfil e será publicada no Feed automaticamente assim que a conexão voltar.',
+            ),
+          ),
+        );
+      }
+      setState(() => _busy = false);
+      Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
         setState(
@@ -133,7 +177,7 @@ class _TelaPublicarCorridaState extends State<TelaPublicarCorrida> {
   Widget build(BuildContext context) => PopScope(
     canPop: !_busy,
     child: Scaffold(
-      appBar: AppBar(title: const Text('Seu pós-treino')),
+      appBar: AppBar(title: const TextoStrider('Seu pós-treino')),
       body: _runs == null
           ? Center(
               child: _error == null
@@ -146,18 +190,18 @@ class _TelaPublicarCorridaState extends State<TelaPublicarCorrida> {
           : ListView(
               padding: const EdgeInsets.all(22),
               children: [
-                const Text(
+                const TextoStrider(
                   'CORRIDA SALVA.\nCOMPARTILHE A CONQUISTA.',
                   style: TextStyle(fontSize: 27, fontWeight: FontWeight.w900),
                 ),
                 const SizedBox(height: 12),
-                const Text(
+                const TextoStrider(
                   'Publicar é opcional. O treino permanece no seu histórico mesmo se você sair desta tela.',
                   style: TextStyle(color: Colors.white54),
                 ),
                 const SizedBox(height: 24),
                 if (_runs!.isEmpty)
-                  const Text(
+                  const TextoStrider(
                     'Complete e salve uma corrida para publicar no feed.',
                   )
                 else
@@ -186,6 +230,15 @@ class _TelaPublicarCorridaState extends State<TelaPublicarCorrida> {
                   ),
                 const SizedBox(height: 20),
                 TextField(
+                  controller: _titulo,
+                  enabled: !_busy,
+                  maxLength: 120,
+                  decoration: const InputDecoration(
+                    labelText: 'Título da publicação',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
                   controller: _caption,
                   enabled: !_busy,
                   maxLength: 1000,
@@ -202,23 +255,23 @@ class _TelaPublicarCorridaState extends State<TelaPublicarCorrida> {
                     OutlinedButton.icon(
                       onPressed: _busy ? null : () => _foto(false),
                       icon: const Icon(Icons.photo_library_outlined),
-                      label: const Text('GALERIA'),
+                      label: const TextoStrider('GALERIA'),
                     ),
                     OutlinedButton.icon(
                       onPressed: _busy ? null : () => _foto(true),
                       icon: const Icon(Icons.camera_alt_outlined),
-                      label: const Text('CÂMERA'),
+                      label: const TextoStrider('CÂMERA'),
                     ),
                   ],
                 ),
                 if (_photo != null) ...[
                   const SizedBox(height: 12),
-                  FotoFeed(path: _photo!),
+                  Image.file(File(_photo!), height: 200, fit: BoxFit.cover),
                   TextButton(
                     onPressed: _busy
                         ? null
                         : () => setState(() => _photo = null),
-                    child: const Text('REMOVER FOTO'),
+                    child: const TextoStrider('REMOVER FOTO'),
                   ),
                 ],
                 const SizedBox(height: 20),
@@ -230,11 +283,11 @@ class _TelaPublicarCorridaState extends State<TelaPublicarCorrida> {
                   items: const [
                     DropdownMenuItem(
                       value: 'friends',
-                      child: Text('Somente amigos'),
+                      child: TextoStrider('Conexões mútuas'),
                     ),
                     DropdownMenuItem(
                       value: 'public',
-                      child: Text('Comunidade do Strider'),
+                      child: TextoStrider('Comunidade do Strider'),
                     ),
                   ],
                   onChanged: _busy
@@ -258,8 +311,10 @@ class _TelaPublicarCorridaState extends State<TelaPublicarCorrida> {
                   onChanged: _busy
                       ? null
                       : (v) => setState(() => _shareRoute = v ?? false),
-                  title: const Text('Compartilhar o traçado aproximado'),
-                  subtitle: const Text(
+                  title: const TextoStrider(
+                    'Compartilhar o traçado aproximado',
+                  ),
+                  subtitle: const TextoStrider(
                     'Sem coordenadas GPS e com as extremidades removidas. O desenho ainda pode tornar o percurso reconhecível.',
                   ),
                   controlAffinity: ListTileControlAffinity.leading,
@@ -269,7 +324,7 @@ class _TelaPublicarCorridaState extends State<TelaPublicarCorrida> {
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     child: Text(
                       _error!,
-                      style: const TextStyle(color: StriderUI.amber),
+                      style: const TextStyle(color: StriderUI.emphasis),
                     ),
                   ),
                 const SizedBox(height: 16),
@@ -279,7 +334,7 @@ class _TelaPublicarCorridaState extends State<TelaPublicarCorrida> {
                 ),
                 TextButton(
                   onPressed: _busy ? null : () => Navigator.pop(context, false),
-                  child: const Text('AGORA NÃO'),
+                  child: const TextoStrider('AGORA NÃO'),
                 ),
                 const SizedBox(height: 20),
               ],

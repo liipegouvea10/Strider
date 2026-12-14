@@ -1,10 +1,20 @@
+import 'package:strider/l10n/texto_strider.dart';
+import 'detalhes_clan.dart';
+import '../ui/cronometro_duelo.dart';
+import 'historico_duelos.dart';
 import 'dart:async';
+import 'tela_amigos.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:uuid/uuid.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../servico_social.dart';
 import '../ui/strider_ui.dart';
+import '../social/desafiar_corredor.dart';
+import '../servico_feed.dart';
+import '../social/termos_strider.dart';
 
 String tempoAtivo(num n) {
   final s = n.toInt();
@@ -26,19 +36,27 @@ Future<void> compartilharConvite(
   BuildContext context, {
   String? duel,
   String? clan,
-  int? stake,
 }) async {
   final id = duel ?? clan!;
   final tipo = duel != null ? 'duel' : 'clan';
   final url =
       'https://kmocmybjhlcqxwujfbsq.supabase.co/functions/v1/strider-public/invite?$tipo=$id';
   final text = duel != null
-      ? 'Vai amarelar ou aceita ${stake == null
-            ? 'o desafio'
-            : stake == 0
-            ? 'um duelo amistoso'
-            : 'o duelo de $stake moedas'} no Strider? 🏃⚡\n$url'
+      ? 'Vai amarelar ou aceita um duelo amistoso no Strider? 🏃⚡\n$url'
       : 'Sua próxima equipe está no Strider. Vem correr com a gente! 🏃\n$url';
+  if (duel != null &&
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.android) {
+    try {
+      final opened = await const MethodChannel(
+        'strider/invites',
+      ).invokeMethod<bool>('shareDuel', {'text': text});
+      if (opened == true) return;
+    } on MissingPluginException {
+      // Older builds still use the standard share sheet.
+    }
+  }
+  if (!context.mounted) return;
   final box = context.findRenderObject() as RenderBox?;
   await SharePlus.instance.share(
     ShareParams(
@@ -100,7 +118,7 @@ class _TelaStoryState extends State<TelaStory> {
       ),
       body: Column(
         children: [
-          const LinearProgressIndicator(color: StriderUI.cyan, minHeight: 2),
+          const LinearProgressIndicator(color: StriderUI.secondary, minHeight: 2),
           Expanded(
             child: FutureBuilder<String>(
               future: ServicoSocial.instance.url(
@@ -112,13 +130,14 @@ class _TelaStoryState extends State<TelaStory> {
                       child: Image.network(
                         snapshot.data!,
                         fit: BoxFit.contain,
-                        errorBuilder: (_, e, st) =>
-                            const Center(child: Text('Story indisponível.')),
+                        errorBuilder: (_, e, st) => const Center(
+                          child: TextoStrider('Story indisponível.'),
+                        ),
                       ),
                     )
                   : Center(
                       child: snapshot.hasError
-                          ? const Text('Este story expirou.')
+                          ? const TextoStrider('Este story expirou.')
                           : const CircularProgressIndicator(),
                     ),
             ),
@@ -133,7 +152,7 @@ class _TelaStoryState extends State<TelaStory> {
           if (_index < widget.stories.length - 1)
             TextButton(
               onPressed: () => setState(() => _index++),
-              child: const Text('PRÓXIMO →'),
+              child: const TextoStrider('PRÓXIMO →'),
             ),
         ],
       ),
@@ -172,7 +191,14 @@ class _TelaClanFormState extends State<TelaClanForm> {
   Future<void> _foto() async {
     setState(() => _busy = true);
     try {
-      final p = await ServicoSocial.instance.escolherFoto('clan');
+      final social = ServicoSocial.instance;
+      final conta = social.client.auth.currentUser?.id;
+      if (!await aceitarTermosComunidade(context, conta) ||
+          !mounted ||
+          social.client.auth.currentUser?.id != conta) {
+        return;
+      }
+      final p = await social.escolherFoto('clan');
       if (mounted && p != null) {
         setState(() {
           _photo = p;
@@ -230,16 +256,16 @@ class _TelaClanFormState extends State<TelaClanForm> {
             avatar: _photo == null ? '⚡' : 'photo:$_photo',
             radius: 58,
             frame: _frame == 'Cyber'
-                ? StriderUI.cyan
+                ? StriderUI.secondary
                 : _frame == 'Ouro'
-                ? StriderUI.amber
-                : StriderUI.green,
+                ? StriderUI.emphasis
+                : StriderUI.primary,
           ),
         ),
         TextButton.icon(
           onPressed: _busy ? null : _foto,
           icon: const Icon(Icons.photo_library_outlined),
-          label: const Text('Foto oficial do clã'),
+          label: const TextoStrider('Foto oficial do clã'),
         ),
         const SizedBox(height: 24),
         TextField(
@@ -248,7 +274,7 @@ class _TelaClanFormState extends State<TelaClanForm> {
           decoration: const InputDecoration(labelText: 'Nome do clã'),
         ),
         const SizedBox(height: 24),
-        const Text(
+        const TextoStrider(
           'MOLDURA DA EQUIPE',
           style: TextStyle(fontWeight: FontWeight.w700, letterSpacing: 2),
         ),
@@ -267,8 +293,8 @@ class _TelaClanFormState extends State<TelaClanForm> {
         ),
         const SizedBox(height: 32),
         const PremiumCard(
-          accent: StriderUI.cyan,
-          child: Text(
+          accent: StriderUI.secondary,
+          child: TextoStrider(
             'Uma equipe. Um líder. Até três co-gestores.\nO líder define quem pode gerenciar e abrir desafios.',
           ),
         ),
@@ -282,405 +308,13 @@ class _TelaClanFormState extends State<TelaClanForm> {
   );
 }
 
-class TelaClan extends StatefulWidget {
+class TelaClan extends StatelessWidget {
+  const TelaClan({super.key, required this.clan, this.service});
   final Map<String, dynamic> clan;
-  const TelaClan({super.key, required this.clan});
+  final ServicoFeed? service;
   @override
-  State<TelaClan> createState() => _TelaClanState();
-}
-
-class _TelaClanState extends State<TelaClan> {
-  String _period = 'week';
-  Timer? _storyClock;
-  bool _storyAtivo(Map m) =>
-      m['story_expires_at'] != null &&
-      DateTime.parse(m['story_expires_at'] as String).isAfter(DateTime.now());
-  List<Map<String, dynamic>> _ranking = [];
-  bool _loading = true;
-  bool _busy = false;
-  String? _error;
-  @override
-  void initState() {
-    super.initState();
-    _load();
-    _storyClock = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted && _ranking.any((m) => m['story_expires_at'] != null)) {
-        setState(() {});
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _storyClock?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    setState(() => _loading = true);
-    try {
-      final r = await ServicoSocial.instance.lista('strider_clan_ranking', {
-        'p_clan': widget.clan['id'],
-        'p_period': _period,
-      });
-      if (mounted) {
-        setState(() {
-          _ranking = r;
-          _error = null;
-        });
-      }
-    } catch (e) {
-      if (mounted) setState(() => _error = ServicoSocial.erro(e));
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  Future<void> _sair() async {
-    if (_busy) return;
-    final confirmou = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Sair do Clã'),
-        content: const Text(
-          'Tem certeza que deseja sair deste clã? Você perderá seu histórico atual com esta equipe.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('CANCELAR'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text(
-              'SAIR',
-              style: TextStyle(color: Colors.redAccent),
-            ),
-          ),
-        ],
-      ),
-    );
-    if (confirmou != true || !mounted) return;
-    setState(() => _busy = true);
-    try {
-      await ServicoSocial.instance.comando('strider_leave_clan', {
-        'p_clan': widget.clan['id'],
-      });
-      if (!mounted) return;
-      widget.clan['joined'] = false;
-      widget.clan['can_manage'] = false;
-      _ranking.clear();
-      Navigator.pop(context, true);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(ServicoSocial.erro(e))));
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _manage(Map m, String action) async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      await ServicoSocial.instance.comando('strider_manage_member', {
-        'p_clan': widget.clan['id'],
-        'p_user': m['user_id'],
-        'p_action': action,
-      });
-      await _load();
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(ServicoSocial.erro(e))));
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = widget.clan;
-    final owner = c['owner_id'] == ServicoSocial.instance.uid;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(c['name'] as String),
-        actions: [
-          IconButton(
-            onPressed: () =>
-                compartilharConvite(context, clan: c['id'] as String),
-            icon: const Icon(Icons.ios_share),
-          ),
-          if (c['can_manage'] == true)
-            IconButton(
-              onPressed: () async {
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => TelaClanForm(clan: c)),
-                );
-                if (context.mounted) Navigator.pop(context, true);
-              },
-              icon: const Icon(Icons.edit_outlined),
-            ),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            PremiumCard(
-              accent: StriderUI.cyan,
-              child: Row(
-                children: [
-                  StriderAvatar(
-                    avatar: c['photo_path'] == null
-                        ? '⚡'
-                        : 'photo:${c['photo_path']}',
-                    radius: 34,
-                    frame: StriderUI.cyan,
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${c['members']} atletas',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w900,
-                            fontSize: 22,
-                          ),
-                        ),
-                        Text(
-                          'Liderança: ${c['owner_name']}',
-                          style: const TextStyle(
-                            color: Colors.white54,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-            if (c['joined'] == true)
-              OutlinedButton.icon(
-                onPressed: _busy ? null : _sair,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.redAccent,
-                  side: const BorderSide(color: Colors.redAccent),
-                ),
-                icon: const Icon(Icons.exit_to_app),
-                label: const Text('Sair do Clã'),
-              ),
-            if (c['joined'] != true)
-              FilledButton(
-                onPressed: _busy
-                    ? null
-                    : () async {
-                        setState(() => _busy = true);
-                        try {
-                          await ServicoSocial.instance.comando(
-                            'strider_join_clan',
-                            {'p_clan': c['id']},
-                          );
-                          c['joined'] = true;
-                          c['members'] = (c['members'] as num) + 1;
-                          await _load();
-                        } catch (e) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text(ServicoSocial.erro(e))),
-                            );
-                          }
-                        } finally {
-                          if (mounted) setState(() => _busy = false);
-                        }
-                      },
-                child: const Text('ENTRAR NESTE CLÃ'),
-              ),
-            const SizedBox(height: 16),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children:
-                    {
-                          'day': 'Diário',
-                          'week': 'Semanal',
-                          'month': 'Mensal',
-                          'all': 'Total',
-                        }.entries
-                        .map(
-                          (e) => Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ChoiceChip(
-                              label: Text(e.value),
-                              selected: _period == e.key,
-                              onSelected: (_) {
-                                setState(() => _period = e.key);
-                                _load();
-                              },
-                            ),
-                          ),
-                        )
-                        .toList(),
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'PLACAR INTERNO',
-              style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 2),
-            ),
-            const Text(
-              'Pace ponderado pela distância · horário de Brasília',
-              style: TextStyle(color: Colors.white38, fontSize: 10),
-            ),
-            const SizedBox(height: 16),
-            if (_loading) const Center(child: CircularProgressIndicator()),
-            if (_error != null) Text(_error!),
-            ..._ranking.asMap().entries.map((entry) {
-              final m = entry.value;
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: PremiumCard(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            '${entry.key + 1}'.padLeft(2, '0'),
-                            style: const TextStyle(
-                              color: StriderUI.cyan,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          GestureDetector(
-                            onTap: !_storyAtivo(m)
-                                ? null
-                                : () async {
-                                    final hub = await ServicoSocial.instance
-                                        .hub();
-                                    final list = (hub['stories'] as List)
-                                        .where(
-                                          (s) => s['owner_id'] == m['user_id'],
-                                        )
-                                        .map(
-                                          (s) => Map<String, dynamic>.from(
-                                            s as Map,
-                                          ),
-                                        )
-                                        .toList();
-                                    if (context.mounted && list.isNotEmpty) {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) =>
-                                              TelaStory(stories: list),
-                                        ),
-                                      );
-                                    }
-                                  },
-                            child: StriderAvatar(
-                              avatar: m['avatar'] as String,
-                              prestigio: (m['prestige'] as num?)?.toInt() ?? 0,
-                              story: _storyAtivo(m),
-                              radius: 20,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  m['name'] as String,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                Text(
-                                  m['role'] == 'owner'
-                                      ? 'Líder'
-                                      : m['role'] == 'manager'
-                                      ? 'Co-gestor'
-                                      : 'Membro',
-                                  style: const TextStyle(
-                                    color: Colors.white38,
-                                    fontSize: 10,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (owner && m['role'] != 'owner')
-                            PopupMenuButton<String>(
-                              enabled: !_busy,
-                              onSelected: (a) => _manage(m, a),
-                              itemBuilder: (_) => [
-                                PopupMenuItem(
-                                  value: m['role'] == 'manager'
-                                      ? 'demote'
-                                      : 'promote',
-                                  child: Text(
-                                    m['role'] == 'manager'
-                                        ? 'Remover cargo'
-                                        : 'Promover a co-gestor',
-                                  ),
-                                ),
-                              ],
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Metrica(
-                            (m['km'] as num).toStringAsFixed(1),
-                            'km',
-                            color: StriderUI.cyan,
-                          ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                '${m['runs']} corridas · ${tempoAtivo(m['seconds'] as num)}',
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: Colors.white54,
-                                ),
-                              ),
-                              Text(
-                                paceTexto(m['pace'] as num?),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      DetalhesClan(clan: clan, service: service);
 }
 
 class TelaCriarDuelo extends StatefulWidget {
@@ -694,14 +328,13 @@ class _TelaCriarDueloState extends State<TelaCriarDuelo> {
   final _id = const Uuid().v4();
   String _period = 'day';
   String? _clan;
-  int _stake = 0;
   bool _busy = false;
   Future<void> _create() async {
     setState(() => _busy = true);
     try {
       final id = await ServicoSocial.instance.comando('strider_create_duel', {
         'p_period': _period,
-        'p_stake': _stake,
+        'p_stake': 0,
         'p_clan': _clan,
         'p_id': _id,
       });
@@ -720,21 +353,26 @@ class _TelaCriarDueloState extends State<TelaCriarDuelo> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Lance o desafio')),
+    appBar: AppBar(title: const TextoStrider('Lance o desafio')),
     body: ListView(
       padding: const EdgeInsets.all(24),
       children: [
         const PremiumCard(
-          accent: StriderUI.cyan,
+          accent: StriderUI.secondary,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              TextoStrider(
                 'QUEM VAI MAIS LONGE?',
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
+                style: TextStyle(
+                  fontFamily: StriderUI.font,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               SizedBox(height: 8),
-              Text(
+              TextoStrider(
                 'A primeira pessoa que aceitar garante a vaga.',
                 style: TextStyle(color: Colors.white54),
               ),
@@ -748,7 +386,7 @@ class _TelaCriarDueloState extends State<TelaCriarDuelo> {
           items: [
             const DropdownMenuItem<String>(
               value: null,
-              child: Text('Individual · 1 × 1'),
+              child: TextoStrider('Individual · 1 × 1'),
             ),
             ...widget.clans
                 .where((c) => c['can_manage'] == true)
@@ -762,9 +400,14 @@ class _TelaCriarDueloState extends State<TelaCriarDuelo> {
           onChanged: _busy ? null : (v) => setState(() => _clan = v),
         ),
         const SizedBox(height: 24),
-        const Text(
+        const TextoStrider(
           'DURAÇÃO',
-          style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 2),
+          style: TextStyle(
+            fontFamily: StriderUI.font,
+            fontFeatures: [FontFeature.tabularFigures()],
+            fontWeight: FontWeight.w700,
+            letterSpacing: 2,
+          ),
         ),
         const SizedBox(height: 10),
         Wrap(
@@ -772,9 +415,10 @@ class _TelaCriarDueloState extends State<TelaCriarDuelo> {
           runSpacing: 8,
           children:
               {
-                    'day': 'Diário · hoje',
+                    'day': 'Diário',
                     'weekend': 'Fim de semana',
-                    'week': 'Semanal · seg/sex',
+                    'week': 'Semanal',
+                    'month': 'Mensal',
                   }.entries
                   .map(
                     (e) => ChoiceChip(
@@ -787,27 +431,9 @@ class _TelaCriarDueloState extends State<TelaCriarDuelo> {
                   )
                   .toList(),
         ),
-        const SizedBox(height: 16),
-        const Text(
-          'MOEDAS VIRTUAIS EM JOGO',
-          style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1),
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          children: [0, 50, 100, 250, 500, 1000]
-              .map(
-                (n) => ChoiceChip(
-                  label: Text(n == 0 ? 'Amistoso' : '🪙 $n'),
-                  selected: _stake == n,
-                  onSelected: _busy ? null : (_) => setState(() => _stake = n),
-                ),
-              )
-              .toList(),
-        ),
         const SizedBox(height: 20),
-        const Text(
-          'Regras: maior distância vence. Empate devolve as moedas. Treinos precisam ser sincronizados antes do encerramento. Horário de Brasília.\n\nSe a janela escolhida ainda não começou, o aceite reserva a vaga e o placar começa na data indicada. Em clãs, a aposta sai da carteira do gestor que representa a equipe; o prêmio volta à carteira do gestor vencedor.',
+        const TextoStrider(
+          'A contagem começa no aceite: Diário 24h, Semanal 7 dias, Mensal 30 dias. Fim de semana termina no domingo às 23h59 (Brasília). Sincronize seus treinos antes do encerramento.',
           style: TextStyle(fontSize: 11, color: Colors.white54, height: 1.7),
         ),
         const SizedBox(height: 24),
@@ -815,6 +441,32 @@ class _TelaCriarDueloState extends State<TelaCriarDuelo> {
           onPressed: _busy ? null : _create,
           child: Text(_busy ? 'RESERVANDO…' : 'PUBLICAR NA ARENA'),
         ),
+        if (_clan == null)
+          OutlinedButton.icon(
+            onPressed: _busy
+                ? null
+                : () async {
+                    final pessoa = await Navigator.push<Map<String, dynamic>>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const TelaAmigos(
+                          escopo: 'following',
+                          selecionarCorredor: true,
+                        ),
+                      ),
+                    );
+                    if (pessoa != null && context.mounted) {
+                      await desafiarCorredor(
+                        context,
+                        id: pessoa['id'],
+                        nome: pessoa['name'],
+                        service: ServicoFeed(),
+                      );
+                    }
+                  },
+            icon: const Icon(Icons.person_add_alt_1),
+            label: const TextoStrider('CONVIDAR SEGUIDOR'),
+          ),
       ],
     ),
   );
@@ -835,6 +487,10 @@ class _TelaDueloState extends State<TelaDuelo> {
   bool _busy = false;
   Timer? _timer;
   RealtimeChannel? _live;
+  bool _resultadoAberto = false;
+  String? _clockServerNow;
+  bool _finalizing = false;
+  bool _clockExpired = false;
   @override
   void initState() {
     super.initState();
@@ -867,12 +523,27 @@ class _TelaDueloState extends State<TelaDuelo> {
 
   Future<void> _load() async {
     try {
-      final ds = await ServicoSocial.instance.lista('strider_duel_list', {
+      var ds = await ServicoSocial.instance.lista('strider_duel_list', {
         'p_id': widget.id,
       });
       final hub = await ServicoSocial.instance.hub();
+      final serverNow = DateTime.tryParse(hub['server_now'] as String? ?? '');
+      if (ds.isNotEmpty &&
+          ds.first['status'] == 'active' &&
+          serverNow != null &&
+          !DateTime.parse(ds.first['ends_at']).isAfter(serverNow)) {
+        await ServicoSocial.instance.client.rpc(
+          'strider_finalize_duel',
+          params: {'p_id': widget.id},
+        );
+        ds = await ServicoSocial.instance.lista('strider_duel_list', {
+          'p_id': widget.id,
+        });
+      }
       if (mounted) {
         setState(() {
+          _clockServerNow = hub['server_now'] as String?;
+
           _duel = ds.isEmpty ? null : ds.first;
           _clans = (hub['clans'] as List)
               .map((c) => Map<String, dynamic>.from(c as Map))
@@ -880,9 +551,41 @@ class _TelaDueloState extends State<TelaDuelo> {
               .toList();
           _error = ds.isEmpty ? 'Desafio não encontrado.' : null;
         });
+        if (!_resultadoAberto &&
+            _duel != null &&
+            ['finished', 'draw'].contains(_duel!['status'])) {
+          _resultadoAberto = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => AcompanharDuelo(id: widget.id),
+                ),
+              );
+            }
+          });
+        }
       }
     } catch (e) {
       if (mounted) setState(() => _error = ServicoSocial.erro(e));
+    }
+  }
+
+  Future<void> _finalizar() async {
+    if (_finalizing) return;
+    _finalizing = true;
+    if (mounted) setState(() => _clockExpired = true);
+    try {
+      await ServicoSocial.instance.client.rpc(
+        'strider_finalize_duel',
+        params: {'p_id': widget.id},
+      );
+      await _load();
+    } catch (e) {
+      if (mounted) setState(() => _error = ServicoSocial.erro(e));
+    } finally {
+      _finalizing = false;
     }
   }
 
@@ -912,14 +615,27 @@ class _TelaDueloState extends State<TelaDuelo> {
     final d = _duel;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('O confronto'),
+        title: const TextoStrider('O confronto'),
         actions: [
-          IconButton(
-            onPressed: () => compartilharConvite(
-              context,
-              duel: widget.id,
-              stake: _duel?['stake'] as int?,
+          if (d?['status'] == 'open' &&
+              d?['creator_id'] == ServicoSocial.instance.uid)
+            IconButton(
+              tooltip: 'Convidar conexão',
+              icon: const Icon(Icons.group_add_outlined),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => TelaAmigos(
+                    escopo: 'following',
+                    tipoConvite: 'duel',
+                    alvoConvite: widget.id,
+                  ),
+                ),
+              ),
             ),
+
+          IconButton(
+            onPressed: () => compartilharConvite(context, duel: widget.id),
             icon: const Icon(Icons.ios_share),
           ),
         ],
@@ -933,8 +649,13 @@ class _TelaDueloState extends State<TelaDuelo> {
           : ListView(
               padding: const EdgeInsets.all(24),
               children: [
+                if (_error != null)
+                  TextButton(
+                    onPressed: _load,
+                    child: Text('$_error · Tentar novamente'),
+                  ),
                 PremiumCard(
-                  accent: StriderUI.cyan,
+                  accent: StriderUI.primary,
                   child: Column(
                     children: [
                       Text(
@@ -948,66 +669,47 @@ class _TelaDueloState extends State<TelaDuelo> {
                             ? 'FINALIZADO'
                             : 'CANCELADO',
                         style: const TextStyle(
-                          color: StriderUI.cyan,
-                          letterSpacing: 2,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      Text(
-                        d['creator_name'] as String,
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const Text(
-                        'VS',
-                        style: TextStyle(
-                          color: Colors.white24,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 30,
-                        ),
-                      ),
-                      Text(
-                        d['opponent_name'] as String,
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 24),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
-                        children: [
-                          Metrica(
-                            (d['score_a'] as num).toStringAsFixed(2),
-                            'km',
-                            color: StriderUI.green,
-                          ),
-                          Metrica(
-                            (d['score_b'] as num).toStringAsFixed(2),
-                            'km',
-                            color: StriderUI.cyan,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 24),
-                      Text(
-                        d['stake'] == 0
-                            ? 'AMISTOSO'
-                            : '🪙 ${d['stake']} por lado · prêmio ${(d['stake'] as num) * 2}',
-                        style: const TextStyle(
-                          color: StriderUI.amber,
+                          color: StriderUI.primary,
                           fontWeight: FontWeight.w700,
                         ),
+                      ),
+                      const SizedBox(height: 16),
+                      ArenaDueloCard(duelo: d),
+                      const SizedBox(height: 16),
+                      Text(
+                        '${modalidadeDuelo(d['period'])} • Maior distância vence',
+                      ),
+                      Text(
+                        'Diferença: ${((d['score_a'] as num) - (d['score_b'] as num)).abs().toStringAsFixed(2)} km',
+                      ),
+                      CronometroDuelo(
+                        endsAt: d['ends_at'],
+                        status: d['status'],
+                        serverNow: _clockServerNow,
+                        onExpired: _finalizar,
                       ),
                     ],
                   ),
                 ),
+                if (['active', 'finished', 'draw'].contains(d['status']))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 16),
+                    child: FilledButton.icon(
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => AcompanharDuelo(id: widget.id),
+                        ),
+                      ),
+                      icon: const Icon(Icons.insights),
+                      label: Text(
+                        (['finished', 'draw'].contains(d['status']) ||
+                                _clockExpired)
+                            ? 'Ver Resultado do Duelo'
+                            : 'Acompanhar Progresso do Duelo',
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 20),
                 Text(
                   'Início: ${dataCurta(d['starts_at'] as String)}\nFim: ${dataCurta(d['ends_at'] as String)}\nHorário exibido no seu aparelho.',
@@ -1019,8 +721,10 @@ class _TelaDueloState extends State<TelaDuelo> {
                     child: Text(
                       '🏆 ${d['winner_side'] == 0 ? d['creator_name'] : d['opponent_name']} venceu!',
                       style: const TextStyle(
-                        color: StriderUI.amber,
-                        fontWeight: FontWeight.w900,
+                        fontFamily: StriderUI.font,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: StriderUI.emphasis,
+                        fontWeight: FontWeight.w700,
                         fontSize: 20,
                       ),
                     ),
@@ -1058,11 +762,11 @@ class _TelaDueloState extends State<TelaDuelo> {
                     d['creator_id'] == ServicoSocial.instance.uid)
                   OutlinedButton(
                     onPressed: _busy ? null : () => _action(false),
-                    child: const Text('CANCELAR E DEVOLVER MOEDAS'),
+                    child: const TextoStrider('CANCELAR DESAFIO'),
                   ),
                 const SizedBox(height: 14),
-                const Text(
-                  'Só uma vaga. O aceite é confirmado pelo servidor. Empates devolvem as moedas; o resultado é apurado automaticamente após o fim.',
+                const TextoStrider(
+                  'O aceite e o resultado são confirmados pelo servidor. Maior distância vence.',
                   style: TextStyle(color: Colors.white38, fontSize: 11),
                 ),
               ],

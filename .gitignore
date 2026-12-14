@@ -57,6 +57,7 @@ app.*.map.json
 
 # Token público Mapbox fornecido apenas na compilação
 /config/mapbox.local.json
+/config/firebase.local.json
 
 # Artefatos locais e credenciais de CI/serviços
 **/build/
@@ -72,3 +73,4 @@ app.*.map.json
 *.key
 *service-account*.json
 mimetic-union-*.json
+/config/revisao.local.json

@@ -1,3 +1,4 @@
+import 'package:strider/l10n/texto_strider.dart';
 import 'package:flutter/material.dart';
 import 'strider_ui.dart';
 
@@ -9,21 +10,21 @@ class IconeLojaDestaque extends StatelessWidget {
     tooltip: 'Loja Strider',
     onPressed: onPressed,
     icon: Badge(
-      backgroundColor: StriderUI.amber,
+      backgroundColor: StriderUI.emphasis,
       smallSize: 7,
       child: DecoratedBox(
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           boxShadow: [
             BoxShadow(
-              color: StriderUI.amber.withValues(alpha: .18),
+              color: StriderUI.emphasis.withValues(alpha: .18),
               blurRadius: 14,
             ),
           ],
         ),
         child: const Icon(
           Icons.shopping_bag_outlined,
-          color: StriderUI.amber,
+          color: StriderUI.emphasis,
           size: 23,
         ),
       ),
@@ -36,30 +37,25 @@ class BannerLojaStrider extends StatelessWidget {
   final VoidCallback onPressed;
   @override
   Widget build(BuildContext context) => PremiumCard(
-    accent: StriderUI.amber,
-    gradientColors: const [
-      Color(0xFF303226),
-      Color(0xFF202B29),
-      Color(0xFF17191F),
-    ],
+    accent: StriderUI.emphasis,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Row(
           children: [
-            Icon(Icons.shopping_bag_rounded, color: StriderUI.amber, size: 28),
+            Icon(Icons.shopping_bag_rounded, color: StriderUI.emphasis, size: 28),
             SizedBox(width: 12),
             Expanded(
-              child: Text(
+              child: TextoStrider(
                 'Loja Strider',
                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
               ),
             ),
-            Icon(Icons.auto_awesome, color: StriderUI.amber, size: 19),
+            Icon(Icons.auto_awesome, color: StriderUI.emphasis, size: 19),
           ],
         ),
         const SizedBox(height: 12),
-        const Text(
+        const TextoStrider(
           'Personalize seu perfil com molduras exclusivas',
           style: TextStyle(color: Colors.white70, height: 1.5),
         ),
@@ -68,9 +64,9 @@ class BannerLojaStrider extends StatelessWidget {
           width: double.infinity,
           child: FilledButton.icon(
             onPressed: onPressed,
-            style: FilledButton.styleFrom(backgroundColor: StriderUI.amber),
+            style: FilledButton.styleFrom(backgroundColor: StriderUI.emphasis),
             icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-            label: const Text('Acessar Loja'),
+            label: const TextoStrider('Acessar Loja'),
           ),
         ),
       ],

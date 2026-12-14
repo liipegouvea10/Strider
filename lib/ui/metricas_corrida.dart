@@ -1,3 +1,5 @@
+import 'package:strider/l10n/texto_strider.dart';
+import 'strider_ui.dart';
 import 'package:flutter/material.dart';
 
 class MetricasCorrida extends StatelessWidget {
@@ -11,11 +13,12 @@ class MetricasCorrida extends StatelessWidget {
   final String distancia, tempo, ritmo, kcal;
   @override
   Widget build(BuildContext context) => Container(
+    clipBehavior: Clip.antiAlias,
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
-      color: const Color(0xFF1C1C21).withValues(alpha: .92),
+      gradient: StriderUI.cardGradient,
       borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: Colors.white10),
+      border: Border.all(color: StriderUI.divider),
     ),
     child: LayoutBuilder(
       builder: (context, box) {
@@ -27,10 +30,10 @@ class MetricasCorrida extends StatelessWidget {
           children: [
             SizedBox(
               width: width,
-              child: _Metrica('DISTÂNCIA', distancia, 'km'),
+              child: _Metrica('Distância', distancia, 'km'),
             ),
-            SizedBox(width: width, child: _Metrica('TEMPO', tempo, '')),
-            SizedBox(width: width, child: _Metrica('RITMO', ritmo, '')),
+            SizedBox(width: width, child: _Metrica('Tempo', tempo, '')),
+            SizedBox(width: width, child: _Metrica('Ritmo', ritmo, '')),
             SizedBox(
               width: width,
               child: Tooltip(
@@ -40,7 +43,7 @@ class MetricasCorrida extends StatelessWidget {
                   children: [
                     _Metrica('KCAL QUEIMADAS', kcal, 'kcal'),
                     const SizedBox(height: 2),
-                    const Text(
+                    const TextoStrider(
                       'Estimativa',
                       style: TextStyle(color: Colors.white54, fontSize: 10),
                     ),
@@ -63,7 +66,7 @@ class _Metrica extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     children: [
       Text(
-        titulo,
+        mensagemStrider(context, titulo).toUpperCase(),
         textAlign: TextAlign.center,
         style: const TextStyle(
           color: Colors.white54,
@@ -79,11 +82,7 @@ class _Metrica extends StatelessWidget {
           children: [
             Text(
               valor,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 22,
-                fontWeight: FontWeight.w900,
-              ),
+              style: StriderUI.metricaCorrida.copyWith(color: Colors.white),
             ),
             if (unidade.isNotEmpty) ...[
               const SizedBox(width: 2),
@@ -92,7 +91,7 @@ class _Metrica extends StatelessWidget {
                 child: Text(
                   unidade,
                   style: const TextStyle(
-                    color: Color(0xFF19A94D),
+                    color: Color(0xFFFFFFFF),
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                   ),

@@ -22,8 +22,14 @@ class PermissoesCorrida {
       (await diagnosticoAndroid())?['batteryExempt'] as bool?;
   Future<LocationPermission> estado() => Geolocator.checkPermission();
   Future<bool> gpsAtivo() => Geolocator.isLocationServiceEnabled();
+  Stream<ServiceStatus> get alteracoesGps => android || ios
+      ? Geolocator.getServiceStatusStream()
+      : const Stream.empty();
+
   Future<void> abrirLocalizacao() async {
-    await Geolocator.openLocationSettings();
+    if (!await Geolocator.openLocationSettings()) {
+      throw StateError('Ajustes de localização indisponíveis.');
+    }
   }
 
   Future<LocationPermission> solicitarDuranteUso() =>

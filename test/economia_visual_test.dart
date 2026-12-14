@@ -35,7 +35,7 @@ class _StoreFixture implements GatewayAssinatura {
 
 void main() {
   testWidgets(
-    'três planos e loja cabem em telas estreitas sem cobrança ativa',
+    'dois planos e loja cabem em telas estreitas sem cobrança ativa',
     (tester) async {
       tester.view.physicalSize = const Size(430, 1800);
       tester.view.devicePixelRatio = 1;
@@ -67,11 +67,14 @@ void main() {
         );
         await tester.pumpAndSettle();
         if (entry.key == 'planos') {
-          expect(find.text('PRO'), findsOneWidget);
-          expect(find.text('ELITE'), findsOneWidget);
-          expect(find.text('LEGEND'), findsOneWidget);
+          expect(find.text('Pro 1'), findsOneWidget);
+          expect(find.text('Pro 2'), findsOneWidget);
+          expect(find.text('Pro 3'), findsNothing);
         } else {
-          expect(find.text('EM BREVE'), findsNWidgets(4));
+          expect(find.text('Planos'), findsOneWidget);
+          expect(find.text('Molduras de Conquista'), findsOneWidget);
+          expect(find.text('Pacote de Molduras'), findsOneWidget);
+          expect(find.text('EM BREVE'), findsNothing);
         }
         expect(tester.takeException(), isNull);
         if (output.isNotEmpty) {
