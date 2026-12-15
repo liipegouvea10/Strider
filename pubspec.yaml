@@ -37,7 +37,7 @@ dependencies:
   pasteboard: ^0.6.2
   gal: ^3.0.1
   firebase_core: 4.4.0
-  firebase_messaging: 16.1.0
+  firebase_messaging: 16.1.1
   video_compress: ^3.1.4
   flutter_tts: 4.2.5
   connectivity_plus: 6.1.5
