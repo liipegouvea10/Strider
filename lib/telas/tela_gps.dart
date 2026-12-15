@@ -26,6 +26,7 @@ import '../ui/metricas_corrida.dart';
 import '../servico_competicao.dart';
 import '../servico_clima_corrida.dart';
 import '../ui/avisos_corrida.dart';
+import '../ui/celebracao_quilometros.dart';
 
 class TelaGps extends StatefulWidget {
   const TelaGps({super.key, this.treino});
@@ -118,6 +119,7 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
   int _consultaGps = 0;
   String? _erroGps;
   String? _idCorrida;
+  int _kmVisualRecuperado = 0;
   DateTime? _iniciadaEm, _concluidaEm;
   LatLng? _ultimoPonto;
   final Stopwatch _cronometro = Stopwatch();
@@ -204,6 +206,8 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
         _tempoRecuperadoMs = dados['ms'] as int;
         _segundosTotais = _tempoAtivoMs ~/ 1000;
         _distanciaKm = (dados['km'] as num).toDouble();
+        // Previously completed milestones must not replay after recovery.
+        _kmVisualRecuperado = _distanciaKm.isFinite ? _distanciaKm.floor() : 0;
         _rotaPontos.addAll(rota);
         if (rota.isNotEmpty) _posicaoAtual = rota.last;
         _parciais = parciais;
@@ -397,6 +401,7 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
     _paradoConfirmado = false;
     _movimentoEm = null;
     _idCorrida = const Uuid().v4();
+    _kmVisualRecuperado = 0;
     _iniciadaEm = DateTime.now();
     _concluidaEm = null;
     unawaited(_observarClima('start'));
@@ -1035,6 +1040,16 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
                     ),
                   ],
                 ],
+              ),
+            ),
+            Positioned.fill(
+              child: CelebracaoQuilometros(
+                corridaId: _emCorrida ? _idCorrida : null,
+                distanciaKm: _distanciaKm,
+                segundos: _segundosTotais,
+                recuperado: _kmVisualRecuperado,
+                ativa: _emCorrida && !_pausado && !_salvando,
+                telaVisivel: ModalRoute.isCurrentOf(context) ?? true,
               ),
             ),
           ],

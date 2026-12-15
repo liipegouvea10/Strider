@@ -1,4 +1,78 @@
 const catalogoStrider = <String, (String, String)>{
+  'quilômetros': ('kilometers', 'kilómetros'),
+  'quilômetro': ('kilometer', 'kilómetro'),
+  'Corrida em andamento': ('Run in progress', 'Carrera en curso'),
+  'Voltar à corrida': ('Return to run', 'Volver a la carrera'),
+  'MARCO ESPECIAL': ('SPECIAL MILESTONE', 'LOGRO ESPECIAL'),
+  'CADA PASSO,\nUMA CONQUISTA.': (
+    'EVERY STEP,\nAN ACHIEVEMENT.',
+    'CADA PASO,\nUN LOGRO.',
+  ),
+  'Siga no seu ritmo.\nVocê está avançando.': (
+    'Keep your own pace.\nYou’re moving forward.',
+    'Sigue a tu ritmo.\nEstás avanzando.',
+  ),
+  'VOCÊ ESTÁ\nCONSTRUINDO RITMO.': (
+    'YOU’RE FINDING\nYOUR RHYTHM.',
+    'ESTÁS ENCONTRANDO\nTU RITMO.',
+  ),
+  'Mais um quilômetro para se orgulhar.': (
+    'Another kilometer to be proud of.',
+    'Otro kilómetro para sentir orgullo.',
+  ),
+  'SEU ESFORÇO\nESTÁ FAZENDO HISTÓRIA.': (
+    'YOUR EFFORT\nIS WRITING YOUR STORY.',
+    'TU ESFUERZO\nESCRIBE TU HISTORIA.',
+  ),
+  'Cada passo faz parte da sua evolução.': (
+    'Every step is part of your progress.',
+    'Cada paso es parte de tu progreso.',
+  ),
+  'NO SEU RITMO.\nNO SEU CAMINHO.': (
+    'YOUR PACE.\nYOUR JOURNEY.',
+    'A TU RITMO.\nEN TU CAMINO.',
+  ),
+  'Você está fazendo acontecer.': (
+    'You’re making it happen.',
+    'Lo estás haciendo posible.',
+  ),
+  'MAIS UM KM.\nMAIS UMA CONQUISTA.': (
+    'ONE MORE KM.\nONE MORE ACHIEVEMENT.',
+    'UN KM MÁS.\nUN LOGRO MÁS.',
+  ),
+  'Valorize o caminho que você já percorreu.': (
+    'Be proud of how far you’ve come.',
+    'Valora el camino que ya recorriste.',
+  ),
+  'UM PASSO\nDE CADA VEZ.': ('ONE STEP\nAT A TIME.', 'UN PASO\nA LA VEZ.'),
+  'A sua dedicação faz a diferença.': (
+    'Your dedication makes a difference.',
+    'Tu dedicación marca la diferencia.',
+  ),
+  'MAIS LONGE.\nMAIS CONFIANÇA.': (
+    'MORE DISTANCE.\nMORE CONFIDENCE.',
+    'MÁS DISTANCIA.\nMÁS CONFIANZA.',
+  ),
+  'Mais uma conquista no seu caminho.': (
+    'Another achievement on your journey.',
+    'Otro logro en tu camino.',
+  ),
+  'SUA DEDICAÇÃO\nVIRA DISTÂNCIA.': (
+    'YOUR DEDICATION\nBECOMES DISTANCE.',
+    'TU DEDICACIÓN\nSE VUELVE DISTANCIA.',
+  ),
+  'Celebre cada quilômetro dessa jornada.': (
+    'Celebrate every kilometer of this journey.',
+    'Celebra cada kilómetro de este camino.',
+  ),
+  'OLHA O CAMINHO\nQUE VOCÊ FEZ.': (
+    'LOOK HOW FAR\nYOU’VE COME.',
+    'MIRA CUÁNTO\nHAS AVANZADO.',
+  ),
+  'Seu esforço merece ser celebrado.': (
+    'Your effort deserves to be celebrated.',
+    'Tu esfuerzo merece celebrarse.',
+  ),
   'Minha conta': ('My account', 'Mi cuenta'),
   'Ampliar foto de perfil': ('Enlarge profile photo', 'Ampliar foto de perfil'),
   'MEUS TREINOS': ('MY TRAINING', 'MIS ENTRENAMIENTOS'),
