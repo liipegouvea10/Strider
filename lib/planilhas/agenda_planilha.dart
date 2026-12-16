@@ -5,6 +5,8 @@ import 'package:intl/intl.dart';
 import '../l10n/texto_strider.dart';
 import '../telas/telas_social.dart' show paceTexto, tempoAtivo;
 import '../ui/strider_ui.dart';
+import '../ui/emblema_boas_vindas.dart';
+import '../ui/cores_strider.dart';
 import 'ajuste_planilha.dart';
 import 'componentes_planilha.dart';
 import 'modelo_planilha.dart';
@@ -65,6 +67,7 @@ String faixaDaSemana(BuildContext context, DateTime data) {
 }
 
 enum MarcaAgenda {
+  treino(Icons.directions_run_rounded, verdeStrider, 'Treino previsto'),
   concluido(Icons.check_rounded, StriderUI.activeText, 'Concluído'),
   falta(Icons.close_rounded, Color(0xFF959595), 'Não realizado'),
   descanso(Icons.bedtime_rounded, Color(0xFFB8B8B8), 'Descanso');
@@ -73,6 +76,10 @@ enum MarcaAgenda {
   final IconData icone;
   final Color cor;
   final String rotulo;
+
+  Widget simbolo(double tamanho) => this == MarcaAgenda.treino
+      ? EmblemaBoasVindas(size: tamanho)
+      : Icon(icone, color: cor, size: tamanho);
 }
 
 List<MarcaAgenda> marcasDoDia(
@@ -85,6 +92,8 @@ List<MarcaAgenda> marcasDoDia(
     if (treinos.any((t) => t.concluido)) MarcaAgenda.concluido,
     if (treinos.any((t) => t.estado(agora) == 'Não realizado'))
       MarcaAgenda.falta,
+    if (treinos.any((t) => !t.concluido && t.estado(agora) != 'Não realizado'))
+      MarcaAgenda.treino,
   ];
 }
 
@@ -213,10 +222,7 @@ class _CelulaDia extends StatelessWidget {
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Row(
-                      children: [
-                        for (final marca in marcas)
-                          Icon(marca.icone, color: marca.cor, size: 15),
-                      ],
+                      children: [for (final marca in marcas) marca.simbolo(15)],
                     ),
                   ),
                 ),
@@ -485,7 +491,7 @@ class _TelaAgendaPlanilhaState extends State<TelaAgendaPlanilha> {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(marca.icone, size: 17, color: marca.cor),
+                    marca.simbolo(17),
                     const SizedBox(width: 4),
                     TextoStrider(marca.rotulo),
                   ],

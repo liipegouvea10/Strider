@@ -85,22 +85,45 @@ void main() {
     }
   });
 
-  test('calendário marca somente conclusão, falta e descanso', () {
-    final hoje = DateTime(2026, 12, 13);
-    final feito = _corrida('feito', DateTime(2026, 12, 7))
-      ..atividadeId = 'atividade'
-      ..concluidas = 3;
-    final parcial = _corrida('parcial', DateTime(2026, 12, 8))
-      ..atividadeId = 'parcial'
-      ..concluidas = 1;
-    final futuro = _corrida('futuro', DateTime(2026, 12, 14));
-    final falta = _corrida('falta', DateTime(2026, 12, 10));
-    expect(marcasDoDia([feito], hoje, dentro: true), [MarcaAgenda.concluido]);
-    expect(marcasDoDia([falta], hoje, dentro: true), [MarcaAgenda.falta]);
-    expect(marcasDoDia([parcial, futuro], hoje, dentro: true), isEmpty);
-    expect(marcasDoDia([], hoje, dentro: true), [MarcaAgenda.descanso]);
-    expect(marcasDoDia([], hoje, dentro: false), isEmpty);
-  });
+  test(
+    'calendário identifica treino previsto, conclusão, falta e descanso',
+    () {
+      final hoje = DateTime(2026, 12, 13);
+      final feito = _corrida('feito', DateTime(2026, 12, 7))
+        ..atividadeId = 'atividade'
+        ..concluidas = 3;
+      final parcial = _corrida('parcial', DateTime(2026, 12, 8))
+        ..atividadeId = 'parcial'
+        ..concluidas = 1;
+      final futuro = _corrida('futuro', DateTime(2026, 12, 14));
+      final falta = _corrida('falta', DateTime(2026, 12, 10));
+      expect(marcasDoDia([feito], hoje, dentro: true), [MarcaAgenda.concluido]);
+      expect(marcasDoDia([falta], hoje, dentro: true), [MarcaAgenda.falta]);
+      expect(marcasDoDia([parcial, futuro], hoje, dentro: true), [
+        MarcaAgenda.treino,
+      ]);
+      final treinoHoje = _corrida('hoje', hoje);
+      expect(marcasDoDia([treinoHoje], hoje, dentro: true), [
+        MarcaAgenda.treino,
+      ]);
+      expect(
+        marcasDoDia(
+          [treinoHoje],
+          hoje.add(const Duration(days: 1)),
+          dentro: true,
+        ),
+        [MarcaAgenda.falta],
+      );
+      treinoHoje
+        ..atividadeId = 'salva'
+        ..concluidas = 3;
+      expect(marcasDoDia([treinoHoje], hoje, dentro: true), [
+        MarcaAgenda.concluido,
+      ]);
+      expect(marcasDoDia([], hoje, dentro: true), [MarcaAgenda.descanso]);
+      expect(marcasDoDia([], hoje, dentro: false), isEmpty);
+    },
+  );
 
   testWidgets('agenda mensal seleciona a data e abre a sessão exata', (
     t,

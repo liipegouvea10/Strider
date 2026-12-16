@@ -1470,4 +1470,5 @@ const catalogoStrider = <String, (String, String)>{
     'Could not load statistics. Try again',
     'No se pudieron cargar las estadísticas. Reintentar',
   ),
+  'Treino previsto': ('Scheduled workout', 'Entrenamiento previsto'),
 };

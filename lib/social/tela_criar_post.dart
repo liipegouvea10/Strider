@@ -10,6 +10,7 @@ import 'package:video_compress/video_compress.dart';
 import '../servico_feed.dart';
 import '../servico_social.dart';
 import '../ui/strider_ui.dart';
+import '../ui/cores_strider.dart';
 import '../ui/midias_atividade.dart';
 
 class TelaCriarPost extends StatefulWidget {
@@ -239,7 +240,12 @@ class _TelaCriarPostState extends State<TelaCriarPost> {
                     ? null
                     : publicar,
                 style: FilledButton.styleFrom(
-                  foregroundColor: const Color(0xFFEEEEEE),
+                  backgroundColor: verdeStrider,
+                  foregroundColor: Colors.black,
+                  disabledBackgroundColor: StriderUI.surface,
+                  disabledForegroundColor: Colors.white60,
+                  minimumSize: const Size(88, 40),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                 ),
                 child: const TextoStrider('Publicar'),
               ),

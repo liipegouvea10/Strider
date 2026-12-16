@@ -328,6 +328,13 @@ void main() {
     await t.tap(find.text('Escreva algo ou compartilhe um treino...'));
     await t.pumpAndSettle();
     expect(find.byType(TelaCriarPost), findsOneWidget);
+    final publicarInicial = t.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Publicar'),
+    );
+    expect(
+      publicarInicial.style!.foregroundColor!.resolve({WidgetState.disabled}),
+      Colors.white60,
+    );
     expect(
       t
           .widget<FilledButton>(find.widgetWithText(FilledButton, 'Publicar'))
@@ -339,6 +346,14 @@ void main() {
       'Minha rotina de treino, só texto.',
     );
     await t.pump();
+    final publicarAtivo = t.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Publicar'),
+    );
+    expect(publicarAtivo.style!.foregroundColor!.resolve({}), Colors.black);
+    expect(
+      publicarAtivo.style!.backgroundColor!.resolve({}),
+      const Color(0xFF20D978),
+    );
     expect(
       t
           .widget<FilledButton>(find.widgetWithText(FilledButton, 'Publicar'))
