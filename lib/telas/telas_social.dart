@@ -1,4 +1,5 @@
 import 'package:strider/l10n/texto_strider.dart';
+import '../ui/aviso_duelo.dart';
 import 'detalhes_clan.dart';
 import '../ui/cronometro_duelo.dart';
 import 'historico_duelos.dart';
@@ -118,7 +119,10 @@ class _TelaStoryState extends State<TelaStory> {
       ),
       body: Column(
         children: [
-          const LinearProgressIndicator(color: StriderUI.secondary, minHeight: 2),
+          const LinearProgressIndicator(
+            color: StriderUI.secondary,
+            minHeight: 2,
+          ),
           Expanded(
             child: FutureBuilder<String>(
               future: ServicoSocial.instance.url(
@@ -329,8 +333,12 @@ class _TelaCriarDueloState extends State<TelaCriarDuelo> {
   String _period = 'day';
   String? _clan;
   bool _busy = false;
+  String? _erroCriacao;
   Future<void> _create() async {
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _erroCriacao = null;
+    });
     try {
       final id = await ServicoSocial.instance.comando('strider_create_duel', {
         'p_period': _period,
@@ -342,9 +350,7 @@ class _TelaCriarDueloState extends State<TelaCriarDuelo> {
       Navigator.pop(context, id);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(ServicoSocial.erro(e))));
+        setState(() => _erroCriacao = ServicoSocial.erro(e));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -441,6 +447,11 @@ class _TelaCriarDueloState extends State<TelaCriarDuelo> {
           onPressed: _busy ? null : _create,
           child: Text(_busy ? 'RESERVANDO…' : 'PUBLICAR NA ARENA'),
         ),
+        if (_erroCriacao != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: AvisoDuelo(_erroCriacao!),
+          ),
         if (_clan == null)
           OutlinedButton.icon(
             onPressed: _busy
@@ -732,6 +743,10 @@ class _TelaDueloState extends State<TelaDuelo> {
                 const SizedBox(height: 24),
                 if (d['status'] == 'open' &&
                     d['creator_id'] != ServicoSocial.instance.uid) ...[
+                  if (d['creator_id'] is String) ...[
+                    ResumoHistoricoDuelos(user: d['creator_id'] as String),
+                    const SizedBox(height: 16),
+                  ],
                   if (d['creator_clan'] != null)
                     DropdownButtonFormField<String>(
                       initialValue: _clan,

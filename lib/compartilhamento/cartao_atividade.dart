@@ -17,7 +17,7 @@ class CartaoAtividade extends StatelessWidget {
   final DadosCompartilhamento dados;
   final int modelo;
   final Uint8List? mapa;
-  Widget marca({bool vertical = false}) {
+  Widget marca({bool vertical = false, bool somenteNome = false}) {
     const nome = Text(
       'STRIDER',
       style: TextStyle(
@@ -30,6 +30,7 @@ class CartaoAtividade extends StatelessWidget {
         letterSpacing: 2,
       ),
     );
+    if (somenteNome) return nome;
     return vertical
         ? const Column(
             mainAxisSize: MainAxisSize.min,
@@ -51,7 +52,7 @@ class CartaoAtividade extends StatelessWidget {
         width: pequena ? 98 : 308,
         child: FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text(
+          child: TextoStrider(
             nome,
             style: TextStyle(
               fontFamily: 'PlusJakartaSans',
@@ -174,10 +175,12 @@ class CartaoAtividade extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
                     if (modelo == 0) marca(vertical: true),
+                    if (modelo == 3) marca(somenteNome: true),
                     metrica('Distância', dados.distancia),
                     metrica('Ritmo', dados.ritmo),
                     metrica('Tempo', dados.tempo),
-                    if (modelo == 0) metrica('Cal', dados.calorias),
+                    if (modelo == 0 || modelo == 3)
+                      metrica('Cal', dados.calorias),
                     if (modelo == 1)
                       SizedBox(
                         height: 170,

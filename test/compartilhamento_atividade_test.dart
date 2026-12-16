@@ -70,7 +70,7 @@ void main() {
     expect(legado.pontos.length, 2);
     expect(DadosCompartilhamento({'km': double.nan, 'seconds': -2}).ritmo, '—');
   });
-  for (final modelo in [0, 1]) {
+  for (final modelo in [0, 1, 3]) {
     testWidgets(
       'Modelo ${modelo + 1}: PNG 1080x1920 com alfa real, sem xadrez/borda',
       (tester) async {

@@ -11,6 +11,7 @@ import 'conteudo_perfil_publico.dart';
 import '../social/desafiar_corredor.dart';
 import '../ui/feedback_strider.dart';
 import 'detalhes_corrida.dart';
+import 'historico_duelos.dart';
 import '../ui/card_corrida.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -237,6 +238,8 @@ class _PerfilCorredorState extends State<PerfilCorredor> {
                   service: widget.service,
                 ),
               ),
+            const SizedBox(height: 16),
+            ResumoHistoricoDuelos(user: widget.id, service: widget.service),
             const SizedBox(height: 16),
             if (widget.id != widget.service.owner)
               ConviteClanPerfil(

@@ -5,6 +5,8 @@ import '../servico_feed.dart';
 import '../servico_social.dart';
 import '../telas/telas_social.dart';
 import '../ui/strider_ui.dart';
+import '../ui/aviso_duelo.dart';
+import '../telas/historico_duelos.dart';
 
 Future<String?> desafiarCorredor(
   BuildContext context, {
@@ -66,53 +68,57 @@ class _ConviteDiretoState extends State<_ConviteDireto> {
 
   @override
   Widget build(BuildContext context) => SafeArea(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Desafiar ${widget.nome}',
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-          const SizedBox(height: 8),
-          const TextoStrider(
-            'Duelo 1 × 1 • convite privado',
-            style: TextStyle(color: StriderUI.emphasis),
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final p in {
-                'day': 'Diário',
-                'weekend': 'Fim de semana',
-                'week': 'Semanal',
-                'month': 'Mensal',
-              }.entries)
-                ChoiceChip(
-                  label: Text(p.value),
-                  selected: periodo == p.key,
-                  onSelected: busy
-                      ? null
-                      : (_) => setState(() => periodo = p.key),
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          if (erro != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text(erro!),
+    child: SingleChildScrollView(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Desafiar ${widget.nome}',
+              style: Theme.of(context).textTheme.headlineSmall,
             ),
-          FilledButton.icon(
-            onPressed: busy ? null : enviar,
-            icon: const Icon(Icons.bolt),
-            label: Text(busy ? 'ENVIANDO…' : 'ENVIAR CONVITE'),
-          ),
-        ],
+            const SizedBox(height: 8),
+            const TextoStrider(
+              'Duelo 1 × 1 • convite privado',
+              style: TextStyle(color: StriderUI.emphasis),
+            ),
+            const SizedBox(height: 16),
+            ResumoHistoricoDuelos(user: widget.id, service: widget.service),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final p in {
+                  'day': 'Diário',
+                  'weekend': 'Fim de semana',
+                  'week': 'Semanal',
+                  'month': 'Mensal',
+                }.entries)
+                  ChoiceChip(
+                    label: Text(p.value),
+                    selected: periodo == p.key,
+                    onSelected: busy
+                        ? null
+                        : (_) => setState(() => periodo = p.key),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            if (erro != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: AvisoDuelo(erro!),
+              ),
+            FilledButton.icon(
+              onPressed: busy ? null : enviar,
+              icon: const Icon(Icons.bolt),
+              label: Text(busy ? 'ENVIANDO…' : 'ENVIAR CONVITE'),
+            ),
+          ],
+        ),
       ),
     ),
   );

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../ui/strider_ui.dart';
 import '../ui/emblema_boas_vindas.dart';
+import '../ui/cores_strider.dart';
 import 'tela_login.dart';
 import 'tela_dashboard.dart';
 
@@ -115,7 +116,9 @@ class _TelaBoasVindasState extends State<TelaBoasVindas>
                       child: FilledButton(
                         style: FilledButton.styleFrom(
                           elevation: 4,
-                          shadowColor: StriderUI.primary.withValues(alpha: .35),
+                          backgroundColor: verdeStrider,
+                          foregroundColor: Colors.black,
+                          shadowColor: verdeStrider.withValues(alpha: .25),
                           textStyle: const TextStyle(
                             fontFamily: StriderUI.font,
                             fontFeatures: [FontFeature.tabularFigures()],
@@ -140,6 +143,7 @@ class _TelaBoasVindasState extends State<TelaBoasVindas>
                         MaterialPageRoute(builder: (_) => const TelaLogin()),
                       ),
                       style: OutlinedButton.styleFrom(
+                        foregroundColor: verdeStrider,
                         minimumSize: const Size(0, 52),
                         textStyle: const TextStyle(
                           fontFamily: StriderUI.font,

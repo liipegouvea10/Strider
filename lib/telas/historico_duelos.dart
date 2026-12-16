@@ -13,6 +13,154 @@ import '../ui/strider_ui.dart';
 import '../social/tela_criar_post.dart';
 import 'tela_feed.dart';
 
+Future<(int, int, int)> totaisHistoricoDuelos(
+  ServicoFeed service,
+  String user,
+) async {
+  final vistos = <String>{};
+  int vitorias = 0, derrotas = 0, empates = 0;
+  Map<String, dynamic>? ultimo;
+  while (true) {
+    final pagina = await service.pagina('strider_duel_history', {
+      'p_user': user,
+      'p_period': 'all',
+      if (ultimo != null) 'p_before': ultimo['ends_at'],
+      if (ultimo != null) 'p_before_id': ultimo['id'],
+    });
+    final lote = itensFeed(pagina);
+    var novos = 0;
+    for (final d in lote) {
+      if (!vistos.add('${d['id']}')) continue;
+      novos++;
+      final lado =
+          d['profile_side'] ??
+          (d['creator_id'] == user
+              ? 0
+              : d['opponent_id'] == user
+              ? 1
+              : null);
+      if (d['status'] == 'draw') {
+        empates++;
+      } else if (d['status'] == 'finished' && lado != null) {
+        if (d['winner_side'] == lado) {
+          vitorias++;
+        } else {
+          derrotas++;
+        }
+      }
+    }
+    if (lote.length < 50 || novos == 0) break;
+    ultimo = lote.last;
+  }
+  return (vitorias, derrotas, empates);
+}
+
+class ResumoHistoricoDuelos extends StatefulWidget {
+  const ResumoHistoricoDuelos({
+    super.key,
+    required this.user,
+    this.service,
+    this.mostrarTitulo = true,
+  });
+  final String user;
+  final ServicoFeed? service;
+  final bool mostrarTitulo;
+  @override
+  State<ResumoHistoricoDuelos> createState() => _ResumoHistoricoDuelosState();
+}
+
+class _ResumoHistoricoDuelosState extends State<ResumoHistoricoDuelos> {
+  late Future<(int, int, int)> resumo;
+  late ServicoFeed service;
+  void carregar() {
+    service = widget.service ?? ServicoFeed();
+    resumo = totaisHistoricoDuelos(service, widget.user);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    carregar();
+  }
+
+  @override
+  void didUpdateWidget(covariant ResumoHistoricoDuelos oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.user != widget.user || oldWidget.service != widget.service) {
+      carregar();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ToqueStrider(
+    onTap: !widget.mostrarTitulo
+        ? null
+        : () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  HistoricoDuelos(user: widget.user, service: service),
+            ),
+          ),
+    child: PremiumCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        children: [
+          if (widget.mostrarTitulo)
+            const Row(
+              children: [
+                Icon(Icons.emoji_events_outlined, size: 18),
+                SizedBox(width: 8),
+                Expanded(child: TextoStrider('Resultados em duelos')),
+                Icon(Icons.chevron_right, size: 18),
+              ],
+            ),
+          if (widget.mostrarTitulo) const SizedBox(height: 12),
+          FutureBuilder<(int, int, int)>(
+            future: resumo,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return const TextoStrider('Histórico indisponível no momento.');
+              }
+              if (!snapshot.hasData) return const LinearProgressIndicator();
+              final dados = snapshot.data!;
+              return Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 18,
+                runSpacing: 10,
+                children: [
+                  for (final m in [
+                    (dados.$1, 'Vitórias', const Color(0xFF20D978)),
+                    (dados.$2, 'Derrotas', const Color(0xFFFF7373)),
+                    (dados.$3, 'Empates', Colors.white70),
+                  ])
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${m.$1}',
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w700,
+                            color: m.$3,
+                          ),
+                        ),
+                        TextoStrider(
+                          m.$2,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ],
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 String modalidadeDuelo(dynamic period) =>
     const {
       'day': 'Diário',
@@ -46,10 +194,13 @@ class ArenaDueloCard extends StatelessWidget {
   final Map<String, dynamic> duelo;
   final bool compacto;
   final int? winner;
-  Widget corredor(int side) {
+  Widget corredor(BuildContext context, int side) {
     final p = Map<String, dynamic>.from(
       duelo[side == 0 ? 'creator_card' : 'opponent_card'] as Map? ?? {},
     );
+    final user =
+        duelo[side == 0 ? 'creator_id' : 'opponent_id'] ??
+        (side == 1 ? duelo['invited_user'] : null);
     return Expanded(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -60,20 +211,36 @@ class ArenaDueloCard extends StatelessWidget {
               color: StriderUI.emphasis,
               size: 28,
             ),
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: winner == side ? StriderUI.emphasis : Colors.transparent,
-                width: 2,
+          Tooltip(
+            message: mensagemStrider(context, 'Histórico de Duelos'),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: user is! String
+                  ? null
+                  : () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => HistoricoDuelos(user: user),
+                      ),
+                    ),
+              child: Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: winner == side
+                        ? StriderUI.emphasis
+                        : Colors.transparent,
+                    width: 2,
+                  ),
+                ),
+                child: StriderAvatar(
+                  avatar: p['avatar'] ?? '🏃',
+                  frameId: p['frame'],
+                  prestigio: (p['prestige'] as num?)?.toInt() ?? 0,
+                  radius: compacto ? 22 : 38,
+                ),
               ),
-            ),
-            child: StriderAvatar(
-              avatar: p['avatar'] ?? '🏃',
-              frameId: p['frame'],
-              prestigio: (p['prestige'] as num?)?.toInt() ?? 0,
-              radius: compacto ? 22 : 38,
             ),
           ),
           const SizedBox(height: 6),
@@ -130,7 +297,7 @@ class ArenaDueloCard extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.center,
     children: [
-      corredor(0),
+      corredor(context, 0),
       const Padding(
         padding: EdgeInsets.symmetric(horizontal: 8),
         child: Text(
@@ -144,7 +311,7 @@ class ArenaDueloCard extends StatelessWidget {
           ),
         ),
       ),
-      corredor(1),
+      corredor(context, 1),
     ],
   );
 }
@@ -316,6 +483,12 @@ class _HistoricoDuelosState extends State<HistoricoDuelos> {
                   ),
               ],
             ),
+          ),
+          const SizedBox(height: 12),
+          ResumoHistoricoDuelos(
+            user: widget.user,
+            service: service,
+            mostrarTitulo: false,
           ),
           const SizedBox(height: 12),
           Text(

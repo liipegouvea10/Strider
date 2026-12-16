@@ -23,7 +23,7 @@ class TelaCompartilharAtividade extends StatefulWidget {
 class _TelaCompartilharAtividadeState extends State<TelaCompartilharAtividade> {
   late final dados = DadosCompartilhamento(widget.atividade);
   final controller = PageController(viewportFraction: .78);
-  final keys = List.generate(3, (_) => GlobalKey());
+  final keys = List.generate(4, (_) => GlobalKey());
   int modelo = 0;
   bool ocupado = false, carregandoMapa = false;
   Uint8List? mapa;
@@ -152,7 +152,7 @@ class _TelaCompartilharAtividadeState extends State<TelaCompartilharAtividade> {
                       physics: ocupado
                           ? const NeverScrollableScrollPhysics()
                           : null,
-                      itemCount: 3,
+                      itemCount: 4,
                       onPageChanged: (i) {
                         setState(() => modelo = i);
                         if (i == 2) {
@@ -257,7 +257,7 @@ class _TelaCompartilharAtividadeState extends State<TelaCompartilharAtividade> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: List.generate(
-                3,
+                4,
                 (i) => Container(
                   margin: const EdgeInsets.symmetric(horizontal: 4),
                   width: i == modelo ? 20 : 6,

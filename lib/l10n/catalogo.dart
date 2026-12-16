@@ -1485,4 +1485,17 @@ const catalogoStrider = <String, (String, String)>{
     'Disponible en el inventario',
   ),
   'Incluída no pacote': ('Included in the pack', 'Incluido en el paquete'),
+  'Mais duelos com os planos PRO. Conheça os benefícios.': (
+    'More duels with PRO plans. Explore the benefits.',
+    'Más duelos con los planes PRO. Conoce los beneficios.',
+  ),
+  'Conhecer planos PRO': ('Explore PRO plans', 'Ver planes PRO'),
+  'Histórico indisponível no momento.': (
+    'History is currently unavailable.',
+    'Historial no disponible en este momento.',
+  ),
+  'Vitórias': ('Wins', 'Victorias'),
+  'Derrotas': ('Losses', 'Derrotas'),
+  'Empates': ('Draws', 'Empates'),
+  'Resultados em duelos': ('Duel results', 'Resultados de duelos'),
 };
