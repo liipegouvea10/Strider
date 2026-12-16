@@ -260,7 +260,7 @@ class _NumeroContagem extends StatelessWidget {
           shadows: const [
             Shadow(color: Color(0xFF383838), offset: Offset(0, 6)),
             Shadow(
-              color: Color(0x99FFFFFF),
+              color: Color(0x6620D978),
               offset: Offset(0, 3),
               blurRadius: 22,
             ),
@@ -274,17 +274,13 @@ class _NumeroContagem extends StatelessWidget {
       ),
       ShaderMask(
         blendMode: BlendMode.srcIn,
-        shaderCallback: (bounds) => const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFF4F4F4), Color(0xFFFFFFFF), Color(0xFFEFEFEF)],
-        ).createShader(bounds),
+        shaderCallback: gradienteVerde.createShader,
         child: _camada(_style.copyWith(color: Colors.white)),
       ),
       _camada(
         _style.copyWith(
           foreground: Paint()
-            ..color = const Color(0xFFDDDDDD)
+            ..color = verdeStrider
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.25,
         ),
