@@ -1935,7 +1935,6 @@ class _TelaDashboardState extends State<TelaDashboard>
           child: BotaoRelevo(
             onTap: _editar,
             visualPerfil: true,
-            contorno: true,
             child: const AcaoVisualPerfil(
               icone: Icons.edit_outlined,
               titulo: 'Editar perfil',
@@ -1947,7 +1946,6 @@ class _TelaDashboardState extends State<TelaDashboard>
           child: BotaoRelevo(
             onTap: _guest ? null : () => _compartilharPerfil(context),
             visualPerfil: true,
-            contorno: true,
             child: const AcaoVisualPerfil(
               icone: Icons.ios_share,
               titulo: 'Compartilhar perfil',
