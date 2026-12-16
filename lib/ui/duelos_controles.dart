@@ -47,6 +47,7 @@ class BotaoAmizadeDuelo extends StatelessWidget {
   @override
   Widget build(BuildContext context) => BotaoSeguir(
     following: relacao == 'following',
+    discreto: true,
     onTap: ocupado ? null : onPressed,
   );
 }

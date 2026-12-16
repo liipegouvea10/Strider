@@ -76,7 +76,7 @@ class _TelaFeedState extends State<TelaFeed> {
   Map<String, dynamic> _perfil = {};
   String _filter = 'community';
   String? _error;
-  bool _loading = true;
+  bool _loading = true, _abrindoPublicacao = false;
   int _request = 0;
   Map<String, dynamic>? _next;
   StreamSubscription<void>? _sub;
@@ -95,6 +95,22 @@ class _TelaFeedState extends State<TelaFeed> {
         });
       });
     } catch (_) {}
+  }
+
+  Future<void> _abrirPost(Map<String, dynamic> post) async {
+    if (_abrindoPublicacao) return;
+    _abrindoPublicacao = true;
+    try {
+      await abrirPublicacao(
+        context,
+        _service,
+        post,
+        onComentarioExcluido: (estado) =>
+            _atualizarComentarios(post['id'], estado),
+      );
+    } finally {
+      _abrindoPublicacao = false;
+    }
   }
 
   @override
@@ -387,15 +403,12 @@ class _TelaFeedState extends State<TelaFeed> {
                   key: ValueKey(post['id']),
                   post: post,
                   resumoNoFeed: true,
-                  carregarPercurso: () => _service.pagina(
-                    'strider_post_detail',
-                    {'p_post': post['id']},
-                  ),
                   acoesCabecalho: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (post['user_id'] != _service.owner)
                         BotaoSeguir(
+                          discreto: true,
                           following: post['following'] == true,
                           onTap: _seguindo.contains(post['user_id'])
                               ? null
@@ -415,13 +428,7 @@ class _TelaFeedState extends State<TelaFeed> {
                   ),
                   onPerfil: () => _perfilNoFeed(post['user_id']),
                   onPerfilComentario: _perfilNoFeed,
-                  onAbrir: () => abrirPublicacao(
-                    context,
-                    _service,
-                    post,
-                    onComentarioExcluido: (estado) =>
-                        _atualizarComentarios(post['id'], estado),
-                  ),
+                  onAbrir: () => _abrirPost(post),
                   onCompartilhar: () => compartilharPublicacao(context, post),
                   onCurtidas: () =>
                       abrirCurtidas(context, post['id'], service: _service),

@@ -1675,16 +1675,10 @@ class _TelaDashboardState extends State<TelaDashboard>
                   ),
                   const SizedBox(height: 16),
                   ArenaDueloCard(duelo: d, compacto: true),
-                  if (d['creator_id'] != _social.uid)
-                    BotaoAmizadeDuelo(
-                      relacao: _amizades[d['creator_id']] ?? 'none',
-                      ocupado: _amigosOcupados.contains(d['creator_id']),
-                      onPressed: () => _amizadeDuelo(d['creator_id'] as String),
-                    ),
                   const SizedBox(height: 18),
                   Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 12,
-                    runSpacing: 8,
                     children: [
                       Text(
                         '${(d['score_a'] as num).toStringAsFixed(1)} — ${(d['score_b'] as num).toStringAsFixed(1)} km',
@@ -1694,6 +1688,13 @@ class _TelaDashboardState extends State<TelaDashboard>
                           fontWeight: FontWeight.w700,
                         ),
                       ),
+                      if (d['creator_id'] != _social.uid)
+                        BotaoAmizadeDuelo(
+                          relacao: _amizades[d['creator_id']] ?? 'none',
+                          ocupado: _amigosOcupados.contains(d['creator_id']),
+                          onPressed: () =>
+                              _amizadeDuelo(d['creator_id'] as String),
+                        ),
                     ],
                   ),
                 ],

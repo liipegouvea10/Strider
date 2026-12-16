@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strider/social/tela_criar_post.dart';
 import 'package:strider/telas/tela_feed.dart';
+import 'package:strider/telas/tela_amigos.dart';
+import 'package:strider/ui/botao_seguir.dart';
+import 'package:strider/ui/midias_atividade.dart';
 import 'package:strider/ui/strider_ui.dart';
 import 'package:strider/ui/card_corrida.dart';
 import 'feed_amigos_test.dart' show FakeFeed, post;
@@ -145,7 +148,7 @@ class CorridaFeedFake extends RedeSocialFake {
 
 void main() {
   testWidgets(
-    'corrida começa recolhida e consulta o percurso apenas ao expandir',
+    'perfil abre separado e o cartão da corrida abre a análise diretamente',
     (t) async {
       t.view.devicePixelRatio = 1;
       t.view.physicalSize = const Size(412, 940);
@@ -159,31 +162,41 @@ void main() {
       expect(find.text('5.25 km'), findsOneWidget);
       expect(find.text('5:00 /km'), findsOneWidget);
       expect(find.text('26min 15s'), findsOneWidget);
+      expect(find.text('Ver detalhes da corrida'), findsNothing);
+      expect(find.text('Abrir análise completa'), findsNothing);
       expect(find.byType(MiniRotaFeed), findsNothing);
       expect(service.consultas, 0);
+
+      await t.tap(find.text('Corredora da comunidade'));
+      await t.pumpAndSettle();
+      expect(find.byType(PerfilCorredor), findsOneWidget);
+      expect(service.consultas, 0);
+      await t.pageBack();
+      await t.pumpAndSettle();
 
       service.falhou = true;
       await t.tap(find.text('5.25 km'));
       await t.pumpAndSettle();
       expect(service.consultas, 1);
-      expect(find.byType(MiniRotaFeed), findsNothing);
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.text('Detalhes da atividade'), findsNothing);
 
       service.falhou = false;
-      await t.tap(find.text('Tentar carregar o percurso novamente'));
+      final card = t.getRect(find.byType(CardCorrida));
+      final borda = Offset(card.left + 6, card.center.dy);
+      await t.tapAt(borda);
+      await t.tapAt(borda);
       await t.pumpAndSettle();
       expect(service.consultas, 2);
+      expect(find.text('Detalhes da atividade'), findsOneWidget);
       expect(find.byType(MiniRotaFeed), findsOneWidget);
       expect(find.text('345 kcal'), findsOneWidget);
-      expect(find.text('+48 m'), findsOneWidget);
+      expect(find.text('48 m'), findsWidgets);
 
-      await t.ensureVisible(find.text('Recolher detalhes'));
-      await t.tap(find.text('Recolher detalhes'));
+      await t.pageBack();
       await t.pumpAndSettle();
-      expect(find.byType(MiniRotaFeed), findsNothing);
-
       service.ocultarPercurso = true;
-      await t.ensureVisible(find.text('Ver detalhes da corrida'));
-      await t.tap(find.text('Ver detalhes da corrida'));
+      await t.tap(find.text('Corrida no parque'));
       await t.pumpAndSettle();
       expect(service.consultas, 3);
       expect(find.byType(MiniRotaFeed), findsNothing);
@@ -191,11 +204,6 @@ void main() {
         find.text('Trajeto não compartilhado ou indisponível'),
         findsOneWidget,
       );
-
-      await t.tap(find.text('Abrir análise completa'));
-      await t.pumpAndSettle();
-      expect(find.text('Detalhes da atividade'), findsOneWidget);
-      expect(service.consultas, 4);
       expect(t.takeException(), isNull);
     },
   );
@@ -226,17 +234,28 @@ void main() {
       expect(find.text('4 anexos'), findsOneWidget);
       expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
       expect(find.text('5.25 km'), findsOneWidget);
-      expect(find.text('Ver detalhes da corrida'), findsOneWidget);
+      expect(find.text('Ver detalhes da corrida'), findsNothing);
       expect(find.byType(MiniRotaFeed), findsNothing);
       expect(service.consultas, 0);
 
-      await t.tap(find.text('Ver detalhes da corrida'));
+      final foto = find
+          .descendant(
+            of: find.byType(MidiasAtividade),
+            matching: find.byType(InkWell),
+          )
+          .first;
+      await t.ensureVisible(foto);
+      await t.tap(foto);
       await t.pumpAndSettle();
+      expect(find.text('Detalhes da atividade'), findsOneWidget);
       expect(
         find.text('Trajeto não compartilhado ou indisponível'),
         findsOneWidget,
       );
-      expect(service.consultas, 0);
+      final galeria = t.widget<MidiasAtividade>(find.byType(MidiasAtividade));
+      expect(galeria.compacta, isFalse);
+      expect(galeria.media, hasLength(4));
+      expect(service.consultas, 1);
       expect(t.takeException(), isNull);
     },
   );
@@ -298,8 +317,14 @@ void main() {
     await t.pumpAndSettle();
     expect(service.actions, ['person-1:true']);
     expect(find.text('Seguir'), findsNothing);
-    expect(find.text('✓ Seguindo'), findsOneWidget);
-    await t.tap(find.text('✓ Seguindo'));
+    final seguindo = find.descendant(
+      of: find.byType(BotaoSeguir),
+      matching: find.text('Seguindo'),
+    );
+    expect(seguindo, findsOneWidget);
+    expect(find.byType(PerfilCorredor), findsNothing);
+    expect(find.byType(TelaPublicacaoExpandida), findsNothing);
+    await t.tap(seguindo);
     await t.pumpAndSettle();
     expect(service.actions.last, 'person-1:false');
   });

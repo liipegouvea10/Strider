@@ -105,6 +105,20 @@ class DetalhesCorrida extends StatelessWidget {
         linhas.isEmpty ? '—' : '${linhas.length}',
       ),
     ];
+    final anexos = (a['media'] ?? r['media']) as List? ?? const [];
+    final midias = [
+      if (r['photo_path'] case final String foto) ...[
+        const SizedBox(height: 16),
+        FotoFeed(path: foto),
+      ],
+      if (anexos.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        MidiasAtividade(
+          media: anexos,
+          bucket: r['media_bucket'] as String? ?? 'strider-activities',
+        ),
+      ],
+    ];
     return Scaffold(
       appBar: AppBar(
         title: const TextoStrider('Detalhes da atividade'),
@@ -240,7 +254,14 @@ class DetalhesCorrida extends StatelessWidget {
                 ),
               ),
             ),
+          ] else if (mapaEmPerspectiva) ...[
+            const SizedBox(height: 16),
+            const TextoStrider(
+              'Trajeto não compartilhado ou indisponível',
+              style: TextStyle(color: Colors.white60),
+            ),
           ],
+          if (mapaEmPerspectiva) ...midias,
           const SizedBox(height: 16),
           PremiumCard(
             accent: const Color(0xFF696969),
@@ -349,14 +370,7 @@ class DetalhesCorrida extends StatelessWidget {
             const SizedBox(height: 16),
             PremiumCard(child: Text(a['private_notes'])),
           ],
-          if (r['photo_path'] is String) ...[
-            const SizedBox(height: 16),
-            FotoFeed(path: r['photo_path']),
-          ],
-          if (a['media'] is List) ...[
-            const SizedBox(height: 16),
-            MidiasAtividade(media: a['media']),
-          ],
+          if (!mapaEmPerspectiva) ...midias,
         ],
       ),
     );

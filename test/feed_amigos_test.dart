@@ -302,6 +302,10 @@ void main() {
   });
 
   testWidgets('perfil público mantém abas e ações de leitura', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(412, 940);
+    addTearDown(t.view.resetDevicePixelRatio);
+    addTearDown(t.view.resetPhysicalSize);
     final service = FakeFeed();
     await t.pumpWidget(
       MaterialApp(
