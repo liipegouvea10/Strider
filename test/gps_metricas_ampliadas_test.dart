@@ -1,0 +1,131 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:strider/mapa/mapa_corrida_mapbox.dart';
+import 'package:strider/telas/tela_gps.dart';
+import 'package:strider/modelos/parciais_corrida.dart';
+import 'package:strider/servico_armazenamento.dart';
+import 'package:strider/ui/metricas_corrida.dart';
+import 'package:strider/ui/strider_ui.dart';
+
+void main() {
+  testWidgets('botão no GPS alterna mapa e métricas em uma tela estreita', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final pasta = await tester.runAsync(() async {
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+      final pasta = await Directory.systemTemp.createTemp('strider_gps_teste_');
+      await databaseFactory.setDatabasesPath(pasta.path);
+      await ServicoArmazenamento.carregarTreinoEmAndamento('visitante');
+      return pasta;
+    });
+    addTearDown(() async {
+      await ServicoArmazenamento.fechar();
+      await pasta!.delete(recursive: true);
+    });
+    const tts = MethodChannel('flutter_tts');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const gps = MethodChannel('flutter.baseflow.com/geolocator');
+    const gpsUpdates = MethodChannel(
+      'flutter.baseflow.com/geolocator_service_updates',
+    );
+    messenger.setMockMethodCallHandler(gps, (call) async {
+      return switch (call.method) {
+        'checkPermission' => 0,
+        'isLocationServiceEnabled' => true,
+        _ => null,
+      };
+    });
+    messenger.setMockMethodCallHandler(gpsUpdates, (_) async => null);
+    messenger.setMockMethodCallHandler(tts, (_) async => null);
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(gps, null);
+      messenger.setMockMethodCallHandler(gpsUpdates, null);
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(tts, null));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final app = MaterialApp(
+      theme: StriderUI.theme,
+      builder: (context, child) => MediaQuery.withClampedTextScaling(
+        minScaleFactor: 1.5,
+        maxScaleFactor: 1.5,
+        child: child!,
+      ),
+      home: const TelaGps(),
+    );
+    await tester.runAsync(() async {
+      await tester.pumpWidget(app);
+      await ServicoArmazenamento.carregarTreinoEmAndamento('visitante');
+    });
+    await tester.pumpAndSettle();
+
+    final mapa = find.byType(MapaCorridaMapbox);
+    final painel = find.byType(MetricasCorrida);
+    final alturaComMapa = tester.getSize(painel).height;
+    expect(mapa, findsOneWidget);
+    await tester.tap(find.byTooltip('Ampliar métricas'));
+    await tester.pumpAndSettle();
+
+    expect(mapa, findsNothing);
+    expect(tester.getSize(painel).height, greaterThan(alturaComMapa));
+    for (final rotulo in ['DISTÂNCIA', 'TEMPO', 'RITMO', 'KCAL QUEIMADAS']) {
+      expect(find.text(rotulo).hitTestable(), findsOneWidget);
+    }
+    expect(find.text('INICIAR CORRIDA'), findsOneWidget);
+    expect(find.text('00:00'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Mostrar mapa'));
+    await tester.pumpAndSettle();
+    expect(mapa, findsOneWidget);
+    expect(tester.getSize(painel).height, alturaComMapa);
+    expect(find.text('00:00'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() async {
+      await ServicoArmazenamento.gravarTreinoEmAndamento('visitante', {
+        'id': 'em-andamento',
+        'iniciada': '2026-12-16T03:00:00Z',
+        'ms': 720000,
+        'km': 2.0,
+        'kcal': 92.0,
+        'rota': [
+          {'lat': -22.9, 'lng': -43.17},
+          {'lat': -22.91, 'lng': -43.18},
+        ],
+        'parciais': ParciaisCorrida().checkpoint(),
+        'anticheat': [0, 0, 0, 0, null],
+        'ultimo_km': 2,
+      });
+      await tester.pumpWidget(app);
+      await ServicoArmazenamento.carregarTreinoEmAndamento('visitante');
+    });
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Ampliar métricas'));
+    await tester.pumpAndSettle();
+    expect(mapa, findsNothing);
+    expect(find.text('2.00'), findsOneWidget);
+    expect(find.text('12:00'), findsOneWidget);
+    expect(find.byIcon(Icons.play_arrow).hitTestable(), findsOneWidget);
+    expect(find.byIcon(Icons.stop).hitTestable(), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Mostrar mapa'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<MapaCorridaMapbox>(mapa).rota, hasLength(2));
+    expect(find.text('2.00'), findsOneWidget);
+    expect(find.text('12:00'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}

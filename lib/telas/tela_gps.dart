@@ -253,6 +253,7 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
   }
 
   bool _emCorrida = false;
+  bool _metricasAmpliadas = false;
   bool _pausado = false;
   bool _salvando = false;
   final String _contaDaAtividade = ServicoArmazenamento.contaAtual;
@@ -805,6 +806,13 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final metricas = MetricasCorrida(
+      distancia: _distanciaKm.toStringAsFixed(2),
+      tempo: _formatarTempo(_segundosTotais),
+      ritmo: _calcularPace(),
+      kcal: _kcalTexto,
+      ampliadas: _metricasAmpliadas,
+    );
     return PopScope(
       canPop: !_emCorrida,
       onPopInvokedWithResult: (didPop, result) async {
@@ -814,14 +822,20 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
       child: Scaffold(
         body: Stack(
           children: [
-            MapaCorridaMapbox(
-              ornamentsAtBottom: true,
-              posicao: _posicaoAtual,
-              rota: List.unmodifiable(_rotaPontos),
-            ),
+            if (!_metricasAmpliadas)
+              MapaCorridaMapbox(
+                ornamentsAtBottom: true,
+                posicao: _posicaoAtual,
+                rota: List.unmodifiable(_rotaPontos),
+              ),
             SafeArea(
               child: Padding(
-                padding: const EdgeInsets.all(16.0),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  16,
+                  16,
+                  _metricasAmpliadas ? (_emCorrida ? 118 : 82) : 16,
+                ),
                 child: Column(
                   children: [
                     Row(
@@ -850,6 +864,25 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
                           tooltip: mensagemStrider(context, 'Acompanhamento'),
                           onPressed: () => _avisos.currentState?.configurar(),
                           icon: const Icon(Icons.tune, color: Colors.white70),
+                        ),
+                        IconButton(
+                          isSelected: _metricasAmpliadas,
+                          tooltip: mensagemStrider(
+                            context,
+                            _metricasAmpliadas
+                                ? 'Mostrar mapa'
+                                : 'Ampliar métricas',
+                          ),
+                          onPressed: () => setState(
+                            () => _metricasAmpliadas = !_metricasAmpliadas,
+                          ),
+                          icon: const Icon(Icons.fullscreen_rounded),
+                          selectedIcon: const Icon(
+                            Icons.fullscreen_exit_rounded,
+                          ),
+                          color: _metricasAmpliadas
+                              ? verdeStrider
+                              : Colors.white,
                         ),
                       ],
                     ),
@@ -955,12 +988,10 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
                           ],
                         ),
                       ),
-                    MetricasCorrida(
-                      distancia: _distanciaKm.toStringAsFixed(2),
-                      tempo: _formatarTempo(_segundosTotais),
-                      ritmo: _calcularPace(),
-                      kcal: _kcalTexto,
-                    ),
+                    if (_metricasAmpliadas)
+                      Expanded(child: metricas)
+                    else
+                      metricas,
                   ],
                 ),
               ),

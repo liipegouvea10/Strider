@@ -9,8 +9,10 @@ class MetricasCorrida extends StatelessWidget {
     required this.tempo,
     required this.ritmo,
     required this.kcal,
+    this.ampliadas = false,
   });
   final String distancia, tempo, ritmo, kcal;
+  final bool ampliadas;
   @override
   Widget build(BuildContext context) => Container(
     clipBehavior: Clip.antiAlias,
@@ -22,35 +24,63 @@ class MetricasCorrida extends StatelessWidget {
     ),
     child: LayoutBuilder(
       builder: (context, box) {
+        final metricas = [
+          _Metrica('Distância', distancia, 'km', ampliada: ampliadas),
+          _Metrica('Tempo', tempo, '', ampliada: ampliadas),
+          _Metrica('Ritmo', ritmo, '', ampliada: ampliadas),
+          Tooltip(
+            message:
+                'Estimativa MET pelo peso, faixa etária, tempo ativo e ritmo médio. Pausas não acumulam kcal. Sem dados físicos válidos, não há estimativa.',
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _Metrica('KCAL QUEIMADAS', kcal, 'kcal', ampliada: ampliadas),
+                const SizedBox(height: 2),
+                TextoStrider(
+                  'Estimativa',
+                  style: TextStyle(
+                    color: Colors.white54,
+                    fontSize: ampliadas ? 12 : 10,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ];
+        if (ampliadas) {
+          return Column(
+            children: [
+              for (var linha = 0; linha < 2; linha++) ...[
+                if (linha > 0)
+                  const Divider(height: 1, color: StriderUI.divider),
+                Expanded(
+                  child: Row(
+                    children: [
+                      for (var coluna = 0; coluna < 2; coluna++)
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: metricas[linha * 2 + coluna],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          );
+        }
         final columns = box.maxWidth >= 220 ? 2 : 1;
         final width = (box.maxWidth - (columns - 1) * 16) / columns;
         return Wrap(
           spacing: 16,
           runSpacing: 20,
           children: [
-            SizedBox(
-              width: width,
-              child: _Metrica('Distância', distancia, 'km'),
-            ),
-            SizedBox(width: width, child: _Metrica('Tempo', tempo, '')),
-            SizedBox(width: width, child: _Metrica('Ritmo', ritmo, '')),
-            SizedBox(
-              width: width,
-              child: Tooltip(
-                message:
-                    'Estimativa MET pelo peso, faixa etária, tempo ativo e ritmo médio. Pausas não acumulam kcal. Sem dados físicos válidos, não há estimativa.',
-                child: Column(
-                  children: [
-                    _Metrica('KCAL QUEIMADAS', kcal, 'kcal'),
-                    const SizedBox(height: 2),
-                    const TextoStrider(
-                      'Estimativa',
-                      style: TextStyle(color: Colors.white54, fontSize: 10),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            for (final metrica in metricas)
+              SizedBox(width: width, child: metrica),
           ],
         );
       },
@@ -59,8 +89,14 @@ class MetricasCorrida extends StatelessWidget {
 }
 
 class _Metrica extends StatelessWidget {
-  const _Metrica(this.titulo, this.valor, this.unidade);
+  const _Metrica(
+    this.titulo,
+    this.valor,
+    this.unidade, {
+    required this.ampliada,
+  });
   final String titulo, valor, unidade;
+  final bool ampliada;
   @override
   Widget build(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
@@ -68,13 +104,13 @@ class _Metrica extends StatelessWidget {
       Text(
         mensagemStrider(context, titulo).toUpperCase(),
         textAlign: TextAlign.center,
-        style: const TextStyle(
-          color: Colors.white54,
-          fontSize: 11,
+        style: TextStyle(
+          color: ampliada ? Colors.white70 : Colors.white54,
+          fontSize: ampliada ? 13 : 11,
           fontWeight: FontWeight.bold,
         ),
       ),
-      const SizedBox(height: 4),
+      SizedBox(height: ampliada ? 8 : 4),
       FittedBox(
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -82,7 +118,10 @@ class _Metrica extends StatelessWidget {
           children: [
             Text(
               valor,
-              style: StriderUI.metricaCorrida.copyWith(color: Colors.white),
+              style: StriderUI.metricaCorrida.copyWith(
+                color: Colors.white,
+                fontSize: ampliada ? 50 : StriderUI.metricaCorrida.fontSize,
+              ),
             ),
             if (unidade.isNotEmpty) ...[
               const SizedBox(width: 2),
@@ -90,9 +129,9 @@ class _Metrica extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 3),
                 child: Text(
                   unidade,
-                  style: const TextStyle(
-                    color: Color(0xFFFFFFFF),
-                    fontSize: 12,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: ampliada ? 16 : 12,
                     fontWeight: FontWeight.bold,
                   ),
                 ),

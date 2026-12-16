@@ -202,6 +202,8 @@ const catalogoStrider = <String, (String, String)>{
   'Acessar Loja': ('Open store', 'Abrir tienda'),
   'Acesso liberado': ('Access unlocked', 'Acceso desbloqueado'),
   'Acesso para revisão': ('Review access', 'Acceso de revisión'),
+  'Ampliar métricas': ('Expand metrics', 'Ampliar métricas'),
+  'Mostrar mapa': ('Show map', 'Mostrar mapa'),
   'Acompanhamento': ('Tracking', 'Seguimiento'),
   'Acompanhamento da corrida': ('Run tracking', 'Seguimiento de carrera'),
   'Adicione um comentário...': ('Add a comment…', 'Añade un comentario…'),
