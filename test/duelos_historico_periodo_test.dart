@@ -203,7 +203,7 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    expect(find.text('VITÓRIA'), findsOneWidget);
+    expect(t.widget<Text>(find.text('VITÓRIA')).style?.color, verdeStrider);
     await t.tap(find.byType(ArenaDueloCard));
     await t.pumpAndSettle();
     expect(find.text('Resultado do Duelo'), findsOneWidget);

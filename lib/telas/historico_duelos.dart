@@ -1,3 +1,4 @@
+import '../ui/cores_strider.dart';
 import 'package:strider/l10n/texto_strider.dart';
 import '../ui/atalho_perfil_quadrado.dart';
 import '../ui/cronometro_duelo.dart';
@@ -601,12 +602,13 @@ class _ResultadoBadge extends StatelessWidget {
   final int? side;
   @override
   Widget build(BuildContext context) {
-    final text = resultadoDuelo(d, side: side),
-        color = text == 'VITÓRIA'
-            ? StriderUI.primary
-            : text == 'DERROTA'
-            ? Colors.redAccent
-            : StriderUI.emphasis;
+    final text = resultadoDuelo(d, side: side);
+    final color = switch (text) {
+      'VITÓRIA' => verdeStrider,
+      'DERROTA' => Colors.redAccent,
+      'EMPATE' => Colors.white,
+      _ => StriderUI.emphasis,
+    };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(

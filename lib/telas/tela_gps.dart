@@ -812,6 +812,8 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
       ritmo: _calcularPace(),
       kcal: _kcalTexto,
       ampliadas: _metricasAmpliadas,
+      onAlternar: () =>
+          setState(() => _metricasAmpliadas = !_metricasAmpliadas),
     );
     return PopScope(
       canPop: !_emCorrida,
@@ -864,25 +866,6 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
                           tooltip: mensagemStrider(context, 'Acompanhamento'),
                           onPressed: () => _avisos.currentState?.configurar(),
                           icon: const Icon(Icons.tune, color: Colors.white70),
-                        ),
-                        IconButton(
-                          isSelected: _metricasAmpliadas,
-                          tooltip: mensagemStrider(
-                            context,
-                            _metricasAmpliadas
-                                ? 'Mostrar mapa'
-                                : 'Ampliar métricas',
-                          ),
-                          onPressed: () => setState(
-                            () => _metricasAmpliadas = !_metricasAmpliadas,
-                          ),
-                          icon: const Icon(Icons.fullscreen_rounded),
-                          selectedIcon: const Icon(
-                            Icons.fullscreen_exit_rounded,
-                          ),
-                          color: _metricasAmpliadas
-                              ? verdeStrider
-                              : Colors.white,
                         ),
                       ],
                     ),

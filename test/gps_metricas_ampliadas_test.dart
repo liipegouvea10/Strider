@@ -71,6 +71,10 @@ void main() {
 
     final mapa = find.byType(MapaCorridaMapbox);
     final painel = find.byType(MetricasCorrida);
+    expect(
+      find.descendant(of: painel, matching: find.byTooltip('Ampliar métricas')),
+      findsOneWidget,
+    );
     final alturaComMapa = tester.getSize(painel).height;
     expect(mapa, findsOneWidget);
     await tester.tap(find.byTooltip('Ampliar métricas'));
