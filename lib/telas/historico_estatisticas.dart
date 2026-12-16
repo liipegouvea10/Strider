@@ -5,18 +5,22 @@ import '../ui/atividade_deslizavel.dart';
 import '../ui/strider_ui.dart';
 import '../ui/card_corrida.dart';
 import 'detalhes_corrida.dart';
+import '../ui/resumo_estatisticas_corrida.dart';
 
 List<Map<String, dynamic>> filtrarHistorico(
   List<Map<String, dynamic>> corridas,
   String periodo,
   DateTime agora, {
   bool incluirPedal = false,
+  DateTimeRange? intervalo,
 }) {
   final hoje = DateTime(agora.year, agora.month, agora.day);
   final inicio = switch (periodo) {
     'Diário' => hoje,
     'Semanal' => hoje.subtract(Duration(days: hoje.weekday - 1)),
     'Mensal' => DateTime(agora.year, agora.month),
+    'Personalizado' =>
+      intervalo == null ? null : DateUtils.dateOnly(intervalo.start),
     _ => null,
   };
   final fim = switch (periodo) {
@@ -26,6 +30,14 @@ List<Map<String, dynamic>> filtrarHistorico(
           .subtract(Duration(days: hoje.weekday - 1))
           .add(const Duration(days: 7)),
     'Mensal' => DateTime(agora.year, agora.month + 1),
+    'Personalizado' =>
+      intervalo == null
+          ? null
+          : DateTime(
+              intervalo.end.year,
+              intervalo.end.month,
+              intervalo.end.day + 1,
+            ),
     _ => null,
   };
   return corridas.where((r) {
@@ -62,6 +74,7 @@ class HistoricoEstatisticas extends StatefulWidget {
 class _HistoricoEstatisticasState extends State<HistoricoEstatisticas> {
   List<Map<String, dynamic>>? corridas;
   String periodo = 'Todo o histórico', busca = '';
+  DateTimeRange? intervalo;
   String? erro;
   late final conta = ServicoArmazenamento.contaAtual;
   @override
@@ -94,6 +107,7 @@ class _HistoricoEstatisticasState extends State<HistoricoEstatisticas> {
           periodo,
           DateTime.now(),
           incluirPedal: widget.minhasAtividades,
+          intervalo: intervalo,
         ).where((r) {
           if (busca.isEmpty) return true;
           final titulo = (r['atividade'] as Map?)?['title'] ?? 'Corrida';
@@ -107,20 +121,12 @@ class _HistoricoEstatisticasState extends State<HistoricoEstatisticas> {
             DateTime.parse(b['data']).compareTo(DateTime.parse(a['data'])),
       );
     }
-    final km = lista.fold<double>(
-      0,
-      (s, r) => s + (r['distanciaKm'] as num).toDouble(),
-    );
-    final seconds = lista.fold<int>(
-      0,
-      (s, r) => s + (r['segundosTotais'] as num).toInt(),
-    );
     return Scaffold(
       appBar: AppBar(
         title: TextoStrider(
           widget.minhasAtividades
               ? 'Minhas atividades'
-              : 'Histórico e estatísticas',
+              : 'Estatísticas e evolução',
         ),
       ),
       body: ListView(
@@ -137,48 +143,48 @@ class _HistoricoEstatisticasState extends State<HistoricoEstatisticas> {
             ),
             const SizedBox(height: 16),
           ],
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final p in [
-                'Diário',
-                'Semanal',
-                'Mensal',
-                'Todo o histórico',
-              ])
-                ChoiceChip(
-                  label: TextoStrider(p),
-                  selected: periodo == p,
-                  onSelected: (_) => setState(() => periodo = p),
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          PremiumCard(
-            child: Wrap(
-              spacing: 24,
-              runSpacing: 16,
+          if (!widget.minhasAtividades)
+            FiltrosEstatisticasCorrida(
+              periodo: periodo,
+              intervalo: intervalo,
+              aoSelecionar: (p) => setState(() => periodo = p),
+              aoEscolherIntervalo: (r) => setState(() {
+                intervalo = r;
+                periodo = 'Personalizado';
+              }),
+            )
+          else
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
               children: [
-                Metrica(
-                  '${km.toStringAsFixed(2)} km',
-                  'Distância',
-                  estiloValor: StriderUI.metricaCorrida,
-                ),
-                Metrica(
-                  '${lista.length}',
-                  widget.minhasAtividades ? 'Atividades' : 'Corridas',
-                  estiloValor: StriderUI.metricaCorrida,
-                ),
-                Metrica(
-                  '${paceFeed(km, seconds)} /km',
-                  'Ritmo médio',
-                  estiloValor: StriderUI.metricaCorrida,
-                ),
+                for (final p in [
+                  'Diário',
+                  'Semanal',
+                  'Mensal',
+                  'Todo o histórico',
+                ])
+                  ChoiceChip(
+                    label: TextoStrider(p),
+                    selected: periodo == p,
+                    onSelected: (_) => setState(() => periodo = p),
+                  ),
               ],
             ),
-          ),
           const SizedBox(height: 16),
+          if (!widget.minhasAtividades && corridas != null && erro == null) ...[
+            ResumoEstatisticasCorrida(
+              atividades: [
+                for (final r in lista)
+                  {
+                    'km': r['distanciaKm'],
+                    'seconds': r['segundosTotais'],
+                    'kcal': (r['atividade'] as Map?)?['kcal'] ?? r['kcal'],
+                  },
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
           if (corridas == null && erro == null) const LinearProgressIndicator(),
           if (erro != null)
             TextButton(
@@ -193,68 +199,71 @@ class _HistoricoEstatisticasState extends State<HistoricoEstatisticas> {
                   ? 'Nenhuma atividade neste período.'
                   : 'Nenhuma corrida neste período.',
             ),
-          for (final r in lista)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: AtividadeDeslizavel(
-                key: ValueKey(r['id']),
-                corrida: r,
-                onExcluir: carregar,
-                child: PremiumCard(
-                  padding: EdgeInsets.zero,
-                  child: ListTile(
-                    title: Text(
-                      (r['atividade'] as Map?)?['title'] ?? 'Corrida',
-                    ),
-                    subtitle: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text.rich(
-                          TextSpan(
-                            text: '${dataHistorico(r['data'])}\n',
-                            children: [
-                              TextSpan(
-                                text:
-                                    '${(r['distanciaKm'] as num).toStringAsFixed(2)} km • ${tempoFeed(r['segundosTotais'])} • ${paceFeed(r['distanciaKm'], r['segundosTotais'])} /km',
-                                style: StriderUI.metricaCorrida.copyWith(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
+          if (widget.minhasAtividades)
+            for (final r in lista)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: AtividadeDeslizavel(
+                  key: ValueKey(r['id']),
+                  corrida: r,
+                  onExcluir: carregar,
+                  child: PremiumCard(
+                    padding: EdgeInsets.zero,
+                    child: ListTile(
+                      title: Text(
+                        (r['atividade'] as Map?)?['title'] ?? 'Corrida',
+                      ),
+                      subtitle: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text.rich(
+                            TextSpan(
+                              text: '${dataHistorico(r['data'])}\n',
+                              children: [
+                                TextSpan(
+                                  text:
+                                      '${(r['distanciaKm'] as num).toStringAsFixed(2)} km • ${tempoFeed(r['segundosTotais'])} • ${paceFeed(r['distanciaKm'], r['segundosTotais'])} /km',
+                                  style: StriderUI.metricaCorrida.copyWith(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (widget.minhasAtividades && r['_sync'] == 'pendente')
-                          const TextoStrider(
-                            'Salvo localmente • Aguardando sincronização',
-                            style: TextStyle(
-                              color: StriderUI.emphasis,
-                              fontSize: 10,
+                              ],
                             ),
                           ),
-                      ],
-                    ),
-                    isThreeLine: true,
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) => DetalhesCorrida(
-                          r,
-                          onPublicar:
-                              widget.onPublicar == null ||
-                                  (r['atividade'] as Map?)?['activity_type'] ==
-                                      'cycle'
-                              ? null
-                              : () => widget.onPublicar!(r['id'] as String),
+                          if (widget.minhasAtividades &&
+                              r['_sync'] == 'pendente')
+                            const TextoStrider(
+                              'Salvo localmente • Aguardando sincronização',
+                              style: TextStyle(
+                                color: StriderUI.emphasis,
+                                fontSize: 10,
+                              ),
+                            ),
+                        ],
+                      ),
+                      isThreeLine: true,
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => DetalhesCorrida(
+                            r,
+                            onPublicar:
+                                widget.onPublicar == null ||
+                                    (r['atividade']
+                                            as Map?)?['activity_type'] ==
+                                        'cycle'
+                                ? null
+                                : () => widget.onPublicar!(r['id'] as String),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
         ],
       ),
     );

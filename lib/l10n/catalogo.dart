@@ -1471,4 +1471,9 @@ const catalogoStrider = <String, (String, String)>{
     'No se pudieron cargar las estadísticas. Reintentar',
   ),
   'Treino previsto': ('Scheduled workout', 'Entrenamiento previsto'),
+  'Tempo médio por atividade': (
+    'Average time per activity',
+    'Tiempo medio por actividad',
+  ),
+  'Escolher intervalo': ('Choose date range', 'Elegir intervalo'),
 };

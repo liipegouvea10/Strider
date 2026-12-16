@@ -4,18 +4,28 @@ import '../servico_feed.dart';
 import '../ui/card_corrida.dart';
 import '../ui/strider_ui.dart';
 import '../ui/cores_strider.dart';
+import '../ui/resumo_estatisticas_corrida.dart';
 import 'detalhes_corrida.dart';
 
 List<Map<String, dynamic>> atividadesDoPeriodo(
   List<Map<String, dynamic>> atividades,
   String periodo,
-  DateTime agora,
-) {
+  DateTime agora, {
+  DateTimeRange? intervalo,
+}) {
   final hoje = DateTime(agora.year, agora.month, agora.day);
-  final inicio = periodo == 'Semanal'
+  final inicio = periodo == 'Personalizado' && intervalo != null
+      ? DateUtils.dateOnly(intervalo.start)
+      : periodo == 'Diário'
+      ? hoje
+      : periodo == 'Semanal'
       ? hoje.subtract(Duration(days: hoje.weekday - 1))
       : DateTime(agora.year, agora.month);
-  final fim = periodo == 'Semanal'
+  final fim = periodo == 'Personalizado' && intervalo != null
+      ? DateTime(intervalo.end.year, intervalo.end.month, intervalo.end.day + 1)
+      : periodo == 'Diário'
+      ? DateTime(hoje.year, hoje.month, hoje.day + 1)
+      : periodo == 'Semanal'
       ? inicio.add(const Duration(days: 7))
       : DateTime(agora.year, agora.month + 1);
   return atividades.where((a) {
@@ -28,7 +38,9 @@ List<Map<String, dynamic>> atividadesDoPeriodo(
       return false;
     }
     final data = DateTime.tryParse('${a['created_at']}')?.toLocal();
-    if (periodo == 'Total') return data != null;
+    if (periodo == 'Total' || periodo == 'Todo o histórico') {
+      return data != null;
+    }
     return data != null && !data.isBefore(inicio) && data.isBefore(fim);
   }).toList();
 }
@@ -50,6 +62,7 @@ class EstatisticasCorredor extends StatefulWidget {
 class _EstatisticasCorredorState extends State<EstatisticasCorredor> {
   List<Map<String, dynamic>>? atividades;
   String periodo = 'Semanal';
+  DateTimeRange? intervalo;
   bool erro = false;
   int versao = 0;
   @override
@@ -95,38 +108,8 @@ class _EstatisticasCorredorState extends State<EstatisticasCorredor> {
       atividades ?? [],
       periodo,
       DateTime.now(),
+      intervalo: intervalo,
     );
-    final km = lista.fold<double>(0, (s, a) => s + (a['km'] as num).toDouble());
-    final segundos = lista.fold<num>(0, (s, a) => s + (a['seconds'] as num));
-    final calorias = lista
-        .where(
-          (a) =>
-              a['kcal'] is num &&
-              (a['kcal'] as num).isFinite &&
-              (a['kcal'] as num) >= 0,
-        )
-        .toList();
-    final kcal = calorias.fold<num>(0, (s, a) => s + (a['kcal'] as num));
-    final metricas = <(IconData, String, String)>[
-      (Icons.directions_run_rounded, 'Corridas', '${lista.length}'),
-      (Icons.route_outlined, 'Distância', '${km.toStringAsFixed(2)} km'),
-      (
-        Icons.speed_outlined,
-        'Ritmo médio',
-        km > 0 && segundos > 0 ? '${paceFeed(km, segundos)} /km' : '—',
-      ),
-      (Icons.timer_outlined, 'Tempo acumulado', tempoFeed(segundos)),
-      (
-        Icons.local_fire_department_outlined,
-        'Calorias',
-        calorias.isEmpty ? '—' : '${kcal.round()} kcal',
-      ),
-      (
-        Icons.straighten_outlined,
-        'Distância média',
-        lista.isEmpty ? '—' : '${(km / lista.length).toStringAsFixed(2)} km',
-      ),
-    ];
     return Scaffold(
       appBar: AppBar(title: const TextoStrider('Estatísticas do corredor')),
       body: RefreshIndicator(
@@ -138,17 +121,14 @@ class _EstatisticasCorredorState extends State<EstatisticasCorredor> {
             if (widget.nome != null)
               Text(widget.nome!, style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 16),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final p in ['Semanal', 'Mensal', 'Total'])
-                  ChoiceChip(
-                    label: TextoStrider(p),
-                    selected: periodo == p,
-                    onSelected: (_) => setState(() => periodo = p),
-                  ),
-              ],
+            FiltrosEstatisticasCorrida(
+              periodo: periodo,
+              intervalo: intervalo,
+              aoSelecionar: (p) => setState(() => periodo = p),
+              aoEscolherIntervalo: (r) => setState(() {
+                intervalo = r;
+                periodo = 'Personalizado';
+              }),
             ),
             const SizedBox(height: 20),
             if (erro)
@@ -161,64 +141,12 @@ class _EstatisticasCorredorState extends State<EstatisticasCorredor> {
             else if (atividades == null)
               const Center(child: CircularProgressIndicator())
             else ...[
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final columns =
-                      constraints.maxWidth < 300 ||
-                          MediaQuery.textScalerOf(context).scale(14) > 20
-                      ? 1
-                      : 2;
-                  final width =
-                      (constraints.maxWidth - (columns - 1) * 12) / columns;
-                  return Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
-                    children: [
-                      for (final m in metricas)
-                        SizedBox(
-                          width: width,
-                          child: PremiumCard(
-                            padding: const EdgeInsets.all(16),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Icon(m.$1, size: 22, color: verdeStrider),
-                                const SizedBox(height: 12),
-                                Text(
-                                  m.$3,
-                                  style: StriderUI.metricaCorrida.copyWith(
-                                    fontSize: 24,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                TextoStrider(
-                                  m.$2,
-                                  style: const TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                    ],
-                  );
-                },
-              ),
+              ResumoEstatisticasCorrida(atividades: lista),
               const SizedBox(height: 16),
               const TextoStrider(
                 'Resumo das atividades públicas por data de publicação.',
                 style: TextStyle(color: Colors.white60, fontSize: 12),
               ),
-              if (calorias.length < lista.length)
-                const Padding(
-                  padding: EdgeInsets.only(top: 6),
-                  child: TextoStrider(
-                    'Calorias: somente valores registrados nas atividades.',
-                    style: TextStyle(color: Colors.white60, fontSize: 12),
-                  ),
-                ),
               const SizedBox(height: 24),
               TextoStrider(
                 'Atividades do período',

@@ -12,6 +12,7 @@ import 'package:strider/telas/historico_estatisticas.dart';
 import 'package:strider/ui/conquistas_periodo.dart';
 import 'package:strider/servico_armazenamento.dart';
 import 'package:strider/servico_competicao.dart';
+import 'package:strider/ui/resumo_estatisticas_corrida.dart';
 
 class Medals extends ServicoCompeticao {
   @override
@@ -128,6 +129,26 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Minhas atividades'), findsOneWidget);
     expect(find.text('Treino na pista'), findsOneWidget);
+    expect(find.byType(ResumoEstatisticasCorrida), findsNothing);
+    await t.runAsync(() async {
+      Navigator.of(t.element(find.byType(HistoricoEstatisticas))).push(
+        MaterialPageRoute<void>(builder: (_) => const HistoricoEstatisticas()),
+      );
+      await t.pump();
+      final limite = DateTime.now().add(const Duration(seconds: 5));
+      while (find.byType(ResumoEstatisticasCorrida).evaluate().isEmpty &&
+          DateTime.now().isBefore(limite)) {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+        await t.pump();
+      }
+    });
+    await t.pumpAndSettle();
+    expect(find.byType(ResumoEstatisticasCorrida), findsOneWidget);
+    expect(find.text('Corrida no parque'), findsNothing);
+    expect(find.text('10.00 km'), findsOneWidget);
+    expect(find.text('5:00 /km'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
     await t.tap(find.text('Diário'));
     await t.pumpAndSettle();
     expect(find.text('Treino na pista'), findsNothing);
