@@ -1439,4 +1439,35 @@ const catalogoStrider = <String, (String, String)>{
     'Choose a time that hasn\'t passed yet.',
     'Elige una hora que aún no haya pasado.',
   ),
+  'Membro do seu clã': ('Member of your clan', 'Miembro de tu clan'),
+  'Convite enviado': ('Invitation sent', 'Invitación enviada'),
+  'Estatísticas do corredor': (
+    'Runner statistics',
+    'Estadísticas del corredor',
+  ),
+  'Ver estatísticas do corredor': (
+    'View runner statistics',
+    'Ver estadísticas del corredor',
+  ),
+  'Distância média': ('Average distance', 'Distancia media'),
+  'Atividades do período': (
+    'Activities in this period',
+    'Actividades del período',
+  ),
+  'Nenhuma corrida pública neste período.': (
+    'No public runs in this period.',
+    'No hay carreras públicas en este período.',
+  ),
+  'Resumo das atividades públicas por data de publicação.': (
+    'Public activity summary by publication date.',
+    'Resumen de actividades públicas por fecha de publicación.',
+  ),
+  'Calorias: somente valores registrados nas atividades.': (
+    'Calories: only values recorded in activities.',
+    'Calorías: solo valores registrados en las actividades.',
+  ),
+  'Não foi possível carregar as estatísticas. Tentar novamente': (
+    'Could not load statistics. Try again',
+    'No se pudieron cargar las estadísticas. Reintentar',
+  ),
 };

@@ -61,7 +61,7 @@ void main() {
     addTearDown(s.events.close);
     await t.pumpWidget(screen(s));
     await t.pumpAndSettle();
-    expect(find.text('✓ Membro do seu Clã'), findsOneWidget);
+    expect(find.text('Membro do seu clã'), findsOneWidget);
     expect(
       t.widget<OutlinedButton>(find.byType(OutlinedButton)).onPressed,
       isNull,
@@ -82,7 +82,7 @@ void main() {
     // Dismiss the chooser and ensure its parent re-reads the stored state.
     Navigator.of(t.element(find.text('Convidar Ana para Clã'))).pop();
     await t.pumpAndSettle();
-    expect(find.text('✓ Convite enviado'), findsOneWidget);
+    expect(find.text('Convite enviado'), findsOneWidget);
     expect(
       t.widget<OutlinedButton>(find.byType(OutlinedButton)).onPressed,
       isNull,
@@ -91,7 +91,7 @@ void main() {
     await t.pump();
     await t.pumpWidget(screen(s));
     await t.pumpAndSettle();
-    expect(find.text('✓ Convite enviado'), findsOneWidget);
+    expect(find.text('Convite enviado'), findsOneWidget);
     expect(s.sent, 1);
   });
   testWidgets(
@@ -116,7 +116,7 @@ void main() {
       await t.pump();
       await t.pump(const Duration(milliseconds: 300));
       await t.pumpAndSettle();
-      expect(find.text('✓ Membro do seu Clã'), findsOneWidget);
+      expect(find.text('Membro do seu clã'), findsOneWidget);
       expect(s.sent, 0);
     },
   );

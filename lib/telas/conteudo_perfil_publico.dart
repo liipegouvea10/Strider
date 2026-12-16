@@ -7,6 +7,8 @@ import '../ui/card_corrida.dart';
 import '../ui/midias_atividade.dart';
 import 'tela_conquistas.dart';
 import 'hierarquia_patentes.dart';
+import 'estatisticas_corredor.dart';
+import '../ui/feedback_strider.dart';
 
 class ProgressoPublico extends StatefulWidget {
   const ProgressoPublico({
@@ -75,41 +77,63 @@ class _ProgressoPublicoState extends State<ProgressoPublico> {
       kmBase: (d['prestige_base_km'] as num? ?? 0).toDouble(),
       prestigio: (d['prestige'] as num? ?? 0).toInt(),
     );
-    return PremiumCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextoStrider(
-            'SUA PATENTE',
-            style: Theme.of(context).textTheme.labelSmall,
+    return ToqueStrider(
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => EstatisticasCorredor(
+            id: widget.id,
+            service: widget.service,
+            nome: widget.nome,
           ),
-          Text(
-            p.patente.toUpperCase(),
-            style: Theme.of(
-              context,
-            ).textTheme.headlineMedium?.copyWith(color: StriderUI.primary),
-          ),
-          const SizedBox(height: 12),
-          ProgressoRelevo(value: p.progresso, label: p.textoProgresso),
-          const SizedBox(height: 8),
-          Text(p.textoProgresso),
-          const SizedBox(height: 20),
-          Wrap(
-            spacing: 24,
-            runSpacing: 16,
-            children: [
-              Metrica(
-                (d['km_total'] as num? ?? 0).toStringAsFixed(1),
-                'km total',
-              ),
-              Metrica('${d['runs'] ?? 0}', 'Corridas'),
-              Metrica(tempoFeed(d['seconds'] as num? ?? 0), 'Tempo acumulado'),
-            ],
-          ),
-          const SizedBox(height: 12),
-          const Divider(color: Colors.white24),
-          AcessoGaleriaProgressao(progressao: p, nome: widget.nome),
-        ],
+        ),
+      ),
+      child: PremiumCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextoStrider(
+              'SUA PATENTE',
+              style: Theme.of(context).textTheme.labelSmall,
+            ),
+            Text(
+              p.patente.toUpperCase(),
+              style: Theme.of(
+                context,
+              ).textTheme.headlineMedium?.copyWith(color: StriderUI.primary),
+            ),
+            const SizedBox(height: 12),
+            ProgressoRelevo(value: p.progresso, label: p.textoProgresso),
+            const SizedBox(height: 8),
+            Text(p.textoProgresso),
+            const SizedBox(height: 20),
+            Wrap(
+              spacing: 24,
+              runSpacing: 16,
+              children: [
+                Metrica(
+                  (d['km_total'] as num? ?? 0).toStringAsFixed(1),
+                  'km total',
+                ),
+                Metrica('${d['runs'] ?? 0}', 'Corridas'),
+                Metrica(
+                  tempoFeed(d['seconds'] as num? ?? 0),
+                  'Tempo acumulado',
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            const Divider(color: Colors.white24),
+            AcessoGaleriaProgressao(progressao: p, nome: widget.nome),
+            const SizedBox(height: 12),
+            const Row(
+              children: [
+                Expanded(child: TextoStrider('Ver estatísticas do corredor')),
+                Icon(Icons.chevron_right, size: 20),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

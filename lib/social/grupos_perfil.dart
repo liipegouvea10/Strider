@@ -244,33 +244,41 @@ class _ConviteClanPerfilState extends State<ConviteClanPerfil> {
     final joined = groups.any((g) => g['target_joined'] == true);
     final pending = groups.any((g) => g['invitation_pending'] == true);
     final full = groups.every((g) => !LotacaoClan.fromMap(g).podeEntrar);
-    return OutlinedButton.icon(
-      onPressed: busy || joined || pending || full
-          ? null
-          : () async {
-              setState(() => busy = true);
-              try {
-                await convidarParaClan(
-                  context,
-                  id: widget.id,
-                  nome: widget.nome,
-                  service: widget.service,
-                );
-                await load();
-              } finally {
-                if (mounted) setState(() => busy = false);
-              }
-            },
-      icon: Icon(joined || pending ? Icons.check : Icons.shield_outlined),
-      label: Text(
-        joined
-            ? '✓ Membro do seu Clã'
-            : pending
-            ? '✓ Convite enviado'
-            : full
-            ? 'Grupo Lotado (Sem Vagas)'
-            : 'Convidar para Clã',
-        textAlign: TextAlign.center,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(48),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          disabledForegroundColor: Colors.white70,
+        ),
+        onPressed: busy || joined || pending || full
+            ? null
+            : () async {
+                setState(() => busy = true);
+                try {
+                  await convidarParaClan(
+                    context,
+                    id: widget.id,
+                    nome: widget.nome,
+                    service: widget.service,
+                  );
+                  await load();
+                } finally {
+                  if (mounted) setState(() => busy = false);
+                }
+              },
+        icon: Icon(joined || pending ? Icons.check : Icons.shield_outlined),
+        label: TextoStrider(
+          joined
+              ? 'Membro do seu clã'
+              : pending
+              ? 'Convite enviado'
+              : full
+              ? 'Grupo Lotado (Sem Vagas)'
+              : 'Convidar para Clã',
+          textAlign: TextAlign.center,
+        ),
       ),
     );
   }
