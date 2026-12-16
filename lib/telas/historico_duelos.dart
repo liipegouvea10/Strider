@@ -11,6 +11,7 @@ import '../ui/card_corrida.dart';
 import '../ui/feedback_strider.dart';
 import '../ui/strider_ui.dart';
 import '../social/tela_criar_post.dart';
+import '../social/duelo_deslizavel.dart';
 import 'tela_feed.dart';
 
 int? ladoDaContaNoDuelo(Map<String, dynamic> duelo, String? conta) {
@@ -420,6 +421,8 @@ class HistoricoDuelos extends StatefulWidget {
 class _HistoricoDuelosState extends State<HistoricoDuelos> {
   late final service = widget.service ?? ServicoFeed();
   final items = <Map<String, dynamic>>[];
+  final ocultos = <String>{};
+  bool get proprio => service.owner == widget.user;
   String period = 'all';
   bool busy = false, more = false;
   String? error;
@@ -451,7 +454,12 @@ class _HistoricoDuelosState extends State<HistoricoDuelos> {
       final rows = (p['items'] as List)
           .map((e) => Map<String, dynamic>.from(e as Map))
           .toList();
+      final locais = proprio
+          ? await duelosOcultosNesteAparelho(widget.user)
+          : const <String>{};
+      if (!mounted || version != generation) return;
       setState(() {
+        ocultos.addAll(locais);
         items.addAll(rows);
         total = (p['total'] as num).toInt();
         more = rows.length == 50;
@@ -466,114 +474,125 @@ class _HistoricoDuelosState extends State<HistoricoDuelos> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const TextoStrider('Histórico de Duelos')),
-    body: RefreshIndicator(
-      onRefresh: () => load(),
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final e in const {
-                  'all': 'Todos',
-                  'day': 'Diário',
-                  'weekend': 'Fim de semana',
-                  'week': 'Semanal',
-                  'month': 'Mensal',
-                }.entries)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(e.value),
-                      selected: period == e.key,
-                      onSelected: (_) {
-                        setState(() => period = e.key);
-                        load();
-                      },
+  Widget build(BuildContext context) {
+    final visiveis = items.where((d) => !ocultos.contains(d['id']));
+    return Scaffold(
+      appBar: AppBar(title: const TextoStrider('Histórico de Duelos')),
+      body: RefreshIndicator(
+        onRefresh: () => load(),
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final e in const {
+                    'all': 'Todos',
+                    'day': 'Diário',
+                    'weekend': 'Fim de semana',
+                    'week': 'Semanal',
+                    'month': 'Mensal',
+                  }.entries)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(e.value),
+                        selected: period == e.key,
+                        onSelected: (_) {
+                          setState(() => period = e.key);
+                          load();
+                        },
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          ResumoHistoricoDuelos(
-            user: widget.user,
-            service: service,
-            mostrarTitulo: false,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            '$total duelos concluídos',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          if (busy) const LinearProgressIndicator(),
-          if (error != null)
-            TextButton(
-              onPressed: () => load(),
-              child: Text('$error · Tentar novamente'),
+            const SizedBox(height: 12),
+            ResumoHistoricoDuelos(
+              user: widget.user,
+              service: service,
+              mostrarTitulo: false,
             ),
-          if (!busy && error == null && items.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: TextoStrider('Nenhum duelo concluído neste filtro.'),
+            const SizedBox(height: 12),
+            Text(
+              '$total duelos concluídos',
+              style: Theme.of(context).textTheme.bodySmall,
             ),
-          for (final d in items)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: ToqueStrider(
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => AcompanharDuelo(
-                      id: d['id'],
-                      focusUser: widget.user,
-                      focusSide: d["profile_side"] as int?,
-                      service: service,
+            if (busy) const LinearProgressIndicator(),
+            if (error != null)
+              TextButton(
+                onPressed: () => load(),
+                child: Text('$error · Tentar novamente'),
+              ),
+            if (!busy && error == null && visiveis.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: TextoStrider('Nenhum duelo concluído neste filtro.'),
+              ),
+            for (final d in visiveis)
+              Padding(
+                key: ValueKey(d['id']),
+                padding: const EdgeInsets.only(top: 12),
+                child: DueloDeslizavel(
+                  duelo: d,
+                  conta: proprio ? widget.user : null,
+                  service: service,
+                  onExcluido: () =>
+                      setState(() => ocultos.add(d['id'] as String)),
+                  child: ToqueStrider(
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => AcompanharDuelo(
+                          id: d['id'],
+                          focusUser: widget.user,
+                          focusSide: d["profile_side"] as int?,
+                          service: service,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                child: PremiumCard(
-                  child: Column(
-                    children: [
-                      Row(
+                    child: PremiumCard(
+                      child: Column(
                         children: [
-                          Expanded(
-                            child: Text(
-                              '${modalidadeDuelo(d['period'])} • ${dataDuelo(d['ends_at'])}',
-                              style: const TextStyle(fontSize: 11),
-                            ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${modalidadeDuelo(d['period'])} • ${dataDuelo(d['ends_at'])}',
+                                  style: const TextStyle(fontSize: 11),
+                                ),
+                              ),
+                              _ResultadoBadge(
+                                d: d,
+                                side:
+                                    d['profile_side'] as int? ??
+                                    (d['creator_id'] == widget.user
+                                        ? 0
+                                        : d['opponent_id'] == widget.user
+                                        ? 1
+                                        : null),
+                              ),
+                            ],
                           ),
-                          _ResultadoBadge(
-                            d: d,
-                            side:
-                                d['profile_side'] as int? ??
-                                (d['creator_id'] == widget.user
-                                    ? 0
-                                    : d['opponent_id'] == widget.user
-                                    ? 1
-                                    : null),
-                          ),
+                          const SizedBox(height: 12),
+                          ArenaDueloCard(duelo: d, compacto: true),
                         ],
                       ),
-                      const SizedBox(height: 12),
-                      ArenaDueloCard(duelo: d, compacto: true),
-                    ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          if (more)
-            TextButton(
-              onPressed: busy ? null : () => load(next: true),
-              child: const TextoStrider('Carregar mais'),
-            ),
-        ],
+            if (more)
+              TextButton(
+                onPressed: busy ? null : () => load(next: true),
+                child: const TextoStrider('Carregar mais'),
+              ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _ResultadoBadge extends StatelessWidget {

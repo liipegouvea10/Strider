@@ -606,6 +606,32 @@ class _TelaDueloState extends State<TelaDuelo> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
+      if (!accept) {
+        final convite = _duel?['invited_user'] != null;
+        final confirmou = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: TextoStrider(
+              convite ? 'Cancelar convite' : 'CANCELAR DESAFIO',
+            ),
+            content: const TextoStrider(
+              'Depois de cancelar, ninguém poderá aceitar este desafio.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const TextoStrider('Voltar'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+                child: const TextoStrider('Confirmar cancelamento'),
+              ),
+            ],
+          ),
+        );
+        if (confirmou != true || !mounted) return;
+      }
       await ServicoSocial.instance.comando(
         accept ? 'strider_accept_duel' : 'strider_cancel_duel',
         {'p_duel': widget.id, if (accept) 'p_clan': _clan},
@@ -785,7 +811,11 @@ class _TelaDueloState extends State<TelaDuelo> {
                     d['creator_id'] == ServicoSocial.instance.uid)
                   OutlinedButton(
                     onPressed: _busy ? null : () => _action(false),
-                    child: const TextoStrider('CANCELAR DESAFIO'),
+                    child: TextoStrider(
+                      d['invited_user'] == null
+                          ? 'CANCELAR DESAFIO'
+                          : 'Cancelar convite',
+                    ),
                   ),
                 const SizedBox(height: 14),
                 const TextoStrider(

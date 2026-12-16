@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:strider/telas/historico_duelos.dart';
 import 'package:strider/telas/detalhes_semana.dart';
 import 'package:strider/ui/avatar_ampliado.dart';
@@ -193,6 +194,7 @@ void main() {
   testWidgets('histórico filtra Mensal e abre resultado sem editar o duelo', (
     t,
   ) async {
+    SharedPreferences.setMockInitialValues({});
     final service = HistoricoFake();
     await t.pumpWidget(
       MaterialApp(

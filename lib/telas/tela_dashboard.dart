@@ -256,6 +256,7 @@ class _TelaDashboardState extends State<TelaDashboard>
         await ServicoArmazenamento.sincronizar();
         final hub = await _social.hub();
         final duels = await _social.lista('strider_duel_list');
+        final ocultos = await duelosOcultosNesteAparelho(_conta);
 
         unawaited(_atualizarConquistas());
         if (mounted &&
@@ -268,7 +269,7 @@ class _TelaDashboardState extends State<TelaDashboard>
             _stories = (hub['stories'] as List)
                 .map((v) => Map<String, dynamic>.from(v as Map))
                 .toList();
-            _duels = duels;
+            _duels = duels.where((d) => !ocultos.contains(d['id'])).toList();
             _error = null;
           });
           unawaited(_carregarAmizades());
@@ -1550,22 +1551,27 @@ class _TelaDashboardState extends State<TelaDashboard>
       ),
     ),
   ];
+  bool _meuDuelo(Map<String, dynamic> d) {
+    final uid = _social.uid;
+    return uid != null &&
+        (ladoDaContaNoDuelo(d, uid) != null ||
+            d['invited_user'] == uid ||
+            _clans.any(
+              (c) =>
+                  c['joined'] == true &&
+                  (c['id'] == d['creator_clan'] ||
+                      c['id'] == d['opponent_clan']),
+            ));
+  }
+
   List<Map<String, dynamic>> get _duelosExibidos {
-    final meusClans = _clans
-        .where((c) => c['joined'] == true)
-        .map((c) => c['id'])
-        .toSet();
     return _duels.where((d) {
       if (_arenaFiltro == 'open') {
         return d['status'] == 'open' &&
             DateTime.parse(d['ends_at'] as String).isAfter(DateTime.now());
       }
       if (_arenaFiltro == 'mine') {
-        return d['creator_id'] == _social.uid ||
-            d['invited_user'] == _social.uid ||
-            d['opponent_id'] == _social.uid ||
-            meusClans.contains(d['creator_clan']) ||
-            meusClans.contains(d['opponent_clan']);
+        return _meuDuelo(d);
       }
       return true;
     }).toList();
@@ -1600,6 +1606,11 @@ class _TelaDashboardState extends State<TelaDashboard>
       onCompartilhar: _convidarAmigo,
     ),
     const SizedBox(height: 24),
+    TextButton.icon(
+      onPressed: () => _abrirDestinoStri(DestinoStri.historicoDuelos),
+      icon: const Icon(Icons.history_rounded, size: 19),
+      label: const TextoStrider('Histórico de Duelos'),
+    ),
     FiltrosDuelos(
       valor: _arenaFiltro,
       onChanged: (value) => setState(() => _arenaFiltro = value),
@@ -1614,9 +1625,17 @@ class _TelaDashboardState extends State<TelaDashboard>
       ),
     ..._duelosExibidos.map(
       (d) => Padding(
+        key: ValueKey(d['id']),
         padding: const EdgeInsets.only(bottom: 16),
         child: DueloDeslizavel(
-          duelo: _arenaFiltro == 'mine' ? d : {...d, 'status': 'protected'},
+          duelo: d,
+          conta:
+              _meuDuelo(d) &&
+                  (d['status'] != 'open' ||
+                      d['creator_id'] == _social.uid ||
+                      d['invited_user'] == _social.uid)
+              ? _social.uid
+              : null,
           onExcluido: () {
             setState(() => _duels.removeWhere((v) => v['id'] == d['id']));
           },

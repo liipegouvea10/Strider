@@ -578,6 +578,21 @@ const catalogoStrider = <String, (String, String)>{
     '¿Eliminar la cuenta de forma permanente?',
   ),
   'Excluir duelo': ('Delete duel', 'Eliminar duelo'),
+  'Excluir convite': ('Delete invitation', 'Eliminar invitación'),
+  'Cancelar convite': ('Cancel invitation', 'Cancelar invitación'),
+  'Confirmar cancelamento': ('Confirm cancellation', 'Confirmar cancelación'),
+  'Depois de cancelar, ninguém poderá aceitar este desafio.': (
+    'Once canceled, this challenge can no longer be accepted.',
+    'Una vez cancelado, este desafío ya no se podrá aceptar.',
+  ),
+  'O convite será cancelado e removido da sua lista.': (
+    'The invitation will be canceled and removed from your list.',
+    'La invitación se cancelará y se eliminará de tu lista.',
+  ),
+  'O duelo sai da sua lista neste aparelho. O resultado continua no histórico esportivo.': (
+    'This duel will be hidden on this device. Its result will still count toward your record.',
+    'El duelo se ocultará en este dispositivo. Su resultado seguirá contando en tu historial.',
+  ),
   'Explorar': ('Explore', 'Explorar'),
   'Explorar como visitante': ('Explore as a guest', 'Explorar como invitado'),
   'FINALIZAR': ('FINISH', 'FINALIZAR'),

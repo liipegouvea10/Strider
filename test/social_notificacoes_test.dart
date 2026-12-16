@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:strider/servico_feed.dart';
 import 'package:strider/social/servico_notificacoes.dart';
 import 'package:strider/social/tela_notificacoes.dart';
@@ -85,11 +86,63 @@ void main() {
       'há 15 min',
     );
     expect(podeOcultarDuelo({'status': 'active'}), false);
-    expect(podeOcultarDuelo({'status': 'finished'}), false);
-    expect(podeOcultarDuelo({'status': 'draw'}), false);
+    expect(podeOcultarDuelo({'status': 'finished'}), true);
+    expect(podeOcultarDuelo({'status': 'draw'}), true);
     expect(podeOcultarDuelo({'status': 'open', 'opponent_id': null}), true);
     expect(podeOcultarDuelo({'status': 'cancelled'}), true);
   });
+  testWidgets(
+    'deslizar revela lixeira; convite vai ao servidor e resultado fica oculto por conta',
+    (t) async {
+      SharedPreferences.setMockInitialValues({});
+      final service = RedeFake();
+      var excluidos = 0;
+      for (final estado in ['open', 'finished']) {
+        await t.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 300,
+                  child: DueloDeslizavel(
+                    key: ValueKey(estado),
+                    duelo: {
+                      'id': estado,
+                      'status': estado,
+                      'creator_id': 'eu',
+                      if (estado == 'open') 'invited_user': 'outra',
+                    },
+                    conta: 'eu',
+                    service: service,
+                    onExcluido: () => excluidos++,
+                    child: const SizedBox(
+                      height: 90,
+                      child: Center(child: Text('Duelo')),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final lixeira = find.byTooltip('Excluir duelo');
+        expect(lixeira, findsNothing);
+        await t.drag(find.text('Duelo'), const Offset(-140, 0));
+        await t.pumpAndSettle();
+        expect(lixeira, findsOneWidget);
+        await t.tap(lixeira);
+        await t.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        await t.tap(find.text('Excluir'));
+        await t.pumpAndSettle();
+      }
+      expect(excluidos, 2);
+      expect(service.chamadas, ['strider_hide_duel']);
+      expect(await duelosOcultosNesteAparelho('eu'), {'finished'});
+      expect(await duelosOcultosNesteAparelho('outra'), isEmpty);
+    },
+  );
+
   testWidgets(
     'Central filtra, recusa convite e marca notificações como lidas',
     (t) async {
