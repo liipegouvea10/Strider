@@ -1,3 +1,5 @@
+import 'package:flutter_activity_recognition/flutter_activity_recognition.dart'
+    as motion;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -16,6 +18,9 @@ class Fake extends PermissoesCorrida {
   bool get android => isAndroid;
   @override
   bool get ios => !isAndroid;
+  @override
+  Future<motion.ActivityPermission> estadoMovimento() async =>
+      motion.ActivityPermission.DENIED;
   @override
   Future<LocationPermission> estado() async => permission;
   @override
@@ -71,6 +76,43 @@ Widget app(
   ),
 );
 void main() {
+  testWidgets(
+    'painel libera continuar apenas após localizar e mantém alertas opcionais',
+    (t) async {
+      final f = Fake()
+        ..permission = LocationPermission.denied
+        ..notificacoes = false;
+      addTearDown(f.statusGps.close);
+      final key = GlobalKey<AvisosCorridaState>();
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AvisosCorrida(
+              key: key,
+              service: f,
+              usarPainel: true,
+              onLocalizacao: (_) {},
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('Preparar a corrida'));
+      await t.pumpAndSettle();
+      final continuar = find.byType(FilledButton);
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(t.widget<FilledButton>(continuar).onPressed, isNull);
+      await t.tap(find.text('Permitir localização'));
+      await t.pumpAndSettle();
+      expect(find.text('✓ Permitido'), findsOneWidget);
+      expect(t.widget<FilledButton>(continuar).onPressed, isNotNull);
+      await t.tap(continuar);
+      await t.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(f.notificacoes, isFalse);
+    },
+  );
+
   testWidgets('autorizado abre direto no mapa, sem aviso nem solicitação', (
     t,
   ) async {

@@ -46,10 +46,12 @@ class TelaPlanilhas extends StatefulWidget {
     required this.conta,
     required this.iniciar,
     this.sessao,
+    this.abrirAgendaAoEntrar = false,
     this.servico,
   });
   final String conta;
   final String? sessao;
+  final bool abrirAgendaAoEntrar;
   final ServicoPlanilhas? servico;
   final IniciarTreinoPlanejado iniciar;
   @override
@@ -86,6 +88,14 @@ class _TelaPlanilhasState extends State<TelaPlanilhas> {
         _selecionado = _ativo;
         _semana = _ativo?.proximo(DateTime.now())?.semana ?? 1;
       });
+      if (_ativo case final plano?
+          when widget.abrirAgendaAoEntrar && !_abriuAviso) {
+        _abriuAviso = true;
+        final agora = DateTime.now();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _abrirAgenda(plano, plano.proximo(agora)?.data ?? agora);
+        });
+      }
       if (acesso && !_abriuAviso && widget.sessao != null) {
         _abriuAviso = true;
         for (final plano in planos) {

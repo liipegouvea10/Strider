@@ -1,3 +1,8 @@
+import '../social/servico_push.dart';
+import 'cores_strider.dart';
+import 'strider_ui.dart';
+import 'package:flutter_activity_recognition/flutter_activity_recognition.dart'
+    as motion;
 import 'package:strider/l10n/texto_strider.dart';
 import 'dart:async';
 
@@ -7,9 +12,15 @@ import '../servico_permissoes_corrida.dart';
 
 /// Small contextual notices; recording and distance calculations stay in TelaGps.
 class AvisosCorrida extends StatefulWidget {
-  const AvisosCorrida({super.key, required this.onLocalizacao, this.service});
+  const AvisosCorrida({
+    super.key,
+    required this.onLocalizacao,
+    this.service,
+    this.usarPainel = false,
+  });
   final ValueChanged<bool> onLocalizacao;
   final PermissoesCorrida? service;
+  final bool usarPainel;
   @override
   State<AvisosCorrida> createState() => AvisosCorridaState();
 }
@@ -21,6 +32,10 @@ class AvisosCorridaState extends State<AvisosCorrida>
   bool? gps, notifications;
   bool busy = false;
   int revision = 0;
+  final _painel = ValueNotifier<int>(0);
+  bool _painelAberto = false;
+  motion.ActivityPermission? _movimento;
+  bool _notificacaoSolicitada = false;
   bool? lastAvailable;
   StreamSubscription<ServiceStatus>? _alteracoesGps;
   @override
@@ -41,6 +56,7 @@ class AvisosCorridaState extends State<AvisosCorrida>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_alteracoesGps?.cancel());
+    _painel.dispose();
     super.dispose();
   }
 
@@ -74,11 +90,24 @@ class AvisosCorridaState extends State<AvisosCorrida>
         if (mounted && rev == revision && n != notifications) {
           setState(() => notifications = n);
         }
+      } else if (widget.usarPainel && service.ios && ServicoPush.configurado) {
+        final n = await ServicoPush.estaAtivo();
+        if (mounted && rev == revision) setState(() => notifications = n);
+      }
+      if (widget.usarPainel && (service.android || service.ios)) {
+        try {
+          final estado = await service.estadoMovimento();
+          if (mounted && rev == revision) _movimento = estado;
+        } catch (_) {
+          // Os sensores de movimento são opcionais.
+        }
       }
     } catch (_) {
       if (mounted && rev == revision) {
         mensagem('Não foi possível verificar o GPS. Tente novamente.');
       }
+    } finally {
+      if (mounted) _painel.value++;
     }
   }
 
@@ -91,6 +120,7 @@ class AvisosCorridaState extends State<AvisosCorrida>
   Future<void> executar(Future<void> Function() action) async {
     if (busy) return;
     setState(() => busy = true);
+    _painel.value++;
     try {
       await action();
       await verificar();
@@ -99,7 +129,10 @@ class AvisosCorridaState extends State<AvisosCorrida>
         'Não foi possível abrir os ajustes. Confira as permissões do Strider no aparelho.',
       );
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() => busy = false);
+        _painel.value++;
+      }
     }
   }
 
@@ -218,6 +251,167 @@ class AvisosCorridaState extends State<AvisosCorrida>
     );
   }
 
+  Future<bool> preparar() async {
+    if (_painelAberto) return false;
+    _painelAberto = true;
+    try {
+      await verificar();
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return false;
+      return await showModalBottomSheet<bool>(
+            context: context,
+            showDragHandle: true,
+            isScrollControlled: true,
+            builder: (sheet) => SafeArea(
+              child: ListenableBuilder(
+                listenable: _painel,
+                builder: (context, _) => SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextoStrider(
+                        'Preparar a corrida',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 14),
+                      _permissao(
+                        Icons.location_on_outlined,
+                        'Localização · necessária',
+                        'Registra rota, distância e ritmo durante a corrida, inclusive com a tela bloqueada. Para medir melhor, permita localização precisa.',
+                        lastAvailable == true,
+                        gps == false
+                            ? (service.ios
+                                  ? 'Como ativar'
+                                  : 'Ativar localização')
+                            : permission == LocationPermission.deniedForever
+                            ? 'Abrir ajustes'
+                            : 'Permitir localização',
+                        permitir,
+                      ),
+                      if (_movimento != null)
+                        _permissao(
+                          Icons.directions_run_rounded,
+                          'Movimento · opcional',
+                          'Ajuda a identificar quando você está parado ou em um veículo.',
+                          _movimento == motion.ActivityPermission.GRANTED,
+                          _movimento ==
+                                  motion.ActivityPermission.PERMANENTLY_DENIED
+                              ? 'Abrir ajustes'
+                              : 'Permitir',
+                          () => executar(() async {
+                            if (_movimento ==
+                                motion.ActivityPermission.PERMANENTLY_DENIED) {
+                              await service.abrirConfiguracoes();
+                            } else {
+                              await service.solicitarMovimento();
+                            }
+                          }),
+                        ),
+                      if (service.android ||
+                          (service.ios && ServicoPush.configurado))
+                        _permissao(
+                          Icons.notifications_none_rounded,
+                          'Notificações · opcional',
+                          service.android
+                              ? 'Mostram o aviso de corrida em andamento no Android.'
+                              : 'Receba os alertas do Strider no seu aparelho.',
+                          notifications == true,
+                          _notificacaoSolicitada ? 'Abrir ajustes' : 'Permitir',
+                          () => executar(() async {
+                            if (_notificacaoSolicitada) {
+                              if (service.android) {
+                                await service.abrirNotificacoes();
+                              } else {
+                                await service.abrirConfiguracoes();
+                              }
+                            } else if (service.android) {
+                              await service.solicitarNotificacoes();
+                              _notificacaoSolicitada = true;
+                            } else {
+                              final resultado = await ServicoPush.ativar();
+                              _notificacaoSolicitada =
+                                  resultado == ResultadoPush.permissaoNegada;
+                              if (resultado == ResultadoPush.falha) {
+                                mensagem(
+                                  'Não foi possível ativar as notificações.',
+                                );
+                              }
+                            }
+                          }),
+                        ),
+                      const SizedBox(height: 8),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: verdeStrider,
+                          foregroundColor: Colors.black,
+                        ),
+                        onPressed: lastAvailable == true && !busy
+                            ? () => Navigator.pop(sheet, true)
+                            : null,
+                        child: const TextoStrider('Continuar'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ) ??
+          false;
+    } finally {
+      _painelAberto = false;
+    }
+  }
+
+  Widget _permissao(
+    IconData icone,
+    String titulo,
+    String descricao,
+    bool concedida,
+    String acao,
+    VoidCallback onTap,
+  ) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: PremiumCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icone, color: concedida ? verdeStrider : Colors.white),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextoStrider(
+                  titulo,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          TextoStrider(
+            descricao,
+            style: const TextStyle(color: StriderUI.secondary, fontSize: 12),
+          ),
+          if (concedida)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: TextoStrider(
+                '✓ Permitido',
+                style: TextStyle(color: verdeStrider),
+              ),
+            )
+          else
+            TextButton(
+              onPressed: busy ? null : onTap,
+              child: TextoStrider(acao),
+            ),
+        ],
+      ),
+    ),
+  );
+
   Widget aviso(String text, String action, VoidCallback onTap) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
     child: Material(
@@ -245,6 +439,15 @@ class AvisosCorridaState extends State<AvisosCorrida>
   @override
   Widget build(BuildContext context) {
     if (permission == null) return const SizedBox.shrink();
+    if (widget.usarPainel) {
+      return lastAvailable == true
+          ? const SizedBox.shrink()
+          : aviso(
+              'Ative a localização para registrar sua corrida.',
+              'Preparar a corrida',
+              preparar,
+            );
+    }
     if (gps == false) {
       return aviso(
         'Ative a localização do aparelho para registrar sua corrida.',

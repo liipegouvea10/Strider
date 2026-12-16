@@ -1,3 +1,4 @@
+import 'package:strider/planilhas/modelo_planilha.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -16,7 +17,9 @@ void main() {
   testWidgets('botão no GPS alterna mapa e métricas em uma tela estreita', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'strider.preparacao_corrida.v1': true,
+    });
     final pasta = await tester.runAsync(() async {
       sqfliteFfiInit();
       databaseFactory = databaseFactoryFfi;
@@ -35,9 +38,11 @@ void main() {
     const gpsUpdates = MethodChannel(
       'flutter.baseflow.com/geolocator_service_updates',
     );
+    var permissaoGps = 0;
     messenger.setMockMethodCallHandler(gps, (call) async {
       return switch (call.method) {
-        'checkPermission' => 0,
+        'checkPermission' => permissaoGps,
+        'getCurrentPosition' => {'latitude': -22.9, 'longitude': -43.17},
         'isLocationServiceEnabled' => true,
         _ => null,
       };
@@ -94,6 +99,29 @@ void main() {
     expect(tester.getSize(painel).height, alturaComMapa);
     expect(find.text('00:00'), findsOneWidget);
     expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    permissaoGps = 2;
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: StriderUI.theme,
+          home: TelaGps(
+            iniciarGuiado: true,
+            treino: TreinoPlanilha('hoje', 1, DateTime.now(), 'Corrida leve', [
+              (nome: 'Aquecimento', segundos: 300, km: 0.0),
+            ]),
+          ),
+        ),
+      );
+      await ServicoArmazenamento.carregarTreinoEmAndamento('visitante');
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('PREPARE-SE'), findsOneWidget);
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(find.text('INICIAR CORRIDA'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.runAsync(() async {

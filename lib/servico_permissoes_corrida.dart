@@ -1,3 +1,5 @@
+import 'package:flutter_activity_recognition/flutter_activity_recognition.dart'
+    as motion;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
@@ -20,6 +22,12 @@ class PermissoesCorrida {
       (await diagnosticoAndroid())?['notifications'] as bool?;
   Future<bool?> bateriaSemOtimizacao() async =>
       (await diagnosticoAndroid())?['batteryExempt'] as bool?;
+  Future<motion.ActivityPermission> estadoMovimento() =>
+      motion.FlutterActivityRecognition.instance.checkPermission();
+
+  Future<motion.ActivityPermission> solicitarMovimento() =>
+      motion.FlutterActivityRecognition.instance.requestPermission();
+
   Future<LocationPermission> estado() => Geolocator.checkPermission();
   Future<bool> gpsAtivo() => Geolocator.isLocationServiceEnabled();
   Stream<ServiceStatus> get alteracoesGps => android || ios

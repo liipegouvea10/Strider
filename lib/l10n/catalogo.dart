@@ -1,4 +1,59 @@
 const catalogoStrider = <String, (String, String)>{
+  'Permitir localização': ('Allow location', 'Permitir ubicación'),
+  'Como ativar': ('How to enable', 'Cómo activar'),
+  'Ativar localização': ('Enable location', 'Activar ubicación'),
+  'Ative a localização para registrar sua corrida.': (
+    'Turn on location to record your run.',
+    'Activa la ubicación para registrar tu carrera.',
+  ),
+  'Escolha seu treino': ('Choose your workout', 'Elige tu entrenamiento'),
+  'Corrida livre': ('Free run', 'Carrera libre'),
+  'Abra o GPS e corra no seu ritmo.': (
+    'Open GPS and run at your own pace.',
+    'Abre el GPS y corre a tu ritmo.',
+  ),
+  'Treino de hoje': ('Today’s workout', 'Entrenamiento de hoy'),
+  'Treino com planilha': ('Training plan workout', 'Entrenamiento del plan'),
+  'Escolher planilha': ('Choose a training plan', 'Elegir un plan'),
+  'Ver agenda': ('View schedule', 'Ver calendario'),
+  'Verificando sua planilha…': (
+    'Checking your training plan…',
+    'Comprobando tu plan…',
+  ),
+  'Ver opções de acesso': ('View access options', 'Ver opciones de acceso'),
+  'Preparar a corrida': ('Get ready to run', 'Preparar la carrera'),
+  'Localização · necessária': (
+    'Location · required',
+    'Ubicación · obligatoria',
+  ),
+  'Registra rota, distância e ritmo durante a corrida, inclusive com a tela bloqueada. Para medir melhor, permita localização precisa.': (
+    'Records route, distance and pace during the run, including when the screen is locked. Allow precise location for better measurements.',
+    'Registra la ruta, la distancia y el ritmo durante la carrera, incluso con la pantalla bloqueada. Permite la ubicación precisa para mejorar las mediciones.',
+  ),
+  'Abrir ajustes': ('Open settings', 'Abrir ajustes'),
+  'Permitir': ('Allow', 'Permitir'),
+  '✓ Permitido': ('✓ Allowed', '✓ Permitido'),
+  'Movimento · opcional': ('Motion · optional', 'Movimiento · opcional'),
+  'Ajuda a identificar quando você está parado ou em um veículo.': (
+    'Helps identify when you are stationary or in a vehicle.',
+    'Ayuda a detectar si estás parado o en un vehículo.',
+  ),
+  'Notificações · opcional': (
+    'Notifications · optional',
+    'Notificaciones · opcional',
+  ),
+  'Mostram o aviso de corrida em andamento no Android.': (
+    'Show the ongoing run notification on Android.',
+    'Muestran el aviso de carrera en curso en Android.',
+  ),
+  'Receba os alertas do Strider no seu aparelho.': (
+    'Receive Strider alerts on your device.',
+    'Recibe alertas de Strider en tu dispositivo.',
+  ),
+  'Não foi possível ativar as notificações.': (
+    'Could not enable notifications.',
+    'No se pudieron activar las notificaciones.',
+  ),
   'quilômetros': ('kilometers', 'kilómetros'),
   'quilômetro': ('kilometer', 'kilómetro'),
   'Corrida em andamento': ('Run in progress', 'Carrera en curso'),

@@ -1,3 +1,5 @@
+import '../ui/cores_strider.dart';
+import '../ui/card_corrida.dart' show tempoFeed;
 import 'package:strider/l10n/texto_strider.dart';
 import '../ui/celebracao_progressao.dart';
 import '../stri/guia_strider.dart';
@@ -114,6 +116,7 @@ class _TelaDashboardState extends State<TelaDashboard>
   StreamSubscription<AuthState>? _auth;
   RealtimeChannel? _community;
   bool get _guest => _conta == 'visitante';
+  bool _escolhendoTreino = false;
   TreinoPlanilha? _proximoTreino;
   bool _consultandoPlanilhas = false;
   @override
@@ -569,13 +572,161 @@ class _TelaDashboardState extends State<TelaDashboard>
     }
   }
 
-  Future<void> _abrirPlanilhas({String? sessao}) async {
+  Future<({bool acesso, PlanoTreino? plano})> _opcoesPlanilha() async {
+    if (_guest) return (acesso: false, plano: null);
+    final servico = ServicoPlanilhas(_conta);
+    final acesso = await servico.verificarAcesso();
+    final planos = acesso ? await servico.listar() : <PlanoTreino>[];
+    return (
+      acesso: acesso,
+      plano: planos.where((p) => !p.encerrado).firstOrNull,
+    );
+  }
+
+  Future<void> _escolherTreino() async {
+    if (_escolhendoTreino || _fluxoTreino) return;
+    _escolhendoTreino = true;
+    try {
+      Map<String, dynamic>? emAndamento;
+      try {
+        emAndamento = await ServicoArmazenamento.carregarTreinoEmAndamento(
+          _conta,
+        );
+      } catch (_) {
+        // O GPS trata falhas de leitura da atividade ao abrir.
+      }
+      if (!mounted || ServicoArmazenamento.contaAtual != _conta) return;
+      if (emAndamento != null) {
+        await _gps();
+        return;
+      }
+      final opcoes = _opcoesPlanilha();
+      final escolha =
+          await showModalBottomSheet<
+            ({bool planilha, TreinoPlanilha? treino, bool agenda})
+          >(
+            context: context,
+            showDragHandle: true,
+            isScrollControlled: true,
+            builder: (sheet) => SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 22),
+                child: FutureBuilder(
+                  future: opcoes,
+                  builder: (context, snapshot) {
+                    final agora = DateTime.now();
+                    final plano = snapshot.data?.plano;
+                    final proximo = plano?.proximo(agora);
+                    final hoje =
+                        proximo != null &&
+                        diaPlanilha(proximo.data) == diaPlanilha(agora);
+                    final carregando =
+                        snapshot.connectionState != ConnectionState.done;
+                    final titulo = hoje
+                        ? 'Treino de hoje'
+                        : proximo != null
+                        ? 'Próximo treino'
+                        : 'Treino com planilha';
+                    final detalhe = proximo == null
+                        ? snapshot.data?.acesso == true
+                              ? (plano == null
+                                    ? 'Escolher planilha'
+                                    : 'Ver agenda')
+                              : 'Ver opções de acesso'
+                        : mensagemStrider(context, proximo.tipo) +
+                              (proximo.segundosPrevistos == 0
+                                  ? ''
+                                  : ' · ${tempoFeed(proximo.segundosPrevistos)}');
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextoStrider(
+                          'Escolha seu treino',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 16),
+                        PremiumCard(
+                          padding: EdgeInsets.zero,
+                          child: ListTile(
+                            leading: const Icon(
+                              Icons.directions_run_rounded,
+                              color: verdeStrider,
+                            ),
+                            title: const TextoStrider('Corrida livre'),
+                            subtitle: const TextoStrider(
+                              'Abra o GPS e corra no seu ritmo.',
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => Navigator.pop(sheet, (
+                              planilha: false,
+                              treino: null,
+                              agenda: false,
+                            )),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        PremiumCard(
+                          padding: EdgeInsets.zero,
+                          child: ListTile(
+                            leading: Icon(
+                              Icons.calendar_month_outlined,
+                              color: hoje ? verdeStrider : Colors.white,
+                            ),
+                            title: TextoStrider(titulo),
+                            subtitle: carregando
+                                ? const TextoStrider(
+                                    'Verificando sua planilha…',
+                                  )
+                                : proximo == null
+                                ? TextoStrider(detalhe)
+                                : Text(
+                                    hoje
+                                        ? detalhe
+                                        : '$detalhe · ${mensagemStrider(context, 'Ver agenda')}',
+                                  ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: carregando
+                                ? null
+                                : () => Navigator.pop(sheet, (
+                                    planilha: true,
+                                    treino: hoje ? proximo : null,
+                                    agenda: plano != null && !hoje,
+                                  )),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          );
+      if (escolha == null ||
+          !mounted ||
+          ServicoArmazenamento.contaAtual != _conta) {
+        return;
+      }
+      if (escolha.treino case final treino?) {
+        await _gps(treino: treino, iniciarGuiado: true);
+      } else if (escolha.planilha) {
+        await _abrirPlanilhas(agenda: escolha.agenda);
+      } else {
+        await _gps();
+      }
+    } finally {
+      _escolhendoTreino = false;
+    }
+  }
+
+  Future<void> _abrirPlanilhas({String? sessao, bool agenda = false}) async {
     if (!_contaObrigatoria()) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => TelaPlanilhas(
           conta: _conta,
           sessao: sessao,
+          abrirAgendaAoEntrar: agenda,
           iniciar: (treino, salvar) =>
               _gps(treino: treino, salvarTreino: salvar),
         ),
@@ -586,6 +737,7 @@ class _TelaDashboardState extends State<TelaDashboard>
 
   Future<void> _gps({
     TreinoPlanilha? treino,
+    bool iniciarGuiado = false,
     Future<void> Function(Map<String, dynamic>)? salvarTreino,
   }) async {
     if (_fluxoTreino) return;
@@ -621,7 +773,9 @@ class _TelaDashboardState extends State<TelaDashboard>
       if (!mounted) return;
       final result = await Navigator.push<Map<String, dynamic>>(
         context,
-        MaterialPageRoute(builder: (_) => TelaGps(treino: treino)),
+        MaterialPageRoute(
+          builder: (_) => TelaGps(treino: treino, iniciarGuiado: iniciarGuiado),
+        ),
       );
       if (!mounted) return;
       if (result?['idCorrida'] != null) {
@@ -1046,7 +1200,7 @@ class _TelaDashboardState extends State<TelaDashboard>
       case DestinoStri.inicio:
         _selecionarAba(0);
       case DestinoStri.corrida:
-        await _gps();
+        await _escolherTreino();
       case DestinoStri.semana:
         await abrir(DetalhesSemana(corridas: _corridas));
       case DestinoStri.atividades:
@@ -1272,7 +1426,7 @@ class _TelaDashboardState extends State<TelaDashboard>
                     ],
                   ),
                 ),
-          floatingActionButton: StriderBotaoCorrida(onPressed: _gps),
+          floatingActionButton: StriderBotaoCorrida(onPressed: _escolherTreino),
           floatingActionButtonLocation:
               FloatingActionButtonLocation.centerDocked,
           bottomNavigationBar: _guest

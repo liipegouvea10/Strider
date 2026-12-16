@@ -1,3 +1,4 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:strider/l10n/texto_strider.dart';
 import '../voz/coach_voz.dart';
 import '../planilhas/modelo_planilha.dart';
@@ -29,8 +30,9 @@ import '../ui/avisos_corrida.dart';
 import '../ui/celebracao_quilometros.dart';
 
 class TelaGps extends StatefulWidget {
-  const TelaGps({super.key, this.treino});
+  const TelaGps({super.key, this.treino, this.iniciarGuiado = false});
   final TreinoPlanilha? treino;
+  final bool iniciarGuiado;
 
   @override
   State<TelaGps> createState() => _TelaGpsState();
@@ -50,10 +52,7 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
   Future<void> _iniciarMovimento() async {
     try {
       final sensor = motion.FlutterActivityRecognition.instance;
-      var permission = await sensor.checkPermission();
-      if (permission == motion.ActivityPermission.DENIED) {
-        permission = await sensor.requestPermission();
-      }
+      final permission = await sensor.checkPermission();
       if (permission != motion.ActivityPermission.GRANTED ||
           !mounted ||
           !_emCorrida) {
@@ -243,6 +242,7 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
     } finally {
       if (mounted && _erroCheckpoint == null) {
         setState(() => _carregandoTreino = false);
+        if (!_emCorrida) unawaited(_preparacaoInicial());
       }
     }
   }
@@ -323,7 +323,46 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  Future<void> _verificarPermissoesGPS() async {
+  static const _chavePreparacao = 'strider.preparacao_corrida.v1';
+  Future<void>? _posicaoEmConsulta;
+  bool _primeiraPreparacao = false;
+
+  Future<void> _preparacaoInicial() async {
+    if (!mounted || _emCorrida) return;
+    SharedPreferences? prefs;
+    try {
+      prefs = await SharedPreferences.getInstance();
+    } catch (_) {
+      // A corrida pode continuar mesmo sem preferências locais.
+    }
+    if (!mounted || _emCorrida || ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    if (prefs?.getBool(_chavePreparacao) != true) {
+      _primeiraPreparacao = true;
+      final confirmou = await _avisos.currentState?.preparar() ?? false;
+      _primeiraPreparacao = false;
+      if (!mounted || !confirmou) return;
+      unawaited(
+        prefs
+            ?.setBool(_chavePreparacao, true)
+            .then<void>((_) {}, onError: (Object _) {}),
+      );
+    }
+    if (mounted &&
+        widget.iniciarGuiado &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      await _prepararCorrida();
+    }
+  }
+
+  Future<void> _verificarPermissoesGPS() {
+    return _posicaoEmConsulta ??= _buscarPosicaoInicial().whenComplete(() {
+      _posicaoEmConsulta = null;
+    });
+  }
+
+  Future<void> _buscarPosicaoInicial() async {
     if (_buscandoGps || _emCorrida) return;
     final consulta = ++_consultaGps;
     setState(() {
@@ -365,16 +404,21 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
 
   bool _preparandoCorrida = false;
   Future<void> _prepararCorrida() async {
-    if (_preparandoCorrida || _carregandoTreino || _buscandoGps || _emCorrida) {
+    if (_preparandoCorrida ||
+        _carregandoTreino ||
+        _primeiraPreparacao ||
+        _emCorrida) {
       return;
     }
     setState(() => _preparandoCorrida = true);
     try {
-      if (!_gpsPronto) {
-        final disponivel = await _avisos.currentState?.recuperarParaIniciar();
-        if (mounted && disponivel == true) await _verificarPermissoesGPS();
+      final avisos = _avisos.currentState;
+      if (avisos?.lastAvailable != true && await avisos?.preparar() != true) {
         return;
       }
+      if (!mounted) return;
+      if (!_gpsPronto) await _verificarPermissoesGPS();
+      if (!mounted || !_gpsPronto || avisos?.lastAvailable != true) return;
       final iniciar = await showDialog<bool>(
         context: context,
         barrierDismissible: false,
@@ -864,7 +908,9 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
                         const BotaoCoachVoz(),
                         IconButton(
                           tooltip: mensagemStrider(context, 'Acompanhamento'),
-                          onPressed: () => _avisos.currentState?.configurar(),
+                          onPressed: () => _emCorrida
+                              ? _avisos.currentState?.configurar()
+                              : _avisos.currentState?.preparar(),
                           icon: const Icon(Icons.tune, color: Colors.white70),
                         ),
                       ],
@@ -872,6 +918,7 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
                     const SizedBox(height: 12),
                     AvisosCorrida(
                       key: _avisos,
+                      usarPainel: true,
                       onLocalizacao: (ready) {
                         if (!mounted) return;
                         if (!ready) {
