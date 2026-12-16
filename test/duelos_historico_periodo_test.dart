@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:strider/telas/historico_duelos.dart';
 import 'package:strider/telas/detalhes_semana.dart';
 import 'package:strider/ui/avatar_ampliado.dart';
+import 'package:strider/ui/barra_comparativa_duelo.dart';
+import 'package:strider/ui/cores_strider.dart';
 import 'package:strider/ui/strider_ui.dart';
 import 'package:strider/ui/botao_seguir.dart';
 import 'feed_amigos_test.dart' show FakeFeed;
@@ -26,6 +28,9 @@ Map<String, dynamic> dueloTeste() => {
 };
 
 class HistoricoFake extends FakeFeed {
+  HistoricoFake({this.viewerSide = 0, this.ativo = false});
+  final int viewerSide;
+  final bool ativo;
   final calls = <Map<String, dynamic>>[];
   @override
   Future<Map<String, dynamic>> pagina(
@@ -41,13 +46,19 @@ class HistoricoFake extends FakeFeed {
     }
     if (fn == 'strider_duel_progress') {
       return {
-        'duel': dueloTeste(),
+        'duel': ativo
+            ? {
+                ...dueloTeste(),
+                'status': 'active',
+                'ends_at': '2099-01-01T00:00:00Z',
+              }
+            : dueloTeste(),
         'metrics': [
           {'side': 0, 'km': 3, 'seconds': 900, 'kcal': 200, 'runs': 1},
           {'side': 1, 'km': 2, 'seconds': 660, 'kcal': null, 'runs': 1},
         ],
         'runs': [],
-        'viewer_side': 0,
+        'viewer_side': viewerSide,
       };
     }
     return super.pagina(fn, params);
@@ -55,6 +66,79 @@ class HistoricoFake extends FakeFeed {
 }
 
 void main() {
+  for (final lado in [0, 1]) {
+    testWidgets('duelo ativo coloca a conta do lado esquerdo: lado $lado', (
+      t,
+    ) async {
+      final service = HistoricoFake(viewerSide: lado, ativo: true);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: StriderUI.theme,
+          home: AcompanharDuelo(id: 'duel-1', service: service),
+        ),
+      );
+      await t.pumpAndSettle();
+      final barra = find.byType(BarraComparativaDuelo);
+      expect(barra, findsOneWidget);
+      expect(
+        t.getCenter(find.text('Felipe')).dx < t.getCenter(find.text('Ana')).dx,
+        lado == 0,
+      );
+      final esquerdo = find.byKey(const ValueKey('barra-duelo-esquerda'));
+      expect(
+        t.getSize(esquerdo).width,
+        closeTo(t.getSize(barra).width * (lado == 0 ? .6 : .4), .01),
+      );
+      final fundo =
+          t.widget<DecoratedBox>(esquerdo).decoration as BoxDecoration;
+      expect(fundo.gradient == gradienteVerde, lado == 0);
+      expect(
+        find.text(
+          lado == 0 ? 'Você lidera por 1,00 km' : 'Você está 1,00 km atrás',
+        ),
+        findsOneWidget,
+      );
+      final metricaEsquerda = find.text(lado == 0 ? '3.00 km' : '2.00 km');
+      final metricaDireita = find.text(lado == 0 ? '2.00 km' : '3.00 km');
+      expect(
+        t.getCenter(metricaEsquerda).dx,
+        lessThan(t.getCenter(metricaDireita).dx),
+      );
+      await t.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('barra muda de liderança e volta ao meio no empate', (t) async {
+    Future<void> placar(num a, num b) async {
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: BarraComparativaDuelo(
+              distanciaEsquerda: a,
+              distanciaDireita: b,
+              nomeEsquerda: 'Felipe',
+              nomeDireita: 'Ana',
+              participante: true,
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+    }
+
+    final barra = find.byType(BarraComparativaDuelo);
+    final esquerdo = find.byKey(const ValueKey('barra-duelo-esquerda'));
+    await placar(0, 0);
+    expect(find.text('Aguardando a primeira corrida'), findsOneWidget);
+    expect(t.getSize(esquerdo).width, t.getSize(barra).width / 2);
+    await placar(8, 5);
+    expect(t.getSize(esquerdo).width, greaterThan(t.getSize(barra).width / 2));
+    await placar(8, 8);
+    expect(find.text('Duelo empatado'), findsOneWidget);
+    expect(t.getSize(esquerdo).width, t.getSize(barra).width / 2);
+    await placar(8, 10);
+    expect(t.getSize(esquerdo).width, lessThan(t.getSize(barra).width / 2));
+  });
   test(
     'resultado usa a perspectiva do corredor e não inventa dados ausentes',
     () {

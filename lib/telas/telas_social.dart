@@ -685,7 +685,13 @@ class _TelaDueloState extends State<TelaDuelo> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      ArenaDueloCard(duelo: d),
+                      ArenaDueloCard(
+                        duelo: d,
+                        ladoDaConta: ladoDaContaNoDuelo(
+                          d,
+                          ServicoSocial.instance.uid,
+                        ),
+                      ),
                       const SizedBox(height: 16),
                       Text(
                         '${modalidadeDuelo(d['period'])} • Maior distância vence',

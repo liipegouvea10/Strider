@@ -1,8 +1,8 @@
 import 'package:strider/l10n/texto_strider.dart';
 import '../ui/atalho_perfil_quadrado.dart';
 import '../ui/cronometro_duelo.dart';
+import '../ui/barra_comparativa_duelo.dart';
 import 'dart:async';
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import '../servico_feed.dart';
@@ -12,6 +12,13 @@ import '../ui/feedback_strider.dart';
 import '../ui/strider_ui.dart';
 import '../social/tela_criar_post.dart';
 import 'tela_feed.dart';
+
+int? ladoDaContaNoDuelo(Map<String, dynamic> duelo, String? conta) {
+  if (conta == null) return null;
+  if (duelo['creator_id'] == conta) return 0;
+  if ((duelo['opponent_id'] ?? duelo['invited_user']) == conta) return 1;
+  return null;
+}
 
 Future<(int, int, int)> totaisHistoricoDuelos(
   ServicoFeed service,
@@ -190,10 +197,12 @@ class ArenaDueloCard extends StatelessWidget {
     required this.duelo,
     this.compacto = false,
     this.winner,
+    this.ladoDaConta,
   });
   final Map<String, dynamic> duelo;
   final bool compacto;
   final int? winner;
+  final int? ladoDaConta;
   Widget corredor(BuildContext context, int side) {
     final p = Map<String, dynamic>.from(
       duelo[side == 0 ? 'creator_card' : 'opponent_card'] as Map? ?? {},
@@ -254,6 +263,11 @@ class ArenaDueloCard extends StatelessWidget {
               fontSize: compacto ? 13 : 17,
             ),
           ),
+          if (ladoDaConta == side)
+            const TextoStrider(
+              'Seu lado',
+              style: TextStyle(color: StriderUI.activeText, fontSize: 11),
+            ),
           if (p.isNotEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 5),
@@ -297,7 +311,7 @@ class ArenaDueloCard extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.center,
     children: [
-      corredor(context, 0),
+      corredor(context, ladoDaConta == 1 ? 1 : 0),
       const Padding(
         padding: EdgeInsets.symmetric(horizontal: 8),
         child: Text(
@@ -311,7 +325,7 @@ class ArenaDueloCard extends StatelessWidget {
           ),
         ),
       ),
-      corredor(context, 1),
+      corredor(context, ladoDaConta == 1 ? 0 : 1),
     ],
   );
 }
@@ -740,26 +754,22 @@ class _AcompanharDueloState extends State<AcompanharDuelo> {
         ? null
         : Map<String, dynamic>.from(data!['duel'] as Map);
     final finalizado = d != null && ['finished', 'draw'].contains(d['status']);
-    final focus = widget.focusUser ?? service.owner;
+    final ladoCadastrado = data?['viewer_side'];
+    final ladoDaConta = d == null
+        ? null
+        : ladoCadastrado == 0 || ladoCadastrado == 1
+        ? (ladoCadastrado as num).toInt()
+        : ladoDaContaNoDuelo(d, service.owner);
     final side = d == null
         ? null
-        : d['creator_id'] == focus
-        ? 0
-        : d['opponent_id'] == focus
-        ? 1
-        : widget.focusSide ?? data!['viewer_side'] as int?;
+        : widget.focusUser == null
+        ? ladoDaConta
+        : widget.focusSide ?? ladoDaContaNoDuelo(d, widget.focusUser);
+    final esquerda = ladoDaConta == 1 ? 1 : 0;
+    final direita = 1 - esquerda;
     final metrics = (data?['metrics'] as List? ?? [])
         .map((v) => Map<String, dynamic>.from(v as Map))
         .toList();
-    final maxKm = d == null
-        ? 1.0
-        : math.max(
-            1.0,
-            math.max(
-              (d['score_a'] as num).toDouble(),
-              (d['score_b'] as num).toDouble(),
-            ),
-          );
     return Scaffold(
       appBar: AppBar(
         title: Text(finalizado ? 'Resultado do Duelo' : 'Acompanhar Duelo'),
@@ -821,6 +831,7 @@ class _AcompanharDueloState extends State<AcompanharDuelo> {
                         ArenaDueloCard(
                           duelo: d,
                           winner: finalizado ? d['winner_side'] as int? : null,
+                          ladoDaConta: ladoDaConta,
                         ),
                         const SizedBox(height: 16),
                         Text(
@@ -829,19 +840,21 @@ class _AcompanharDueloState extends State<AcompanharDuelo> {
                         ),
                         if (!finalizado) ...[
                           const SizedBox(height: 12),
-                          for (final i in [0, 1])
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 6),
-                              child: ProgressoRelevo(
-                                value:
-                                    (d[i == 0 ? 'score_a' : 'score_b'] as num)
-                                        .toDouble() /
-                                    maxKm,
-                                label: i == 0
-                                    ? d['creator_name']
-                                    : d['opponent_name'],
-                              ),
-                            ),
+                          BarraComparativaDuelo(
+                            distanciaEsquerda:
+                                d[esquerda == 0 ? 'score_a' : 'score_b']
+                                    as num? ??
+                                0,
+                            distanciaDireita:
+                                d[direita == 0 ? 'score_a' : 'score_b']
+                                    as num? ??
+                                0,
+                            nomeEsquerda:
+                                '${d[esquerda == 0 ? 'creator_name' : 'opponent_name'] ?? '—'}',
+                            nomeDireita:
+                                '${d[direita == 0 ? 'creator_name' : 'opponent_name'] ?? '—'}',
+                            participante: ladoDaConta != null,
+                          ),
                         ],
                       ],
                     ),
@@ -873,7 +886,7 @@ class _AcompanharDueloState extends State<AcompanharDuelo> {
                                 const SizedBox(height: 4),
                                 Row(
                                   children: [
-                                    for (final i in [0, 1])
+                                    for (final i in [esquerda, direita])
                                       Expanded(
                                         child: Text(
                                           metricText(field, i, d, metrics),

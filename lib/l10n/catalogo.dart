@@ -1498,4 +1498,16 @@ const catalogoStrider = <String, (String, String)>{
   'Derrotas': ('Losses', 'Derrotas'),
   'Empates': ('Draws', 'Empates'),
   'Resultados em duelos': ('Duel results', 'Resultados de duelos'),
+  'Seu lado': ('Your side', 'Tu lado'),
+  'Aguardando a primeira corrida': (
+    'Waiting for the first run',
+    'Esperando la primera carrera',
+  ),
+  'Duelo empatado': ('Duel tied', 'Duelo empatado'),
+  '{nome} lidera por {km} km': (
+    '{nome} leads by {km} km',
+    '{nome} lidera por {km} km',
+  ),
+  'Você lidera por {km} km': ('You lead by {km} km', 'Lideras por {km} km'),
+  'Você está {km} km atrás': ('You trail by {km} km', 'Vas {km} km por detrás'),
 };
