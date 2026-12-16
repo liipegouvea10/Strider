@@ -26,7 +26,9 @@ workflows:
         IOS_BUNDLE_ID: com.felipegouvea.strider
     scripts:
       - name: Preparar configurações iOS
-        script: python3 scripts/ci/preparar_ios.py
+        script: |
+          python3 scripts/ci/test_ios_launch.py
+          python3 scripts/ci/preparar_ios.py
       - name: Instalar dependências
         script: flutter pub get
       - name: Compilar iOS sem assinatura
@@ -61,7 +63,9 @@ workflows:
         bundle_identifier: com.felipegouvea.strider
     scripts:
       - name: Preparar configurações iOS
-        script: python3 scripts/ci/preparar_ios.py
+        script: |
+          python3 scripts/ci/test_ios_launch.py
+          python3 scripts/ci/preparar_ios.py
       - name: Instalar dependências
         script: flutter pub get
       - name: Aplicar os perfis do aplicativo e da Live Activity
