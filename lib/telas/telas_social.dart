@@ -452,7 +452,8 @@ class _TelaCriarDueloState extends State<TelaCriarDuelo> {
             padding: const EdgeInsets.only(top: 12),
             child: AvisoDuelo(_erroCriacao!),
           ),
-        if (_clan == null)
+        if (_clan == null) ...[
+          const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: _busy
                 ? null
@@ -478,6 +479,7 @@ class _TelaCriarDueloState extends State<TelaCriarDuelo> {
             icon: const Icon(Icons.person_add_alt_1),
             label: const TextoStrider('CONVIDAR SEGUIDOR'),
           ),
+        ],
       ],
     ),
   );

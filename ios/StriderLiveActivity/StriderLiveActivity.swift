@@ -28,6 +28,7 @@ struct RunClock: View {
 @available(iOSApplicationExtension 16.2, *)
 struct StriderLiveActivity: Widget {
     private let accent = Color.white
+    private let brandGreen = Color(red: 32.0 / 255, green: 217.0 / 255, blue: 120.0 / 255)
 
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: StriderRunAttributes.self) { context in
@@ -110,9 +111,11 @@ struct StriderLiveActivity: Widget {
 
     private func logo(size: CGFloat) -> some View {
         Image("StriderLogo")
+            .renderingMode(.template)
             .resizable()
             .scaledToFit()
             .frame(width: size, height: size)
+            .foregroundStyle(brandGreen)
             .accessibilityLabel("Strider")
     }
 

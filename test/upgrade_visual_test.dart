@@ -33,6 +33,13 @@ void main() {
     );
     expect(find.text('MOEDAS VIRTUAIS EM JOGO'), findsNothing);
     expect(find.byType(ChoiceChip), findsNWidgets(4));
+    final publicar = find.widgetWithText(FilledButton, 'PUBLICAR NA ARENA');
+    final convidar = find.widgetWithText(OutlinedButton, 'CONVIDAR SEGUIDOR');
+    await tester.ensureVisible(convidar);
+    expect(
+      tester.getTopLeft(convidar).dy - tester.getBottomLeft(publicar).dy,
+      closeTo(12, 0.01),
+    );
     expect(tester.takeException(), isNull);
   });
   testWidgets(
