@@ -293,7 +293,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.widgetWithText(ListTile, 'Ana'),
-        matching: find.text('✓ Seguindo'),
+        matching: find.text('Seguindo'),
       ),
     );
     await tester.pumpAndSettle();

@@ -464,7 +464,7 @@ class _TelaAmigosState extends State<TelaAmigos> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(
+      title: TextoStrider(
         widget.selecionarCorredor
             ? 'Selecionar corredor'
             : seletor
@@ -474,7 +474,7 @@ class _TelaAmigosState extends State<TelaAmigos> {
       actions: [
         if (!seletor && !widget.selecionarCorredor && widget.perfil == null)
           IconButton(
-            tooltip: 'Encontrar contatos',
+            tooltip: mensagemStrider(context, 'Encontrar contatos'),
             icon: const Icon(Icons.contacts_outlined),
             onPressed: () => Navigator.push(
               context,
@@ -516,16 +516,18 @@ class _TelaAmigosState extends State<TelaAmigos> {
                 ),
             ],
           ),
+          const SizedBox(height: 10),
           TextField(
             controller: busca,
             maxLength: 80,
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
-              hintText: 'Buscar corredor',
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
+              hintText: mensagemStrider(context, 'Buscar corredor'),
               counterText: '',
             ),
             onChanged: (_) => agendar(),
           ),
+          const SizedBox(height: 14),
           if (_conviteClan) ...[
             LotacaoClanTexto(clan: _clanCapacity, compacto: true),
             if (LotacaoClan.fromMap(_clanCapacity).cheio)
@@ -565,113 +567,87 @@ class _TelaAmigosState extends State<TelaAmigos> {
             const ListTile(title: TextoStrider('Nenhum corredor encontrado.')),
           for (final p in pessoas)
             Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: PremiumCard(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 4,
-                ),
-                child: Column(
-                  children: [
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: StriderAvatar(
-                        avatar: p['avatar'],
-                        frameId: p['frame'],
-                        prestigio: p['prestige'] ?? 0,
-                        radius: 20,
-                      ),
-                      title: Text(p['name']),
-                      onTap: () async {
-                        if (widget.selecionarCorredor) {
-                          await acao(p);
-                          return;
-                        }
-                        await Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) =>
-                                PerfilCorredor(id: p['id'], service: service),
-                          ),
-                        );
-                        if (mounted) load();
-                      },
-                      trailing: p['id'] == service.owner
+              padding: const EdgeInsets.only(bottom: 10),
+              child: ContornosDestacados(
+                child: PremiumCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 4,
+                  ),
+                  accent: const Color(0xFF585858),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final acoes = p['id'] == service.owner
                           ? null
-                          : Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (!seletor && !widget.selecionarCorredor)
-                                  Tooltip(
-                                    message: 'Desafiar ${p['name']}',
-                                    child: SizedBox(
-                                      width: 44,
-                                      height: 44,
-                                      child: BotaoRelevo(
-                                        compacto: true,
-                                        child: const Icon(
-                                          Icons.bolt,
-                                          color: StriderUI.emphasis,
-                                          size: 20,
-                                        ),
-                                        onTap: () => desafiarCorredor(
-                                          context,
-                                          id: p['id'],
-                                          nome: p['name'],
-                                          service: service,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                const SizedBox(width: 6),
-                                if (seletor || widget.selecionarCorredor)
-                                  OutlinedButton(
-                                    onPressed:
-                                        _membrosClan.contains(p['id']) ||
-                                            !_podeConvidarClan ||
-                                            ocupados.contains(p['id']) ||
-                                            enviados.contains(p['id'])
-                                        ? null
-                                        : () => acao(p),
-                                    child: Text(
-                                      _conviteClan &&
-                                              _membrosClan.contains(p['id'])
-                                          ? 'Já integrante'
-                                          : enviados.contains(p['id'])
-                                          ? (_conviteClan
-                                                ? '✓ Convite Enviado'
-                                                : 'Enviado')
-                                          : 'Convidar',
-                                    ),
-                                  )
-                                else
-                                  BotaoSeguir(
-                                    following: p['following'] == true,
-                                    onTap: ocupados.contains(p['id'])
-                                        ? null
-                                        : () => acao(p),
-                                  ),
-                              ],
+                          : _acoesCorredor(p);
+                      final cabeNaLinha =
+                          constraints.maxWidth >= 278 &&
+                          MediaQuery.textScalerOf(context).scale(12) <= 16;
+                      return Column(
+                        children: [
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            horizontalTitleGap: 10,
+                            minLeadingWidth: 40,
+                            titleAlignment: ListTileTitleAlignment.center,
+                            leading: StriderAvatar(
+                              avatar: p['avatar'],
+                              frameId: p['frame'],
+                              prestigio: p['prestige'] ?? 0,
+                              radius: 20,
                             ),
-                    ),
-                    if (_canInviteClan &&
-                        !seletor &&
-                        !widget.selecionarCorredor &&
-                        p['id'] != service.owner)
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton.icon(
-                          onPressed: () => convidarParaClan(
-                            context,
-                            id: p['id'],
-                            nome: p['name'],
-                            service: service,
+                            title: Text(
+                              p['name'],
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            onTap: () async {
+                              if (widget.selecionarCorredor) {
+                                await acao(p);
+                                return;
+                              }
+                              await Navigator.push(
+                                context,
+                                MaterialPageRoute<void>(
+                                  builder: (_) => PerfilCorredor(
+                                    id: p['id'],
+                                    service: service,
+                                  ),
+                                ),
+                              );
+                              if (mounted) load();
+                            },
+                            trailing: cabeNaLinha ? acoes : null,
                           ),
-                          icon: const Icon(Icons.shield_outlined, size: 17),
-                          label: const TextoStrider('Convidar para Clã'),
-                        ),
-                      ),
-                  ],
+                          if (!cabeNaLinha && acoes != null)
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: acoes,
+                            ),
+                          if (_canInviteClan &&
+                              !seletor &&
+                              !widget.selecionarCorredor &&
+                              p['id'] != service.owner)
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton.icon(
+                                onPressed: () => convidarParaClan(
+                                  context,
+                                  id: p['id'],
+                                  nome: p['name'],
+                                  service: service,
+                                ),
+                                icon: const Icon(
+                                  Icons.shield_outlined,
+                                  size: 17,
+                                ),
+                                label: const TextoStrider('Convidar para Clã'),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
@@ -684,6 +660,60 @@ class _TelaAmigosState extends State<TelaAmigos> {
       ),
     ),
   );
+
+  Widget _acoesCorredor(Map<String, dynamic> p) {
+    final id = p['id'] as String;
+    if (seletor || widget.selecionarCorredor) {
+      return OutlinedButton(
+        onPressed:
+            _membrosClan.contains(id) ||
+                !_podeConvidarClan ||
+                ocupados.contains(id) ||
+                enviados.contains(id)
+            ? null
+            : () => acao(p),
+        child: TextoStrider(
+          _conviteClan && _membrosClan.contains(id)
+              ? 'Já integrante'
+              : enviados.contains(id)
+              ? (_conviteClan ? '✓ Convite Enviado' : 'Enviado')
+              : 'Convidar',
+        ),
+      );
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: mensagemStrider(context, 'Desafiar {name}', {
+            'name': p['name'],
+          }),
+          icon: const Icon(Icons.bolt, color: StriderUI.emphasis, size: 20),
+          onPressed: () => desafiarCorredor(
+            context,
+            id: id,
+            nome: p['name'],
+            service: service,
+          ),
+        ),
+        const SizedBox(width: 4),
+        SizedBox(
+          width: (MediaQuery.textScalerOf(context).scale(12) * 5.6 + 35).clamp(
+            102.0,
+            160.0,
+          ),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: BotaoSeguir(
+              discreto: true,
+              following: p['following'] == true,
+              onTap: ocupados.contains(id) ? null : () => acao(p),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class HistoricoPublico extends StatefulWidget {

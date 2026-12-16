@@ -25,10 +25,10 @@ class DestaquesConquistas extends StatelessWidget {
               child: Row(
                 children: [
                   if (item['frame'] is String)
-                    Image.asset(
-                      EstiloMoldura.obter(item['frame']).asset,
-                      width: 54,
-                      height: 54,
+                    MolduraPremium(
+                      id: item['frame'],
+                      radius: 27,
+                      child: const Icon(Icons.directions_run, size: 22),
                     )
                   else
                     const TrofeuPremium(unlocked: true, size: 54),

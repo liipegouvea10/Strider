@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'telas/tela_splash.dart';
 import 'ui/strider_ui.dart';
 import 'ui/idioma_strider.dart';
+import 'ui/moldura_premium.dart';
 import 'l10n/texto_strider.dart';
 import 'servico_armazenamento.dart';
 import 'repositorio_sincronizacao.dart';
@@ -38,7 +39,8 @@ Future<void> main() async {
       Supabase.instance.client.auth.currentUser?.id;
   ServicoArmazenamento.remoto = RepositorioSupabase(Supabase.instance.client);
   await IdiomaStrider.carregar();
-  runApp(const SincronizacaoApp(child: MyApp()));
+  await PreferenciaMovimentoMolduras.carregar();
+  runApp(const SincronizacaoApp(child: AmbienteMolduras(child: MyApp())));
   ConvitesStrider.iniciar();
   ServicoPush.iniciar();
 }

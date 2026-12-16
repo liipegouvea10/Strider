@@ -32,10 +32,10 @@ class _CelebracaoTrofeusState extends State<CelebracaoTrofeus> {
             SurgirStrider(
               key: ValueKey(item['id']),
               child: item['frame'] is String
-                  ? Image.asset(
-                      EstiloMoldura.obter(item['frame']).asset,
-                      width: 100,
-                      height: 100,
+                  ? MolduraPremium(
+                      id: item['frame'],
+                      radius: 50,
+                      child: const Icon(Icons.directions_run, size: 33),
                     )
                   : const TrofeuPremium(unlocked: true, size: 100),
             ),

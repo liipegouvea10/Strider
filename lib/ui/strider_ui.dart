@@ -600,7 +600,7 @@ class StriderAvatar extends StatelessWidget {
             child: IgnorePointer(
               child: SeloPrestigio3D(
                 nivel: prestigio,
-                tamanho: (radius * .46).clamp(20.0, 36.0),
+                tamanho: (radius * .50).clamp(12.0, 36.0),
               ),
             ),
           )

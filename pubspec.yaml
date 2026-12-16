@@ -52,7 +52,6 @@ dev_dependencies:
 
 flutter:
   assets:
-    - assets/frames/
     - assets/trofeus/
     - assets/progressao/
     - assets/stri/
