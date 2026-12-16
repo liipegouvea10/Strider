@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
+import '../lib/ui/cores_strider.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -17,7 +18,7 @@ void main() {
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
       if (!adaptive) {
-        canvas.drawColor(const Color(0xFF0B0F0E), BlendMode.src);
+        canvas.drawColor(const Color(0xFF111111), BlendMode.src);
       }
       final side = size * (adaptive ? .625 : .76);
       canvas.translate((size - side) / 2, (size - side) / 2);
@@ -25,7 +26,9 @@ void main() {
         runner,
         Rect.fromLTWH(0, 0, runner.width.toDouble(), runner.height.toDouble()),
         Rect.fromLTWH(0, 0, side, side),
-        Paint()..filterQuality = FilterQuality.high,
+        Paint()
+          ..filterQuality = FilterQuality.high
+          ..colorFilter = const ColorFilter.mode(verdeStrider, BlendMode.modulate),
       );
       final picture = recorder.endRecording();
       final image = await picture.toImage(size, size);
