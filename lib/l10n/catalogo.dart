@@ -1476,4 +1476,13 @@ const catalogoStrider = <String, (String, String)>{
     'Tiempo medio por actividad',
   ),
   'Escolher intervalo': ('Choose date range', 'Elegir intervalo'),
+  'Pacote adquirido. Escolha sua moldura no inventário do perfil.': (
+    'Pack purchased. Choose your frame in your profile inventory.',
+    'Paquete adquirido. Elige tu marco en el inventario del perfil.',
+  ),
+  'Disponível no inventário': (
+    'Available in inventory',
+    'Disponible en el inventario',
+  ),
+  'Incluída no pacote': ('Included in the pack', 'Incluido en el paquete'),
 };

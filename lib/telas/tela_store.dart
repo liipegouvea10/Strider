@@ -26,12 +26,6 @@ class TelaStore extends StatelessWidget {
             '6 exclusivas · Compra única',
             const TelaMolduras(exclusivas: true),
           ),
-          (
-            Icons.flag_outlined,
-            'Molduras de Conquista',
-            'Desbloqueie por distância',
-            const TelaMolduras(),
-          ),
         ])
           Padding(
             padding: const EdgeInsets.only(bottom: 14),

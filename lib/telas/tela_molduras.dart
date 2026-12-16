@@ -6,6 +6,15 @@ import '../servico_social.dart';
 import '../ui/moldura_premium.dart';
 import '../ui/strider_ui.dart';
 
+Iterable<EstiloMoldura> moldurasDaTela({
+  required bool inventario,
+  required bool exclusivas,
+  required num km,
+  required bool pacote,
+}) => EstiloMoldura.catalogo.where(
+  (m) => inventario ? m.liberada(km, pacote) : m.exclusiva == exclusivas,
+);
+
 class TelaMolduras extends StatefulWidget {
   const TelaMolduras({
     super.key,
@@ -46,6 +55,7 @@ class _TelaMoldurasState extends State<TelaMolduras> {
       );
       if (!mounted || ServicoArmazenamento.contaAtual != conta) return;
       setState(() => pacote = autorizado == true);
+      if (widget.somenteInventario) return;
       final valor = await gateway.precoPacote();
       if (!mounted || ServicoArmazenamento.contaAtual != conta) return;
       setState(() => preco = valor);
@@ -103,19 +113,28 @@ class _TelaMoldurasState extends State<TelaMolduras> {
   Widget build(BuildContext context) {
     final km = (dados['kmTotal'] as num?) ?? 0;
     final atual = EstiloMoldura.obter(dados['molduraEquipada']).id;
+    final vitrine = widget.exclusivas && !widget.somenteInventario;
     final itens = <Widget>[
-      Wrap(
-        spacing: 8,
-        children: [
-          for (final tipo in [false, true])
-            ChoiceChip(
-              label: Text(tipo ? 'Pacote Exclusivo' : 'Conquistas por Km'),
-              selected: exclusivas == tipo,
-              onSelected: (_) => setState(() => exclusivas = tipo),
-            ),
-        ],
-      ),
-      if (exclusivas && !pacote) ...[
+      if (!widget.somenteInventario && !vitrine)
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final tipo in [false, true])
+              ChoiceChip(
+                label: Text(tipo ? 'Pacote Exclusivo' : 'Conquistas por Km'),
+                selected: exclusivas == tipo,
+                onSelected: (_) => setState(() => exclusivas = tipo),
+              ),
+          ],
+        ),
+      if (vitrine && pacote)
+        const Padding(
+          padding: EdgeInsets.only(bottom: 16),
+          child: TextoStrider(
+            'Pacote adquirido. Escolha sua moldura no inventário do perfil.',
+          ),
+        ),
+      if (exclusivas && !pacote && !widget.somenteInventario) ...[
         FilledButton(
           onPressed: busy || preco == null
               ? null
@@ -156,8 +175,11 @@ class _TelaMoldurasState extends State<TelaMolduras> {
           ),
       ],
       if (mensagem != null) Text(mensagem!),
-      for (final m in EstiloMoldura.catalogo.where(
-        (e) => e.exclusiva == exclusivas,
+      for (final m in moldurasDaTela(
+        inventario: widget.somenteInventario,
+        exclusivas: exclusivas,
+        km: km,
+        pacote: pacote,
       ))
         ListTile(
           contentPadding: EdgeInsets.zero,
@@ -168,7 +190,11 @@ class _TelaMoldurasState extends State<TelaMolduras> {
           ),
           title: Text(m.nome),
           subtitle: Text(
-            m.id == atual
+            vitrine
+                ? (pacote
+                      ? mensagemStrider(context, 'Disponível no inventário')
+                      : mensagemStrider(context, 'Incluída no pacote'))
+                : m.id == atual
                 ? 'Equipada'
                 : m.liberada(km, pacote)
                 ? 'Desbloqueada'
@@ -177,14 +203,16 @@ class _TelaMoldurasState extends State<TelaMolduras> {
                 : '${km.toStringAsFixed(1)} / ${m.km} km',
           ),
           trailing: Icon(
-            m.id == atual
+            vitrine
+                ? (pacote ? Icons.check_circle_outline : Icons.auto_awesome)
+                : m.id == atual
                 ? Icons.check_circle
                 : m.liberada(km, pacote)
                 ? Icons.radio_button_unchecked
                 : Icons.lock_outline,
             color: m.id == atual ? StriderUI.activeText : null,
           ),
-          onTap: busy || dados.isEmpty || !m.liberada(km, pacote)
+          onTap: vitrine || busy || dados.isEmpty || !m.liberada(km, pacote)
               ? null
               : () => acao(() => equipar(m)),
         ),
@@ -196,7 +224,15 @@ class _TelaMoldurasState extends State<TelaMolduras> {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: const TextoStrider('Molduras de perfil')),
+      appBar: AppBar(
+        title: TextoStrider(
+          widget.somenteInventario
+              ? 'Inventário de molduras'
+              : vitrine
+              ? 'Pacote de Molduras'
+              : 'Molduras de perfil',
+        ),
+      ),
       body: RefreshIndicator(
         onRefresh: carregar,
         child: ListView(padding: const EdgeInsets.all(18), children: itens),
