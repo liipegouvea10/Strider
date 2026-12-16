@@ -89,11 +89,10 @@ class _ConfiguracoesContaState extends State<ConfiguracoesConta> {
   Widget _listaCompacta(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      GrupoMinhaConta(
-        titulo: 'SUA CONTA',
-        children: [
-          const PreferenciaCoachVoz(),
-          if (widget.conectado)
+      if (widget.conectado)
+        GrupoMinhaConta(
+          titulo: 'SUA CONTA',
+          children: [
             ItemMinhaConta(
               titulo: 'Contas bloqueadas',
               icone: Icons.block_outlined,
@@ -104,8 +103,8 @@ class _ConfiguracoesContaState extends State<ConfiguracoesConta> {
                 ),
               ),
             ),
-        ],
-      ),
+          ],
+        ),
       GrupoMinhaConta(
         titulo: 'SOBRE O STRIDER',
         children: [

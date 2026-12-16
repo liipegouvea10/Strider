@@ -81,6 +81,44 @@ const catalogoStrider = <String, (String, String)>{
   'LOJA E PLANOS': ('STORE AND PLANS', 'TIENDA Y PLANES'),
   'AJUDA': ('HELP', 'AYUDA'),
   'PREFERÊNCIAS': ('PREFERENCES', 'PREFERENCIAS'),
+  'MINHAS PREFERÊNCIAS': ('MY PREFERENCES', 'MIS PREFERENCIAS'),
+  'Notificações indisponíveis neste aparelho': (
+    'Notifications unavailable on this device',
+    'Notificaciones no disponibles en este dispositivo',
+  ),
+  'Central de notificações': (
+    'Notification center',
+    'Centro de notificaciones',
+  ),
+  'Permissões do aplicativo': ('App permissions', 'Permisos de la aplicación'),
+  'Notificações ativadas neste dispositivo': (
+    'Notifications enabled on this device',
+    'Notificaciones activadas en este dispositivo',
+  ),
+  'Notificações desativadas': (
+    'Notifications off',
+    'Notificaciones desactivadas',
+  ),
+  'Notificações ativadas com sucesso!': (
+    'Notifications enabled!',
+    '¡Notificaciones activadas!',
+  ),
+  'Notificações desativadas.': (
+    'Notifications disabled.',
+    'Notificaciones desactivadas.',
+  ),
+  'As notificações estão bloqueadas. Você pode liberá-las nos ajustes do Strider.': (
+    'Notifications are blocked. You can allow them in the Strider settings.',
+    'Las notificaciones están bloqueadas. Puedes permitirlas en los ajustes de Strider.',
+  ),
+  'Não foi possível ativar as notificações. Tente novamente.': (
+    'Could not enable notifications. Try again.',
+    'No se pudieron activar las notificaciones. Inténtalo de nuevo.',
+  ),
+  'Não foi possível confirmar a desativação. Verifique a conexão.': (
+    'Could not confirm that notifications were disabled. Check your connection.',
+    'No se pudo confirmar la desactivación. Revisa tu conexión.',
+  ),
   'SUA CONTA': ('YOUR ACCOUNT', 'TU CUENTA'),
   'SOBRE O STRIDER': ('ABOUT STRIDER', 'ACERCA DE STRIDER'),
   'Histórico de corridas': ('Run history', 'Historial de carreras'),

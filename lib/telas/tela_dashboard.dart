@@ -2124,26 +2124,14 @@ class _TelaDashboardState extends State<TelaDashboard>
                         ),
                       ],
                     ),
-                    GrupoMinhaConta(
-                      titulo: 'PREFERÊNCIAS',
-                      children: [
-                        item(
-                          'Notificações',
-                          Icons.notifications_outlined,
-                          () => destino(DestinoStri.notificacoes),
+                    PreferenciasMinhaConta(
+                      conectado: !_guest,
+                      onNotificacoes: () => destino(DestinoStri.notificacoes),
+                      onDadosFisicos: () => abrir(
+                        TelaDadosFisicos(
+                          inicial: DadosFisicos.fromMap(d['fisico']),
                         ),
-                        const AcessoIdioma(semCartao: true),
-                        if (!_guest)
-                          item(
-                            'Meus dados físicos',
-                            Icons.monitor_weight_outlined,
-                            () => abrir(
-                              TelaDadosFisicos(
-                                inicial: DadosFisicos.fromMap(d['fisico']),
-                              ),
-                            ),
-                          ),
-                      ],
+                      ),
                     ),
                     ConfiguracoesConta(
                       compacto: true,

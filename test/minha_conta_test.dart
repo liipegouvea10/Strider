@@ -1,10 +1,46 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:strider/ui/configuracoes_conta.dart';
 import 'package:strider/ui/minha_conta.dart';
 import 'package:strider/ui/strider_ui.dart';
 
 void main() {
+  testWidgets(
+    'preferências na Minha conta dão acesso a idioma e à escolha de voz',
+    (t) async {
+      SharedPreferences.setMockInitialValues({'strider_coach_voz': true});
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(320, 720);
+      addTearDown(t.view.resetDevicePixelRatio);
+      addTearDown(t.view.resetPhysicalSize);
+      await t.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: PreferenciasMinhaConta(conectado: true),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('MINHAS PREFERÊNCIAS'), findsOneWidget);
+      expect(find.text('Receber notificações no celular'), findsOneWidget);
+      expect(find.text('Permissões do aplicativo'), findsOneWidget);
+      await t.tap(find.text('Coach de voz'));
+      await t.pumpAndSettle();
+      expect(
+        (await SharedPreferences.getInstance()).getBool('strider_coach_voz'),
+        isFalse,
+      );
+      await t.tap(find.text('Idioma'));
+      await t.pumpAndSettle();
+      expect(find.text('Escolha o idioma do Strider.'), findsOneWidget);
+      await t.pump(const Duration(seconds: 12));
+      expect(t.takeException(), isNull);
+    },
+  );
+
   testWidgets('Minha conta conserva confirmação de exclusão e saída', (
     t,
   ) async {

@@ -260,7 +260,7 @@ class _TelaNotificacoesState extends State<TelaNotificacoes> {
               ],
             ),
           ),
-          if (ServicoPush.configurado) const _ReceberPush(),
+          if (ServicoPush.configurado) const PreferenciaNotificacoes(),
           const SizedBox(height: 12),
           if (erro != null)
             TextButton(
@@ -365,17 +365,24 @@ class _TelaNotificacoesState extends State<TelaNotificacoes> {
   );
 }
 
-class _ReceberPush extends StatefulWidget {
-  const _ReceberPush();
+class PreferenciaNotificacoes extends StatefulWidget {
+  const PreferenciaNotificacoes({
+    super.key,
+    this.contentPadding = const EdgeInsets.symmetric(horizontal: 6),
+  });
+
+  final EdgeInsetsGeometry contentPadding;
 
   @override
-  State<_ReceberPush> createState() => _ReceberPushState();
+  State<PreferenciaNotificacoes> createState() =>
+      _PreferenciaNotificacoesState();
 }
 
-class _ReceberPushState extends State<_ReceberPush> {
+class _PreferenciaNotificacoesState extends State<PreferenciaNotificacoes> {
   late final AppLifecycleListener _ciclo;
   bool _ativo = false;
   bool _ocupado = true;
+  bool? _rotaAtual;
 
   @override
   void initState() {
@@ -386,6 +393,15 @@ class _ReceberPushState extends State<_ReceberPush> {
       },
     );
     unawaited(_sincronizar());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final atual = ModalRoute.isCurrentOf(context) ?? true;
+    final voltou = atual && _rotaAtual == false;
+    _rotaAtual = atual;
+    if (voltou && !_ocupado) unawaited(_sincronizar());
   }
 
   @override
@@ -435,10 +451,10 @@ class _ReceberPushState extends State<_ReceberPush> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(mensagem),
+          content: TextoStrider(mensagem),
           action: resultado == ResultadoPush.permissaoNegada
               ? SnackBarAction(
-                  label: 'Abrir Configurações',
+                  label: mensagemStrider(context, 'Abrir Configurações'),
                   onPressed: _abrirConfiguracoes,
                 )
               : null,
@@ -461,20 +477,20 @@ class _ReceberPushState extends State<_ReceberPush> {
 
   @override
   Widget build(BuildContext context) => SwitchListTile(
-    contentPadding: const EdgeInsets.symmetric(horizontal: 6),
-    secondary: const Icon(Icons.notifications_active_outlined),
+    contentPadding: widget.contentPadding,
+    secondary: const Icon(Icons.notifications_active_outlined, size: 23),
     title: const TextoStrider('Receber notificações no celular'),
-    subtitle: Text(
-      _ativo
+    subtitle: TextoStrider(
+      !ServicoPush.configurado
+          ? 'Notificações indisponíveis neste aparelho'
+          : _ativo
           ? 'Notificações ativadas neste dispositivo'
           : 'Notificações desativadas',
-      style: TextStyle(
-        color: _ativo ? StriderUI.activeText : Colors.white60,
-      ),
+      style: TextStyle(color: _ativo ? StriderUI.activeText : Colors.white60),
     ),
     value: _ativo,
     activeTrackColor: StriderUI.activeText,
     inactiveTrackColor: const Color(0xFF343434),
-    onChanged: _ocupado ? null : _alterar,
+    onChanged: _ocupado || !ServicoPush.configurado ? null : _alterar,
   );
 }
