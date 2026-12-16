@@ -34,6 +34,7 @@ Future<void> abrirPublicacao(
   BuildContext context,
   ServicoFeed service,
   Map<String, dynamic> post, {
+  int paginaInicial = 0,
   ValueChanged<Map<String, dynamic>>? onComentarioExcluido,
 }) async {
   try {
@@ -50,7 +51,11 @@ Future<void> abrirPublicacao(
                 service: service,
                 onComentarioExcluido: onComentarioExcluido,
               )
-            : DetalhesCorrida(dados, mapaEmPerspectiva: true),
+            : DetalhesCorrida(
+                dados,
+                mapaEmPerspectiva: true,
+                paginaInicial: paginaInicial,
+              ),
       ),
     );
   } catch (e) {
@@ -97,7 +102,10 @@ class _TelaFeedState extends State<TelaFeed> {
     } catch (_) {}
   }
 
-  Future<void> _abrirPost(Map<String, dynamic> post) async {
+  Future<void> _abrirPost(
+    Map<String, dynamic> post, {
+    int paginaInicial = 0,
+  }) async {
     if (_abrindoPublicacao) return;
     _abrindoPublicacao = true;
     try {
@@ -105,6 +113,7 @@ class _TelaFeedState extends State<TelaFeed> {
         context,
         _service,
         post,
+        paginaInicial: paginaInicial,
         onComentarioExcluido: (estado) =>
             _atualizarComentarios(post['id'], estado),
       );
@@ -429,6 +438,7 @@ class _TelaFeedState extends State<TelaFeed> {
                   onPerfil: () => _perfilNoFeed(post['user_id']),
                   onPerfilComentario: _perfilNoFeed,
                   onAbrir: () => _abrirPost(post),
+                  onAbrirAnexo: (i) => _abrirPost(post, paginaInicial: i),
                   onCompartilhar: () => compartilharPublicacao(context, post),
                   onCurtidas: () =>
                       abrirCurtidas(context, post['id'], service: _service),

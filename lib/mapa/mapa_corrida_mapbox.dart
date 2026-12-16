@@ -28,8 +28,9 @@ class MapaCorridaMapbox extends StatefulWidget {
     this.fallbackPrevia,
     this.ornamentsAtBottom = false,
     this.tituloReproducao,
+    this.preencherAltura = false,
   });
-  final bool preview;
+  final bool preview, preencherAltura;
   final double inclinacaoPrevia;
   final Widget? fallbackPrevia;
   final String? tituloReproducao;
@@ -616,6 +617,17 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
   @override
   Widget build(BuildContext context) {
     if (!ConfiguracaoMapbox.configurado) {
+      if (widget.preencherAltura && widget.rota.length >= 2) {
+        return Padding(
+          padding: const EdgeInsets.all(20),
+          child: CustomPaint(
+            painter: TracadoAdesivo([
+              for (final ponto in widget.rota)
+                Offset(ponto.longitude, -ponto.latitude),
+            ]),
+          ),
+        );
+      }
       return _EstadoMapa(
         texto:
             'Mapa ainda não disponível.\nO GPS continua disponível para registrar seu treino.',
@@ -678,6 +690,16 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
               ),
             ],
           )
+        else if (widget.preencherAltura && (!_ready || _erro != null))
+          Center(
+            child: _erro == null
+                ? const CircularProgressIndicator()
+                : TextButton.icon(
+                    onPressed: _repetir,
+                    icon: const Icon(Icons.refresh),
+                    label: const TextoStrider('Recarregar mapa'),
+                  ),
+          )
         else if (!_ready || _erro != null)
           _EstadoMapa(
             texto: _erro != null && widget.ornamentsAtBottom
@@ -702,7 +724,10 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _cabecalhoReproducao(titulo),
-        SizedBox(height: 200, child: mapa),
+        if (widget.preencherAltura)
+          Expanded(child: mapa)
+        else
+          SizedBox(height: 200, child: mapa),
       ],
     );
   }

@@ -7,6 +7,7 @@ import 'package:strider/telas/tela_feed.dart';
 import 'package:strider/telas/tela_amigos.dart';
 import 'package:strider/ui/botao_seguir.dart';
 import 'package:strider/ui/midias_atividade.dart';
+import 'package:strider/ui/galeria_corrida.dart';
 import 'package:strider/ui/strider_ui.dart';
 import 'package:strider/ui/card_corrida.dart';
 import 'feed_amigos_test.dart' show FakeFeed, post;
@@ -208,6 +209,47 @@ void main() {
     },
   );
 
+  testWidgets('percurso e foto abrem pelo feed e alternam pelas miniaturas', (
+    t,
+  ) async {
+    final service = CorridaFeedFake();
+    addTearDown(service.eventos.close);
+    service.posts.single['media'] = [
+      {'kind': 'photo', 'path': 'assets/frames/frame_5km.png'},
+    ];
+    await t.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(
+      MaterialApp(
+        theme: StriderUI.theme,
+        home: TelaFeed(service: service),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byType(MiniRotaFeed));
+    await t.tap(find.byType(MiniRotaFeed));
+    await t.pumpAndSettle();
+    final paginas = t.widget<PageView>(find.byType(PageView)).controller!;
+    expect(paginas.page, 1);
+    expect(find.text('Corrida no parque'), findsOneWidget);
+    expect(
+      t.getTopLeft(find.text('Corredora da comunidade')).dy,
+      lessThan(t.getTopLeft(find.text('Corrida no parque')).dy),
+    );
+    await t.tap(find.byKey(const ValueKey('miniatura-0')));
+    await t.pumpAndSettle();
+    expect(paginas.page, 0);
+    final puxador = find.byKey(const ValueKey('puxador-atividade'));
+    final posicao = t.getTopLeft(puxador).dy;
+    await t.drag(puxador, const Offset(0, 320));
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(puxador).dy, greaterThan(posicao + 180));
+    await t.tap(find.byKey(const ValueKey('miniatura-1')));
+    await t.pumpAndSettle();
+    expect(paginas.page, 1);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets(
     'grade compacta mantém métricas e anexa fotos com vídeo em tela estreita',
     (t) async {
@@ -248,13 +290,35 @@ void main() {
       await t.tap(foto);
       await t.pumpAndSettle();
       expect(find.text('Detalhes da atividade'), findsOneWidget);
+      final galeria = t.widget<GaleriaCorrida>(find.byType(GaleriaCorrida));
+      expect(galeria.arquivos, hasLength(4));
+      expect(galeria.percurso, isNull);
+      final paginas = find.byType(PageView);
+      final altura = t.getSize(paginas).height;
+      await t.tap(paginas);
+      await t.pumpAndSettle();
+      expect(t.getSize(paginas).height, greaterThan(altura));
+      await t.drag(paginas, const Offset(-300, 0));
+      await t.pumpAndSettle();
+      expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+      await t.drag(paginas, const Offset(300, 0));
+      await t.pumpAndSettle();
+      expect(t.widget<PageView>(paginas).controller!.page, 0);
+      await t.drag(
+        find.byKey(const ValueKey('puxador-atividade')),
+        const Offset(0, -500),
+      );
+      await t.pumpAndSettle();
+      await t.drag(
+        find.byKey(const ValueKey('puxador-atividade')),
+        const Offset(0, -390),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('345 kcal').hitTestable(), findsOneWidget);
       expect(
         find.text('Trajeto não compartilhado ou indisponível'),
         findsOneWidget,
       );
-      final galeria = t.widget<MidiasAtividade>(find.byType(MidiasAtividade));
-      expect(galeria.compacta, isFalse);
-      expect(galeria.media, hasLength(4));
       expect(service.consultas, 1);
       expect(t.takeException(), isNull);
     },

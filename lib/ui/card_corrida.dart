@@ -163,7 +163,9 @@ class _PintorRota extends CustomPainter {
             24 +
                 (p['x'] as num).toDouble().clamp(0, 1) *
                     math.max(0, size.width - 48),
-            18 + (p['y'] as num).toDouble().clamp(0, 1) * 106,
+            18 +
+                (p['y'] as num).toDouble().clamp(0, 1) *
+                    math.max(0, size.height - 54),
           ),
         )
         .toList();
@@ -206,6 +208,7 @@ class CardCorrida extends StatefulWidget {
     this.onCurtidas,
     this.somenteLeitura = false,
     this.onAbrir,
+    this.onAbrirAnexo,
     this.onCompartilhar,
     this.acoesCabecalho,
     this.expandido = false,
@@ -217,6 +220,7 @@ class CardCorrida extends StatefulWidget {
   final VoidCallback? onPerfil, onCurtidas;
   final ValueChanged<String>? onPerfilComentario;
   final bool somenteLeitura;
+  final ValueChanged<int>? onAbrirAnexo;
   final bool expandido;
   final bool resumoNoFeed;
   final VoidCallback? onAbrir, onCompartilhar;
@@ -371,14 +375,35 @@ class _CardCorridaState extends State<CardCorrida> {
                     if (resumir) ...[
                       const SizedBox(height: 14),
                       if (media.isNotEmpty || fotoLegada != null) ...[
-                        MidiasAtividade(
-                          media: media,
-                          bucket: bucket,
-                          compacta: true,
-                          onAbrir: _abrir,
-                          fotoAdicional: fotoLegada == null
-                              ? null
-                              : FotoFeed(path: fotoLegada),
+                        Row(
+                          children: [
+                            if ((p['route'] as List? ?? []).length >= 2) ...[
+                              Expanded(
+                                child: InkWell(
+                                  onTap: widget.onAbrirAnexo == null
+                                      ? _abrir
+                                      : () => widget.onAbrirAnexo!(-1),
+                                  child: MiniRotaFeed(
+                                    points: p['route'],
+                                    showLabel: false,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                            ],
+                            Expanded(
+                              child: MidiasAtividade(
+                                onAbrirAnexo: widget.onAbrirAnexo,
+                                media: media,
+                                bucket: bucket,
+                                compacta: true,
+                                onAbrir: _abrir,
+                                fotoAdicional: fotoLegada == null
+                                    ? null
+                                    : FotoFeed(path: fotoLegada),
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 12),
                       ],

@@ -12,15 +12,20 @@ class MidiasAtividade extends StatefulWidget {
     this.bucket = 'strider-activities',
     this.expandida = false,
     this.onAbrir,
+    this.onAbrirAnexo,
     this.compacta = false,
+    this.pagina = false,
+    this.ajuste = BoxFit.cover,
     this.fotoAdicional,
   });
   final List media;
   final String bucket;
   final bool expandida;
-  final bool compacta;
+  final bool compacta, pagina;
+  final BoxFit ajuste;
   final Widget? fotoAdicional;
   final VoidCallback? onAbrir;
+  final ValueChanged<int>? onAbrirAnexo;
   @override
   State<MidiasAtividade> createState() => _MidiasAtividadeState();
 }
@@ -44,6 +49,7 @@ class _MidiasAtividadeState extends State<MidiasAtividade> {
     final anexos = widget.media.whereType<Map>().where(
       (m) => m['path'] is String || m['storage'] is String,
     );
+    if (widget.pagina && anexos.isNotEmpty) return _miniatura(anexos.first);
     if (widget.compacta) return _galeriaCompacta(anexos.toList());
 
     return Column(
@@ -125,9 +131,22 @@ class _MidiasAtividadeState extends State<MidiasAtividade> {
     final temVideo = anexos.any((m) => m['kind'] == 'video');
     final tiles = <Widget>[
       if (widget.fotoAdicional case final foto?)
-        InkWell(onTap: widget.onAbrir, child: foto),
-      for (final anexo in anexos.take(widget.fotoAdicional == null ? 4 : 3))
-        _miniatura(anexo),
+        InkWell(
+          onTap: widget.onAbrirAnexo == null
+              ? widget.onAbrir
+              : () => widget.onAbrirAnexo!(0),
+          child: foto,
+        ),
+      for (final (indice, anexo)
+          in anexos.take(widget.fotoAdicional == null ? 4 : 3).indexed)
+        _miniatura(
+          anexo,
+          abrir: widget.onAbrirAnexo == null
+              ? null
+              : () => widget.onAbrirAnexo!(
+                  indice + (widget.fotoAdicional == null ? 0 : 1),
+                ),
+        ),
     ];
     final total = anexos.length + (widget.fotoAdicional == null ? 0 : 1);
     if (tiles.isEmpty) return const SizedBox.shrink();
@@ -202,7 +221,7 @@ class _MidiasAtividadeState extends State<MidiasAtividade> {
     );
   }
 
-  Widget _miniatura(Map anexo) {
+  Widget _miniatura(Map anexo, {VoidCallback? abrir}) {
     final local = anexo['path'] as String?;
     final remoto = anexo['storage'] as String?;
     final video = anexo['kind'] == 'video';
@@ -214,14 +233,14 @@ class _MidiasAtividadeState extends State<MidiasAtividade> {
       } else if (endereco != null) {
         foto = Image.network(
           endereco,
-          fit: BoxFit.cover,
+          fit: widget.ajuste,
           errorBuilder: (_, _, _) =>
               const Icon(Icons.image_not_supported_outlined),
         );
       } else if (local != null) {
         foto = Image.file(
           File(local),
-          fit: BoxFit.cover,
+          fit: widget.ajuste,
           errorBuilder: (_, _, _) =>
               const Icon(Icons.image_not_supported_outlined),
         );
@@ -234,10 +253,11 @@ class _MidiasAtividadeState extends State<MidiasAtividade> {
                   key: ValueKey(endereco ?? local),
                   endereco: endereco,
                   local: local,
-                  onPlay: () => _abrirVideo(remoto: remoto, local: local),
+                  onPlay:
+                      abrir ?? () => _abrirVideo(remoto: remoto, local: local),
                 )
               : InkWell(
-                  onTap: widget.onAbrir,
+                  onTap: abrir ?? widget.onAbrir,
                   child: Semantics(
                     image: true,
                     label: 'Foto da corrida',
