@@ -3,6 +3,7 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import '../l10n/texto_strider.dart';
 import 'strider_ui.dart';
 import 'cores_strider.dart';
+import 'feedback_strider.dart';
 
 class StriderBotaoCorrida extends StatelessWidget {
   const StriderBotaoCorrida({super.key, required this.onPressed});
@@ -84,6 +85,8 @@ class StriderBottomBar extends StatelessWidget {
     final selected = selectedIndex == index;
     final total = contadores[index] ?? 0;
     final color = selected ? StriderUI.activeText : StriderUI.secondary;
+    final reduzido = reduzirAnimacoes(context);
+    final escala = selected || reduzido ? 1.0 : .94;
     return Expanded(
       child: Semantics(
         selected: selected,
@@ -104,54 +107,77 @@ class StriderBottomBar extends StatelessWidget {
             onTap: () => onDestinationSelected(index),
             borderRadius: BorderRadius.circular(16),
             child: Center(
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                curve: Curves.easeOut,
-                width: double.infinity,
-                margin: const EdgeInsets.symmetric(horizontal: 1),
-                padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 6),
-                decoration: BoxDecoration(
-                  color: selected
-                      ? StriderUI.selectedSurface
-                      : Colors.transparent,
-                  border: Border.all(
-                    color: verdeStrider.withValues(
-                      alpha: selected ? .26 : 0,
-                    ),
-                  ),
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Badge(
-                      isLabelVisible: total > 0,
-                      backgroundColor: StriderUI.primary,
-                      textColor: const Color(0xFF000000),
-                      textStyle: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                      ),
-                      label: Text('$total'),
-                      child: Icon(icon, color: color, size: 24),
-                    ),
-                    const SizedBox(height: 6),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        style: TextStyle(
-                          color: color,
-                          fontSize: 10,
-                          fontWeight: selected
-                              ? FontWeight.w700
-                              : FontWeight.w500,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 1),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: AnimatedContainer(
+                            duration: reduzido
+                                ? Duration.zero
+                                : const Duration(milliseconds: 160),
+                            curve: Curves.easeOut,
+                            transformAlignment: Alignment.center,
+                            transform: Matrix4.diagonal3Values(
+                              escala,
+                              escala,
+                              1,
+                            ),
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: selected
+                                    ? const Color(0x38E0E0E0)
+                                    : const Color(0x00E0E0E0),
+                              ),
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 2,
+                          vertical: 7,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Badge(
+                              isLabelVisible: total > 0,
+                              backgroundColor: StriderUI.primary,
+                              textColor: const Color(0xFF000000),
+                              textStyle: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                              ),
+                              label: Text('$total'),
+                              child: Icon(icon, color: color, size: 24),
+                            ),
+                            const SizedBox(height: 6),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                label,
+                                maxLines: 1,
+                                style: TextStyle(
+                                  color: color,
+                                  fontSize: 10,
+                                  fontWeight: selected
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
