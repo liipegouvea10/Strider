@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strider/social/grupos_perfil.dart';
+import 'package:strider/telas/tela_amigos.dart';
 import 'package:strider/ui/strider_ui.dart';
 import 'feed_amigos_test.dart' show FakeFeed;
 
@@ -56,6 +57,49 @@ Widget screen(ConvitePerfilFake s) => MaterialApp(
 );
 
 void main() {
+  testWidgets('rede abre perfil, duelo e convite pelo menu do corredor', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(320, 800);
+    addTearDown(t.view.resetDevicePixelRatio);
+    addTearDown(t.view.resetPhysicalSize);
+    final s = ConvitePerfilFake();
+    addTearDown(s.events.close);
+    await t.pumpWidget(
+      MaterialApp(
+        theme: StriderUI.theme,
+        home: TelaAmigos(service: s, escopo: 'following'),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Convidar para Clã'), findsNothing);
+
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    expect(find.text('Perfil do corredor'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+
+    await t.tap(find.byTooltip('Ações de Ana'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Desafiar para Duelo'));
+    await t.pumpAndSettle();
+    expect(find.text('Desafiar Ana'), findsOneWidget);
+    Navigator.of(t.element(find.text('Desafiar Ana'))).pop();
+    await t.pumpAndSettle();
+
+    await t.tap(find.byTooltip('Ações de Ana'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Convidar para Clã'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Convidar'));
+    await t.pumpAndSettle();
+    expect(s.sent, 1);
+    expect(find.text('✓ Convite Enviado'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('member cannot be invited again', (t) async {
     final s = ConvitePerfilFake()..joined = true;
     addTearDown(s.events.close);

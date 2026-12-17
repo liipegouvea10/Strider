@@ -17,7 +17,7 @@ class TelaRanking extends StatefulWidget {
 
 class _TelaRankingState extends State<TelaRanking> {
   late final _service = widget.service ?? ServicoCompeticao();
-  String _scope = 'global', _period = 'week', _metric = 'distance';
+  String _scope = 'global', _period = 'month', _metric = 'distance';
   String? _clan, _error;
   bool _loading = false;
   int _version = 0;
@@ -70,7 +70,6 @@ class _TelaRankingState extends State<TelaRanking> {
   };
   static const metrics = {
     'distance': 'Maior Distância',
-    'pace': 'Pace',
     'time': 'Tempo ativo',
     'runs': 'Corridas',
   };
@@ -161,6 +160,14 @@ class _TelaRankingState extends State<TelaRanking> {
 
   @override
   Widget build(BuildContext context) {
+    final periodo = mensagemStrider(context, periods[_period]!);
+    final metrica = mensagemStrider(context, metrics[_metric]!);
+    final agoraEmBrasilia = DateTime.now().toUtc().subtract(
+      const Duration(hours: 3),
+    );
+    final mes = _period == 'month'
+        ? MaterialLocalizations.of(context).formatMonthYear(agoraEmBrasilia)
+        : null;
     final items = (_data?['items'] as List? ?? []).cast<Map>();
     final me = _data?['me'] as Map?;
     final clans = (_data?['clans'] as List? ?? []).cast<Map>();
@@ -193,7 +200,9 @@ class _TelaRankingState extends State<TelaRanking> {
               indicatorWeight: 2,
               labelColor: StriderUI.activeText,
               unselectedLabelColor: Colors.white54,
-              tabs: scopes.values.map((v) => Tab(text: v)).toList(),
+              tabs: scopes.values
+                  .map((v) => Tab(child: TextoStrider(v)))
+                  .toList(),
               onTap: (i) {
                 setState(() => _scope = scopes.keys.elementAt(i));
                 _load();
@@ -210,12 +219,25 @@ class _TelaRankingState extends State<TelaRanking> {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text(
-                      '${periods[_period]} • ${metrics[_metric]}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Colors.white60,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (mes != null)
+                          Text(
+                            mes,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        Text(
+                          '$periodo • $metrica',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: StriderUI.secondary,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -281,7 +303,7 @@ class _TelaRankingState extends State<TelaRanking> {
                     }
                     if (index == items.length) {
                       return const TextoStrider(
-                        'Períodos no horário de Brasília. Pace ponderado por distância; apenas corridas sincronizadas.',
+                        'Períodos no horário de Brasília. Apenas corridas sincronizadas.',
                         style: TextStyle(color: Colors.white38, fontSize: 10),
                       );
                     }
@@ -309,87 +331,109 @@ class _TelaRankingState extends State<TelaRanking> {
 
   Widget _row(Map p, {bool pinned = false}) {
     final position = (p['position'] as num).toInt();
-    final medal = position == 1
-        ? const Color(0xFFD4D4D4)
-        : position == 2
-        ? const Color(0xFFD7D7D7)
-        : const Color(0xFF929292);
-    final color = position <= 3
-        ? medal
-        : pinned
-        ? StriderUI.primary
-        : Colors.white38;
-    final km = p['km'] as num, seconds = p['seconds'] as num;
-    final value = switch (_metric) {
-      'pace' => '${paceFeed(km, seconds)} /km',
-      'time' => tempoFeed(seconds),
-      'runs' => '${p['runs']} corridas',
-      _ => '${km.toStringAsFixed(2)} km',
+    final medalha = switch (position) {
+      1 => const Color(0xFFFFD77D),
+      2 => const Color(0xFFD5DDE9),
+      3 => const Color(0xFFE4A683),
+      _ => null,
     };
+    final corPosicao =
+        medalha ?? (pinned ? StriderUI.activeText : StriderUI.secondary);
+    final value = switch (_metric) {
+      'time' => tempoFeed(p['seconds'] as num),
+      'runs' =>
+        "${p['runs']} ${mensagemStrider(context, 'Corridas').toLowerCase()}",
+      _ => "${(p['km'] as num).toStringAsFixed(2)} km",
+    };
+    final nome = p['name'] as String;
+    final id = p['user_id'] as String?;
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: InkWell(
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute<void>(
-            builder: (_) =>
-                PerfilCorredor(id: p['user_id'], service: ServicoFeed()),
-          ),
-        ),
-        child: PremiumCard(
-          accent: color,
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 32,
-                child: Column(
-                  children: [
-                    if (position <= 3)
-                      Icon(Icons.emoji_events, color: color, size: 20),
-                    Text(
-                      '#$position',
-                      style: TextStyle(
-                        fontFamily: StriderUI.font,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                        color: color,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
+      child: PremiumCard(
+        accent: corPosicao,
+        gradientColors: position == 1
+            ? const [Color(0xFF272118), Color(0xFF141311)]
+            : null,
+        padding: EdgeInsets.zero,
+        child: InkWell(
+          onTap: id == null
+              ? null
+              : () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        PerfilCorredor(id: id, service: ServicoFeed()),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              StriderAvatar(
-                avatar: p['avatar'] as String,
-                prestigio: (p['prestige'] as num?)?.toInt() ?? 0,
-                frameId: p['frame'] as String?,
-                radius: 18,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      pinned ? 'Você · ${p['name']}' : p['name'] as String,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    Text(
-                      value,
-                      style: TextStyle(
-                        fontFamily: StriderUI.font,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                        color: color,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 16,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 38,
+                  child: Column(
+                    children: [
+                      if (medalha != null)
+                        Icon(
+                          Icons.emoji_events_rounded,
+                          color: medalha,
+                          size: 22,
+                        ),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '#$position',
+                          style: TextStyle(
+                            fontFamily: StriderUI.font,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: corPosicao,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 8),
+                StriderAvatar(
+                  avatar: p['avatar'] as String? ?? '🏃',
+                  prestigio: (p['prestige'] as num?)?.toInt() ?? 0,
+                  frameId: p['frame'] as String?,
+                  radius: 18,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        pinned
+                            ? "${mensagemStrider(context, 'Você')} · $nome"
+                            : nome,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: medalha,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        value,
+                        style: const TextStyle(
+                          fontFamily: StriderUI.font,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
