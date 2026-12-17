@@ -2767,20 +2767,61 @@ class _TelaEditarPerfilState extends State<TelaEditarPerfil> {
         Wrap(
           spacing: 14,
           runSpacing: 14,
-          children: ['🏃', '🏃‍♀️', '⚡', '🔥', '🦁', '🦅', '👑', '🚀']
-              .map(
-                (emo) => ToqueStrider(
-                  onTap: _busy ? null : () => setState(() => _avatar = emo),
-                  child: StriderAvatar(
-                    avatar: emo,
-                    frame: _avatar == emo
-                        ? StriderUI.activeText
-                        : Colors.white12,
-                    radius: 25,
+          children: [
+            for (final emoji in [
+              '🏃',
+              '🏃‍♀️',
+              '⚡',
+              '🔥',
+              '🦁',
+              '🦅',
+              '👑',
+              '🚀',
+            ])
+              Semantics(
+                button: true,
+                selected: _avatar == emoji,
+                child: ToqueStrider(
+                  onTap: _busy ? null : () => setState(() => _avatar = emoji),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: _avatar == emoji
+                                ? verdeStrider
+                                : Colors.transparent,
+                          ),
+                        ),
+                        child: StriderAvatar(avatar: emoji, radius: 22),
+                      ),
+                      if (_avatar == emoji)
+                        const Positioned(
+                          right: -1,
+                          bottom: 0,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: verdeStrider,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Padding(
+                              padding: EdgeInsets.all(2),
+                              child: Icon(
+                                Icons.check_rounded,
+                                color: Colors.black,
+                                size: 12,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              )
-              .toList(),
+              ),
+          ],
         ),
         const SizedBox(height: 30),
         const TextoStrider(
@@ -2790,6 +2831,10 @@ class _TelaEditarPerfilState extends State<TelaEditarPerfil> {
         const SizedBox(height: 24),
         FilledButton(
           onPressed: _busy ? null : _save,
+          style: FilledButton.styleFrom(
+            backgroundColor: verdeStrider,
+            foregroundColor: Colors.black,
+          ),
           child: TextoStrider(_busy ? 'SALVANDO…' : 'SALVAR PERFIL'),
         ),
       ],

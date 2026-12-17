@@ -86,11 +86,15 @@ class _TelaIdiomaState extends State<_TelaIdioma> {
                     child: Semantics(
                       selected: ativo == idioma,
                       child: ListTile(
-                        leading: BadgeRelevo(
-                          child: ExcludeSemantics(
-                            child: Text(
-                              idioma.icone,
-                              style: const TextStyle(fontSize: 23),
+                        leading: SizedBox(
+                          width: 36,
+                          child: Center(
+                            widthFactor: 1,
+                            child: ExcludeSemantics(
+                              child: Text(
+                                idioma.icone,
+                                style: const TextStyle(fontSize: 23),
+                              ),
                             ),
                           ),
                         ),

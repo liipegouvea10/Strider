@@ -1,4 +1,16 @@
 const catalogoStrider = <String, (String, String)>{
+  'Notificações indisponíveis nesta versão do app.': (
+    'Notifications are unavailable in this app version.',
+    'Las notificaciones no están disponibles en esta versión.',
+  ),
+  'Notificações bloqueadas nos ajustes do celular.': (
+    'Notifications are blocked in your phone settings.',
+    'Las notificaciones están bloqueadas en los ajustes del teléfono.',
+  ),
+  'Não foi possível conectar as notificações.': (
+    'Could not connect notifications.',
+    'No se pudieron conectar las notificaciones.',
+  ),
   'Convidar para duelo': ('Invite to a duel', 'Invitar a un duelo'),
   'Convidar no Strider': ('Invite in Strider', 'Invitar en Strider'),
   'Copiar link': ('Copy link', 'Copiar enlace'),

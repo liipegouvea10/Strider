@@ -380,7 +380,8 @@ class PreferenciaNotificacoes extends StatefulWidget {
 
 class _PreferenciaNotificacoesState extends State<PreferenciaNotificacoes> {
   late final AppLifecycleListener _ciclo;
-  bool _ativo = false;
+  var _estado = EstadoNotificacoes.desativadas;
+  bool get _ativo => _estado == EstadoNotificacoes.ativas;
   bool _ocupado = true;
   bool? _rotaAtual;
 
@@ -412,10 +413,10 @@ class _PreferenciaNotificacoesState extends State<PreferenciaNotificacoes> {
 
   Future<void> _sincronizar() async {
     setState(() => _ocupado = true);
-    final ativo = await ServicoPush.estaAtivo();
+    final estado = await ServicoPush.estadoNesteDispositivo();
     if (!mounted) return;
     setState(() {
-      _ativo = ativo;
+      _estado = estado;
       _ocupado = false;
     });
   }
@@ -426,12 +427,20 @@ class _PreferenciaNotificacoesState extends State<PreferenciaNotificacoes> {
     final resultado = ligar
         ? await ServicoPush.ativar()
         : await ServicoPush.desativarNesteDispositivo();
-    final ativo = resultado == ResultadoPush.sucesso
-        ? ligar
-        : await ServicoPush.estaAtivo();
+    final estado = switch (resultado) {
+      ResultadoPush.sucesso =>
+        ligar ? EstadoNotificacoes.ativas : EstadoNotificacoes.desativadas,
+      ResultadoPush.permissaoNegada => EstadoNotificacoes.bloqueadas,
+      ResultadoPush.falha => await ServicoPush.estadoNesteDispositivo(),
+    };
     if (!mounted) return;
     setState(() {
-      _ativo = ativo;
+      _estado =
+          ligar &&
+              resultado == ResultadoPush.falha &&
+              estado == EstadoNotificacoes.desativadas
+          ? EstadoNotificacoes.falha
+          : estado;
       _ocupado = false;
     });
     final mensagem = switch (resultado) {
@@ -476,21 +485,67 @@ class _PreferenciaNotificacoesState extends State<PreferenciaNotificacoes> {
   }
 
   @override
-  Widget build(BuildContext context) => SwitchListTile(
-    contentPadding: widget.contentPadding,
-    secondary: const Icon(Icons.notifications_active_outlined, size: 23),
-    title: const TextoStrider('Receber notificações no celular'),
-    subtitle: TextoStrider(
-      !ServicoPush.configurado
-          ? 'Notificações indisponíveis neste aparelho'
-          : _ativo
-          ? 'Notificações ativadas neste dispositivo'
-          : 'Notificações desativadas',
-      style: TextStyle(color: _ativo ? StriderUI.activeText : Colors.white60),
-    ),
-    value: _ativo,
-    activeTrackColor: StriderUI.activeText,
-    inactiveTrackColor: const Color(0xFF343434),
-    onChanged: _ocupado || !ServicoPush.configurado ? null : _alterar,
-  );
+  Widget build(BuildContext context) {
+    final estado = ServicoPush.configurado
+        ? _estado
+        : EstadoNotificacoes.semConfiguracao;
+    final bloqueadas = estado == EstadoNotificacoes.bloqueadas;
+    final falha = estado == EstadoNotificacoes.falha;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SwitchListTile(
+          contentPadding: widget.contentPadding,
+          secondary: Icon(
+            Icons.notifications_active_outlined,
+            size: 23,
+            color: _ativo ? StriderUI.activeText : null,
+          ),
+          title: const TextoStrider('Receber notificações no celular'),
+          subtitle: TextoStrider(
+            switch (estado) {
+              EstadoNotificacoes.semConfiguracao =>
+                'Notificações indisponíveis nesta versão do app.',
+              EstadoNotificacoes.bloqueadas =>
+                'Notificações bloqueadas nos ajustes do celular.',
+              EstadoNotificacoes.falha =>
+                'Não foi possível conectar as notificações.',
+              EstadoNotificacoes.ativas =>
+                'Notificações ativadas neste dispositivo',
+              EstadoNotificacoes.desativadas => 'Notificações desativadas',
+            },
+            style: TextStyle(
+              color: _ativo ? StriderUI.activeText : Colors.white60,
+            ),
+          ),
+          value: _ativo,
+          activeTrackColor: StriderUI.activeText,
+          inactiveTrackColor: const Color(0xFF343434),
+          onChanged:
+              _ocupado ||
+                  bloqueadas ||
+                  estado == EstadoNotificacoes.semConfiguracao
+              ? null
+              : _alterar,
+        ),
+        if (bloqueadas || falha)
+          Padding(
+            padding: widget.contentPadding,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: _ocupado
+                    ? null
+                    : bloqueadas
+                    ? _abrirConfiguracoes
+                    : () => _alterar(true),
+                child: TextoStrider(
+                  bloqueadas ? 'Abrir ajustes' : 'Tentar novamente',
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }

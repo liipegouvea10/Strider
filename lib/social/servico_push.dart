@@ -19,6 +19,14 @@ Future<void> striderPushBackground(RemoteMessage message) async {
 
 enum ResultadoPush { sucesso, permissaoNegada, falha }
 
+enum EstadoNotificacoes {
+  semConfiguracao,
+  bloqueadas,
+  desativadas,
+  ativas,
+  falha,
+}
+
 abstract final class ServicoPush {
   static const _preferencia = 'strider_push_ativado';
   static Future<void> _fila = Future.value();
@@ -32,9 +40,12 @@ abstract final class ServicoPush {
   static Future<bool> _habilitadoNoApp() async =>
       (await SharedPreferences.getInstance()).getBool(_preferencia) ?? true;
 
+  static Future<AuthorizationStatus> _autorizacao() async =>
+      (await FirebaseMessaging.instance.getNotificationSettings())
+          .authorizationStatus;
+
   static Future<bool> _permitidoNoSistema() async {
-    final status = (await FirebaseMessaging.instance.getNotificationSettings())
-        .authorizationStatus;
+    final status = await _autorizacao();
     if (status != AuthorizationStatus.authorized &&
         status != AuthorizationStatus.provisional) {
       return false;
@@ -172,26 +183,41 @@ abstract final class ServicoPush {
     await _registrarDispositivo();
   }
 
-  static Future<void> _registrarDispositivo() async {
+  static Future<bool> _registrarDispositivo({bool aguardarApns = false}) async {
     final messaging = FirebaseMessaging.instance;
     await messaging.setAutoInitEnabled(true);
-    if (ios && await messaging.getAPNSToken() == null) return;
-    final token = await messaging.getToken();
-    if (token != null) await _registrar(token);
+    if (ios) {
+      var apns = await messaging.getAPNSToken();
+      if (aguardarApns) {
+        for (var tentativa = 0; apns == null && tentativa < 6; tentativa++) {
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+          apns = await messaging.getAPNSToken();
+        }
+      }
+      if (apns == null) return false;
+    }
+    final token = await messaging.getToken().timeout(
+      const Duration(seconds: 12),
+    );
+    if (token == null || token.isEmpty) return false;
+    await _registrar(token);
+    return _token == token;
   }
 
   static Future<void> _registrar(String token) async {
     final client = Supabase.instance.client;
     final dono = client.auth.currentUser?.id;
     if (dono == null) return;
-    await client.rpc(
-      'strider_register_push',
-      params: {
-        'p_token': token,
-        'p_platform': ios ? 'ios' : 'android',
-        'p_enabled': true,
-      },
-    );
+    await client
+        .rpc(
+          'strider_register_push',
+          params: {
+            'p_token': token,
+            'p_platform': ios ? 'ios' : 'android',
+            'p_enabled': true,
+          },
+        )
+        .timeout(const Duration(seconds: 12));
     if (client.auth.currentUser?.id != dono) {
       await FirebaseMessaging.instance.deleteToken();
       return;
@@ -216,6 +242,35 @@ abstract final class ServicoPush {
     }
   }
 
+  static Future<EstadoNotificacoes> estadoNesteDispositivo() async {
+    if (!configurado) return EstadoNotificacoes.semConfiguracao;
+    await iniciar();
+    if (!_pronto) return EstadoNotificacoes.falha;
+    try {
+      return await _serializar(() async {
+        final autorizacao = await _autorizacao();
+        if (autorizacao == AuthorizationStatus.denied) {
+          return EstadoNotificacoes.bloqueadas;
+        }
+        if (!await _habilitadoNoApp() ||
+            autorizacao == AuthorizationStatus.notDetermined) {
+          return EstadoNotificacoes.desativadas;
+        }
+        if (!await _permitidoNoSistema()) return EstadoNotificacoes.bloqueadas;
+        final dono = Supabase.instance.client.auth.currentUser?.id;
+        if (dono == null) return EstadoNotificacoes.desativadas;
+        if (_token == null || _dono != dono) await _restaurar();
+        return _token != null &&
+                _dono == dono &&
+                Supabase.instance.client.auth.currentUser?.id == dono
+            ? EstadoNotificacoes.ativas
+            : EstadoNotificacoes.falha;
+      });
+    } catch (_) {
+      return EstadoNotificacoes.falha;
+    }
+  }
+
   static Future<ResultadoPush> ativar() async {
     await iniciar();
     if (!_pronto) return ResultadoPush.falha;
@@ -230,8 +285,8 @@ abstract final class ServicoPush {
         final dono = Supabase.instance.client.auth.currentUser?.id;
         if (dono == null) return ResultadoPush.falha;
         final preferencias = await SharedPreferences.getInstance();
-        await _registrarDispositivo();
-        if (_token == null ||
+        final registrado = await _registrarDispositivo(aguardarApns: true);
+        if (!registrado ||
             _dono != dono ||
             Supabase.instance.client.auth.currentUser?.id != dono) {
           return ResultadoPush.falha;

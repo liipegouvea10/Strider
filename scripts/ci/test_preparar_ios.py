@@ -1,3 +1,5 @@
+from contextlib import redirect_stdout
+import io
 import json
 from pathlib import Path
 import tempfile
@@ -32,6 +34,21 @@ class PreparacaoIosTest(unittest.TestCase):
     def test_signed_build_requires_maps_configuration(self):
         with self.assertRaises(ValueError):
             prepare(self.root, {'IOS_SIGNED_BUILD':'true'})
+
+    def test_signed_build_logs_missing_push_settings_without_values(self):
+        stdout = io.StringIO()
+        with redirect_stdout(stdout):
+            config = prepare(self.root, {
+                'IOS_SIGNED_BUILD': 'true',
+                'MAPBOX_ACCESS_TOKEN': 'pk.test',
+                'FIREBASE_PROJECT_ID': 'strider-test',
+                'FIREBASE_MESSAGING_SENDER_ID': '123456',
+            })
+
+        self.assertIn('FIREBASE_IOS_APP_ID, FIREBASE_IOS_API_KEY', stdout.getvalue())
+        self.assertNotIn('strider-test', stdout.getvalue())
+        self.assertNotIn('123456', stdout.getvalue())
+        self.assertEqual(json.loads(config.read_text())['FIREBASE_PROJECT_ID'], 'strider-test')
 
     def test_unsigned_build_can_verify_compilation_before_account_setup(self):
         self.assertTrue(prepare(self.root, {}).exists())
