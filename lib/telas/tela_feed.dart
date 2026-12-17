@@ -390,67 +390,66 @@ class _TelaFeedState extends State<TelaFeed> {
             ),
           ),
           const SizedBox(height: 16),
-          for (final post in _items)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: Dismissible(
-                key: ValueKey('delete-${post['id']}'),
-                direction: post['user_id'] == _service.owner
-                    ? DismissDirection.endToStart
-                    : DismissDirection.none,
-                confirmDismiss: (_) => _excluir(post),
-                background: Container(
-                  alignment: Alignment.centerRight,
-                  padding: const EdgeInsets.all(20),
-                  color: Colors.red.withValues(alpha: .15),
-                  child: const Icon(
-                    Icons.delete_outline,
-                    color: Colors.redAccent,
-                  ),
-                ),
-                child: CardCorrida(
-                  key: ValueKey(post['id']),
-                  post: post,
-                  resumoNoFeed: true,
-                  acoesCabecalho: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (post['user_id'] != _service.owner)
-                        BotaoSeguir(
-                          discreto: true,
-                          following: post['following'] == true,
-                          onTap: _seguindo.contains(post['user_id'])
-                              ? null
-                              : () => _seguir(post),
-                        ),
-                      MenuPublicacao(
-                        post: post,
-                        service: _service,
-                        onBloqueado: (id) {
-                          setState(
-                            () => _items.removeWhere((p) => p['user_id'] == id),
-                          );
-                          _load();
-                        },
-                      ),
-                    ],
-                  ),
-                  onPerfil: () => _perfilNoFeed(post['user_id']),
-                  onPerfilComentario: _perfilNoFeed,
-                  onAbrir: () => _abrirPost(post),
-                  onAbrirAnexo: (i) => _abrirPost(post, paginaInicial: i),
-                  onCompartilhar: () => compartilharPublicacao(context, post),
-                  onCurtidas: () =>
-                      abrirCurtidas(context, post['id'], service: _service),
-                  onCurtir: (liked) async {
-                    final result = await _service.curtir(post['id'], liked);
-                    post.addAll(result);
-                    return result;
-                  },
-                  onComentarios: () => _comentarios(post),
+          for (final (index, post) in _items.indexed) ...[
+            if (index > 0) const Divider(height: 1, color: Colors.white12),
+            Dismissible(
+              key: ValueKey('delete-${post['id']}'),
+              direction: post['user_id'] == _service.owner
+                  ? DismissDirection.endToStart
+                  : DismissDirection.none,
+              confirmDismiss: (_) => _excluir(post),
+              background: Container(
+                alignment: Alignment.centerRight,
+                padding: const EdgeInsets.all(20),
+                color: Colors.red.withValues(alpha: .15),
+                child: const Icon(
+                  Icons.delete_outline,
+                  color: Colors.redAccent,
                 ),
               ),
+              child: CardCorrida(
+                key: ValueKey(post['id']),
+                post: post,
+                resumoNoFeed: true,
+                acoesCabecalho: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (post['user_id'] != _service.owner)
+                      BotaoSeguir(
+                        discreto: true,
+                        following: post['following'] == true,
+                        onTap: _seguindo.contains(post['user_id'])
+                            ? null
+                            : () => _seguir(post),
+                      ),
+                    MenuPublicacao(
+                      post: post,
+                      service: _service,
+                      onBloqueado: (id) {
+                        setState(
+                          () => _items.removeWhere((p) => p['user_id'] == id),
+                        );
+                        _load();
+                      },
+                    ),
+                  ],
+                ),
+                onPerfil: () => _perfilNoFeed(post['user_id']),
+                onPerfilComentario: _perfilNoFeed,
+                onAbrir: () => _abrirPost(post),
+                onAbrirAnexo: (i) => _abrirPost(post, paginaInicial: i),
+                onCompartilhar: () => compartilharPublicacao(context, post),
+                onCurtidas: () =>
+                    abrirCurtidas(context, post['id'], service: _service),
+                onCurtir: (liked) async {
+                  final result = await _service.curtir(post['id'], liked);
+                  post.addAll(result);
+                  return result;
+                },
+                onComentarios: () => _comentarios(post),
+              ),
             ),
+          ],
           if (_loading)
             const Padding(
               padding: EdgeInsets.all(16),

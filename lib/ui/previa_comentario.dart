@@ -7,10 +7,12 @@ class PreviaComentario extends StatelessWidget {
     required this.comentario,
     required this.onTap,
     this.onPerfil,
+    this.semMoldura = false,
   });
   final Map<String, dynamic> comentario;
   final VoidCallback onTap;
   final ValueChanged<String>? onPerfil;
+  final bool semMoldura;
   Widget _avatar() {
     final avatar = StriderAvatar(
       avatar: comentario['avatar'] ?? '🏃',
@@ -38,12 +40,17 @@ class PreviaComentario extends StatelessWidget {
       borderRadius: BorderRadius.circular(14),
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-        decoration: BoxDecoration(
-          color: const Color(0xE61B1B1B),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: StriderUI.divider),
+        padding: EdgeInsets.symmetric(
+          horizontal: semMoldura ? 0 : 10,
+          vertical: 9,
         ),
+        decoration: semMoldura
+            ? null
+            : BoxDecoration(
+                color: const Color(0xE61B1B1B),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: StriderUI.divider),
+              ),
         child: AnimatedSwitcher(
           duration: MediaQuery.disableAnimationsOf(context)
               ? Duration.zero

@@ -292,209 +292,208 @@ class _CardCorridaState extends State<CardCorrida> {
     final media = p['media'] as List? ?? const [];
     final fotoLegada = p['photo_path'] as String?;
     final bucket = p['media_bucket'] as String? ?? 'strider-activities';
-    return PremiumCard(
-      padding: EdgeInsets.zero,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(24),
-        onTap: widget.resumoNoFeed ? _abrir : null,
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: widget.onPerfil,
-                      child: Row(
-                        children: [
-                          StriderAvatar(
-                            avatar: p['avatar'] as String,
-                            prestigio: (p['prestige'] as num?)?.toInt() ?? 0,
-                            frameId: p['frame'] as String?,
-                            radius: 22,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  p['name'] as String,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontFamily: StriderUI.font,
-                                    fontFeatures: [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                    fontWeight: FontWeight.w700,
-                                  ),
+    final conteudo = InkWell(
+      borderRadius: BorderRadius.circular(24),
+      onTap: widget.resumoNoFeed ? _abrir : null,
+      child: Padding(
+        padding: widget.resumoNoFeed
+            ? const EdgeInsets.fromLTRB(4, 18, 4, 10)
+            : const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: widget.onPerfil,
+                    child: Row(
+                      children: [
+                        StriderAvatar(
+                          avatar: p['avatar'] as String,
+                          prestigio: (p['prestige'] as num?)?.toInt() ?? 0,
+                          frameId: p['frame'] as String?,
+                          radius: 22,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                p['name'] as String,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: StriderUI.font,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                  fontWeight: FontWeight.w700,
                                 ),
-                                Text(
-                                  '${quandoFeed(p['created_at'] as String)} · ${p['visibility'] == 'clan'
-                                      ? 'Clãs'
-                                      : p['visibility'] == 'friends'
-                                      ? 'Conexões mútuas'
-                                      : 'Comunidade'}',
-                                  style: const TextStyle(
-                                    fontSize: 10,
-                                    color: Colors.white54,
-                                  ),
+                              ),
+                              Text(
+                                '${quandoFeed(p['created_at'] as String)} · ${p['visibility'] == 'clan'
+                                    ? 'Clãs'
+                                    : p['visibility'] == 'friends'
+                                    ? 'Conexões mútuas'
+                                    : 'Comunidade'}',
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  color: Colors.white54,
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
-                  if (widget.acoesCabecalho != null) ...[
-                    const SizedBox(width: 6),
-                    widget.acoesCabecalho!,
-                  ],
+                ),
+                if (widget.acoesCabecalho != null) ...[
+                  const SizedBox(width: 6),
+                  widget.acoesCabecalho!,
                 ],
-              ),
-              const SizedBox(height: 12),
-              InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: widget.resumoNoFeed ? null : _abrir,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if ((p['caption'] as String? ?? '').isNotEmpty)
-                      Text(
-                        p['caption'] as String,
-                        maxLines: widget.expandido ? null : 4,
-                        overflow: widget.expandido
-                            ? null
-                            : TextOverflow.ellipsis,
-                      ),
-                    if (resumir) ...[
+              ],
+            ),
+            const SizedBox(height: 12),
+            InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: widget.resumoNoFeed ? null : _abrir,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if ((p['caption'] as String? ?? '').isNotEmpty)
+                    Text(
+                      p['caption'] as String,
+                      style: resumir
+                          ? Theme.of(context).textTheme.titleLarge
+                          : null,
+                      maxLines: widget.expandido ? null : 4,
+                      overflow: widget.expandido ? null : TextOverflow.ellipsis,
+                    ),
+                  if (resumir) ...[
+                    const SizedBox(height: 14),
+                    _resumoCorrida(p),
+                    if (media.isNotEmpty || fotoLegada != null) ...[
                       const SizedBox(height: 14),
-                      if (media.isNotEmpty || fotoLegada != null) ...[
-                        Row(
-                          children: [
-                            if ((p['route'] as List? ?? []).length >= 2) ...[
-                              Expanded(
-                                child: InkWell(
-                                  onTap: widget.onAbrirAnexo == null
-                                      ? _abrir
-                                      : () => widget.onAbrirAnexo!(-1),
-                                  child: MiniRotaFeed(
-                                    points: p['route'],
-                                    showLabel: false,
-                                  ),
+                      Row(
+                        children: [
+                          if ((p['route'] as List? ?? []).length >= 2) ...[
+                            Expanded(
+                              child: InkWell(
+                                onTap: widget.onAbrirAnexo == null
+                                    ? _abrir
+                                    : () => widget.onAbrirAnexo!(-1),
+                                child: MiniRotaFeed(
+                                  points: p['route'],
+                                  showLabel: false,
                                 ),
                               ),
-                              const SizedBox(width: 6),
-                            ],
-                            Expanded(
-                              child: MidiasAtividade(
-                                onAbrirAnexo: widget.onAbrirAnexo,
-                                media: media,
-                                bucket: bucket,
-                                compacta: true,
-                                onAbrir: _abrir,
-                                fotoAdicional: fotoLegada == null
-                                    ? null
-                                    : FotoFeed(path: fotoLegada),
-                              ),
                             ),
+                            const SizedBox(width: 6),
                           ],
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      _resumoCorrida(p),
-                    ] else if (p['post_type'] != 'social') ...[
-                      const SizedBox(height: 14),
-                      Wrap(
-                        spacing: 16,
-                        runSpacing: 12,
-                        children: [
-                          _metrica(
-                            (p['km'] as num).toStringAsFixed(2),
-                            'DISTÂNCIA · KM',
-                          ),
-                          _metrica(
-                            paceFeed(p['km'] as num, p['seconds'] as num),
-                            'PACE · MIN/KM',
-                          ),
-                          _metrica(
-                            tempoFeed(p['seconds'] as num),
-                            'TEMPO TOTAL',
+                          Expanded(
+                            child: MidiasAtividade(
+                              onAbrirAnexo: widget.onAbrirAnexo,
+                              media: media,
+                              bucket: bucket,
+                              compacta: true,
+                              onAbrir: _abrir,
+                              fotoAdicional: fotoLegada == null
+                                  ? null
+                                  : FotoFeed(path: fotoLegada),
+                            ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
-                      if ((p['route'] as List? ?? []).length >= 2)
-                        MiniRotaFeed(points: p['route'] as List)
-                      else
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 8),
-                          child: TextoStrider(
-                            'Trajeto não compartilhado ou indisponível',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: Colors.white38,
+                    ],
+                  ] else if (p['post_type'] != 'social') ...[
+                    const SizedBox(height: 14),
+                    Wrap(
+                      spacing: 16,
+                      runSpacing: 12,
+                      children: [
+                        _metrica(
+                          (p['km'] as num).toStringAsFixed(2),
+                          'DISTÂNCIA · KM',
+                        ),
+                        _metrica(
+                          paceFeed(p['km'] as num, p['seconds'] as num),
+                          'PACE · MIN/KM',
+                        ),
+                        _metrica(tempoFeed(p['seconds'] as num), 'TEMPO TOTAL'),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    if ((p['route'] as List? ?? []).length >= 2)
+                      MiniRotaFeed(points: p['route'] as List)
+                    else
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: TextoStrider(
+                          'Trajeto não compartilhado ou indisponível',
+                          style: TextStyle(fontSize: 11, color: Colors.white38),
+                        ),
+                      ),
+                    TextButton.icon(
+                      onPressed:
+                          widget.onAbrir ??
+                          () => Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => DetalhesCorrida(p),
                             ),
                           ),
-                        ),
-                      TextButton.icon(
-                        onPressed:
-                            widget.onAbrir ??
-                            () => Navigator.push(
-                              context,
-                              MaterialPageRoute<void>(
-                                builder: (_) => DetalhesCorrida(p),
-                              ),
-                            ),
-                        icon: const Icon(Icons.insights_outlined, size: 17),
-                        label: const TextoStrider('Detalhes da atividade'),
-                      ),
-                    ],
-                    if (!resumir && p['media'] is List)
-                      MidiasAtividade(
-                        media: media,
-                        bucket: bucket,
-                        expandida: widget.expandido,
-                        onAbrir: widget.onAbrir,
-                      ),
-                    if (!resumir && fotoLegada != null)
-                      FotoFeed(path: fotoLegada),
+                      icon: const Icon(Icons.insights_outlined, size: 17),
+                      label: const TextoStrider('Detalhes da atividade'),
+                    ),
                   ],
-                ),
+                  if (!resumir && p['media'] is List)
+                    MidiasAtividade(
+                      media: media,
+                      bucket: bucket,
+                      expandida: widget.expandido,
+                      onAbrir: widget.onAbrir,
+                    ),
+                  if (!resumir && fotoLegada != null)
+                    FotoFeed(path: fotoLegada),
+                ],
               ),
-              if (!widget.somenteLeitura &&
-                  (p['comments_preview'] as List? ?? []).isNotEmpty)
-                PreviaComentario(
-                  comentario: Map<String, dynamic>.from(
-                    (p['comments_preview'] as List).first as Map,
-                  ),
-                  onTap: widget.onComentarios,
-                  onPerfil: widget.onPerfilComentario,
+            ),
+            if (!widget.somenteLeitura &&
+                (p['comments_preview'] as List? ?? []).isNotEmpty)
+              PreviaComentario(
+                comentario: Map<String, dynamic>.from(
+                  (p['comments_preview'] as List).first as Map,
                 ),
-              if (!widget.somenteLeitura) ...[
+                onTap: widget.onComentarios,
+                onPerfil: widget.onPerfilComentario,
+                semMoldura: widget.resumoNoFeed,
+              ),
+            if (!widget.somenteLeitura) ...[
+              if (widget.resumoNoFeed)
+                const SizedBox(height: 12)
+              else
                 const Divider(height: 28, color: Colors.white12),
-                AcoesPublicacao(
-                  curtido: _liked,
-                  curtidas: rotuloCurtidas(_likes, context),
-                  comentarios: mensagemStrider(context, '{count} Comentários', {
-                    'count': p['comments'] ?? 0,
-                  }),
-                  onCurtir: _busy ? null : _curtir,
-                  onCurtidas: widget.onCurtidas,
-                  onComentarios: widget.onComentarios,
-                  onCompartilhar: widget.onCompartilhar,
-                ),
-              ],
+              AcoesPublicacao(
+                curtido: _liked,
+                curtidas: rotuloCurtidas(_likes, context),
+                comentarios: mensagemStrider(context, '{count} Comentários', {
+                  'count': p['comments'] ?? 0,
+                }),
+                onCurtir: _busy ? null : _curtir,
+                onCurtidas: widget.onCurtidas,
+                onComentarios: widget.onComentarios,
+                onCompartilhar: widget.onCompartilhar,
+              ),
             ],
-          ),
+          ],
         ),
       ),
     );
+    return widget.resumoNoFeed
+        ? Material(type: MaterialType.transparency, child: conteudo)
+        : PremiumCard(padding: EdgeInsets.zero, child: conteudo);
   }
 
   Widget _resumoCorrida(Map<String, dynamic> p) {
@@ -503,29 +502,44 @@ class _CardCorridaState extends State<CardCorrida> {
       ('${paceFeed(p['km'] as num, p['seconds'] as num)} /km', 'RITMO MÉDIO'),
       (tempoFeed(p['seconds'] as num), 'TEMPO'),
     ];
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: StriderUI.surface,
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: StriderUI.divider),
-      ),
-      child: _linhaMetricas(resumo),
+    return LayoutBuilder(
+      builder: (context, caixa) {
+        const espaco = 12.0;
+        final minimo = MediaQuery.textScalerOf(context).scale(92);
+        final colunas = ((caixa.maxWidth + espaco) / (minimo + espaco))
+            .floor()
+            .clamp(1, resumo.length);
+        final largura = (caixa.maxWidth - espaco * (colunas - 1)) / colunas;
+        return Wrap(
+          spacing: espaco,
+          runSpacing: espaco,
+          children: [
+            for (final (valor, rotulo) in resumo)
+              SizedBox(
+                width: largura,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextoStrider(
+                      rotulo,
+                      style: const TextStyle(
+                        color: Colors.white60,
+                        fontSize: 10,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      valor,
+                      style: StriderUI.metricaCorrida.copyWith(fontSize: 20),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
-
-  Widget _linhaMetricas(List<(String, String)> dados) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      for (final (value, label) in dados)
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: _metrica(value, label),
-          ),
-        ),
-    ],
-  );
 
   Widget _metrica(String value, String label) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,

@@ -279,7 +279,13 @@ void main() {
       expect(w.style?.fontWeight, FontWeight.w600);
       expect(w.style?.fontFamily, 'PlusJakartaSans');
     }
-    expect(find.byType(CardCorrida), findsOneWidget);
+    final publicacao = find.byType(CardCorrida);
+    expect(publicacao, findsOneWidget);
+    expect(
+      find.descendant(of: publicacao, matching: find.byType(PremiumCard)),
+      findsNothing,
+    );
+
     expect(find.byTooltip('Criar publicação'), findsOneWidget);
     expect(find.text('Explorar'), findsOneWidget);
     expect(find.text('Seguindo'), findsOneWidget);

@@ -10,9 +10,9 @@ const _realce = verdeStrider;
 const _legenda = Color(0xFFC2C2C2);
 const _tipografia = TextStyle(
   fontFamily: 'PlusJakartaSans',
-  fontSize: 13,
+  fontSize: 11,
   fontWeight: FontWeight.w600,
-  letterSpacing: .35,
+
   fontFeatures: [FontFeature.tabularFigures()],
 );
 
@@ -104,7 +104,8 @@ class AcoesPublicacao extends StatelessWidget {
 ButtonStyle _estiloLegenda(Color cor) => TextButton.styleFrom(
   foregroundColor: cor,
   padding: EdgeInsets.zero,
-  minimumSize: const Size(0, 48),
+  minimumSize: const Size(0, 44),
+  alignment: Alignment.topCenter,
   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
 );
 
@@ -128,10 +129,11 @@ class _AcaoComIcone extends StatelessWidget {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        CustomPaint(size: const Size.square(48), painter: _AcaoEmRelevo(tipo)),
+        CustomPaint(size: const Size.square(48), painter: _GlifoAcao(tipo)),
         ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Center(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Align(
+            alignment: Alignment.topCenter,
             heightFactor: 1,
             child: TextoStrider(
               legenda,
@@ -163,7 +165,7 @@ class _IconeCurtida extends StatelessWidget {
             : Duration(milliseconds: curtido ? 690 : 180),
         builder: (_, progresso, _) => CustomPaint(
           size: const Size.square(48),
-          painter: _AcaoEmRelevo(
+          painter: _GlifoAcao(
             _TipoAcao.curtir,
             progresso: progresso,
             celebrar: curtido && !reduzir,
@@ -174,8 +176,8 @@ class _IconeCurtida extends StatelessWidget {
   }
 }
 
-class _AcaoEmRelevo extends CustomPainter {
-  const _AcaoEmRelevo(this.tipo, {this.progresso = 0, this.celebrar = false});
+class _GlifoAcao extends CustomPainter {
+  const _GlifoAcao(this.tipo, {this.progresso = 0, this.celebrar = false});
 
   final _TipoAcao tipo;
   final double progresso;
@@ -201,26 +203,11 @@ class _AcaoEmRelevo extends CustomPainter {
     canvas.translate(centro.dx, centro.dy);
     canvas.scale(escala);
     canvas.translate(-centro.dx, -centro.dy);
-    _base(canvas, selecionado);
-    canvas.translate(8, 7);
+    canvas.translate(8, 8);
 
     final glifo = _glifo();
     const area = Rect.fromLTWH(6, 6, 20, 22);
-    final traco = _traco(1.55, Colors.white)
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: selecionado
-            ? const [Color(0xFF9DF9C7), _realce, Color(0xFF16B666)]
-            : const [Color(0xFFF5F5F5), Color(0xFFB6B6B6), Color(0xFF7F7F7F)],
-      ).createShader(area);
-    canvas.drawPath(
-      glifo.shift(const Offset(0, 1.7)),
-      _traco(2.5, const Color(0xE4101010)),
-    );
-    if (tipo != _TipoAcao.compartilhar) {
-      canvas.drawPath(glifo, Paint()..color = const Color(0xFF1A1A1A));
-    }
+    final traco = _traco(1.8, selecionado ? _realce : Colors.white);
     if (selecionado) _preencher(canvas, glifo, area, preenchimento);
     canvas.drawPath(glifo, traco);
     if (tipo == _TipoAcao.comentar) {
@@ -236,44 +223,6 @@ class _AcaoEmRelevo extends CustomPainter {
     if (t < .2) return 1 - .10 * math.sin(t / .2 * math.pi);
     if (t < .86) return 1 + .11 * math.sin((t - .2) / .66 * math.pi);
     return 1;
-  }
-
-  void _base(Canvas canvas, bool selecionado) {
-    const area = Rect.fromLTWH(5, 5, 38, 36);
-    final placa = RRect.fromRectAndRadius(area, const Radius.circular(12));
-    canvas.drawRRect(
-      placa.shift(const Offset(0, 3)),
-      Paint()
-        ..color = selecionado
-            ? const Color(0xFF1C1C1C)
-            : const Color(0xFF111111),
-    );
-    canvas.drawRRect(
-      placa,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: selecionado
-              ? const [Color(0xFF444444), Color(0xFF242424), Color(0xFF191919)]
-              : const [Color(0xFF343434), Color(0xFF232323), Color(0xFF1C1C1C)],
-        ).createShader(area),
-    );
-    canvas.drawRRect(
-      placa,
-      _traco(
-        .85,
-        selecionado ? const Color(0xFF7F7F7F) : const Color(0xFF535353),
-      ),
-    );
-    canvas.drawLine(
-      const Offset(16, 6.3),
-      const Offset(30, 6.3),
-      _traco(
-        .8,
-        selecionado ? const Color(0x99CECECE) : const Color(0x50A2A2A2),
-      ),
-    );
   }
 
   Path _glifo() => switch (tipo) {
@@ -368,7 +317,7 @@ class _AcaoEmRelevo extends CustomPainter {
     ..style = PaintingStyle.stroke;
 
   @override
-  bool shouldRepaint(_AcaoEmRelevo anterior) =>
+  bool shouldRepaint(_GlifoAcao anterior) =>
       tipo != anterior.tipo ||
       progresso != anterior.progresso ||
       celebrar != anterior.celebrar;
