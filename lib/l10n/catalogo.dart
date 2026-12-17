@@ -736,6 +736,19 @@ const catalogoStrider = <String, (String, String)>{
   'Maior Distância': ('Longest distance', 'Mayor distancia'),
   'Tempo ativo': ('Active time', 'Tiempo activo'),
   'Filtrar ranking': ('Filter rankings', 'Filtrar clasificación'),
+  'Avisos': ('Reminders', 'Recordatorios'),
+  'Histórico': ('History', 'Historial'),
+  'Limpar filtro': ('Clear filter', 'Borrar filtro'),
+  'Aplicar filtros': ('Apply filters', 'Aplicar filtros'),
+  'Nenhuma planilha encerrada.': (
+    'No ended training plans.',
+    'No hay planes de entrenamiento finalizados.',
+  ),
+  'Não foi possível salvar os lembretes. Tente novamente.': (
+    'Could not save reminders. Try again.',
+    'No se pudieron guardar los recordatorios. Inténtalo de nuevo.',
+  ),
+  'Ver atividade completa': ('View full activity', 'Ver actividad completa'),
   'Filtrar treinos': ('Filter workouts', 'Filtrar entrenamientos'),
   'Finalizar': ('Finish', 'Finalizar'),
   'Foto': ('Photo', 'Foto'),
@@ -1544,6 +1557,10 @@ const catalogoStrider = <String, (String, String)>{
   ),
   'Volta à calma': ('Cool-down', 'Vuelta a la calma'),
   'Voltar': ('Back', 'Volver'),
+  'Voltar para planilhas': (
+    'Back to training plans',
+    'Volver a planes de entrenamiento',
+  ),
   'Voltar para planilha ativa': (
     'Back to active plan',
     'Volver al plan activo',

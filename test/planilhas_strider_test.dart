@@ -15,21 +15,27 @@ import 'package:strider/planilhas/modelo_planilha.dart';
 const id = '8ad71c03-7af1-4b40-b17f-4fc4fb074c43';
 
 class _PlanilhaFixture extends ServicoPlanilhas {
-  _PlanilhaFixture(this.plano) : super('runner');
+  _PlanilhaFixture(this.plano, {this.encerrada}) : super('runner');
   final PlanoTreino plano;
+  final PlanoTreino? encerrada;
   int gravacoes = 0;
+  bool falharAoSalvar = false, sincronizado = true;
 
   @override
   Future<bool> salvar(PlanoTreino plano) async {
+    if (falharAoSalvar) throw StateError('Falha ao gravar neste aparelho');
     gravacoes++;
-    return true;
+    return sincronizado;
   }
 
   @override
   Future<bool> verificarAcesso() async => true;
 
   @override
-  Future<List<PlanoTreino>> listar({bool apenasLocal = false}) async => [plano];
+  Future<List<PlanoTreino>> listar({bool apenasLocal = false}) async => [
+    plano,
+    if (encerrada != null) encerrada!,
+  ];
 }
 
 TreinoPlanilha _corrida(String id, DateTime data) =>
@@ -40,6 +46,137 @@ TreinoPlanilha _corrida(String id, DateTime data) =>
     ]);
 
 void main() {
+  testWidgets('atalhos e filtro da planilha funcionam com texto ampliado', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(320, 760);
+    addTearDown(t.view.resetDevicePixelRatio);
+    addTearDown(t.view.resetPhysicalSize);
+    final agora = DateTime.now();
+    final feito = _corrida('feito', agora)
+      ..atividadeId = 'run'
+      ..concluidas = 3;
+    final agendado = _corrida('agendado', agora)..tipo = 'Fartlek';
+    final fixture = _PlanilhaFixture(
+      PlanoTreino(id, ObjetivoPlanilha.cinco, [feito, agendado]),
+      encerrada: PlanoTreino('arquivada', ObjetivoPlanilha.dez, [
+        feito,
+      ], encerrado: true),
+    );
+    await t.pumpWidget(
+      MaterialApp(
+        theme: StriderUI.theme,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(1.6)),
+          child: child!,
+        ),
+        home: TelaPlanilhas(
+          conta: 'runner',
+          servico: fixture,
+          iniciar: (_, _) async {},
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    final agenda = find.widgetWithText(ListTile, 'Agenda');
+    final progresso = find.widgetWithText(ListTile, 'Progresso');
+    await t.ensureVisible(agenda);
+    await t.tap(agenda);
+    await t.pumpAndSettle();
+    expect(find.byType(TelaAgendaPlanilha), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.ensureVisible(progresso);
+    await t.tap(progresso);
+    await t.pumpAndSettle();
+    expect(find.byType(TelaEvolucaoPlanilha), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+
+    final filtrar = find.widgetWithText(TextButton, 'Filtrar');
+    await t.scrollUntilVisible(filtrar, 140);
+    await t.tap(filtrar);
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(ListTile, 'Concluído').last);
+    await t.pumpAndSettle();
+    final aplicar = find.widgetWithText(FilledButton, 'Aplicar filtros');
+    await t.ensureVisible(aplicar);
+    await t.tap(aplicar);
+    await t.pumpAndSettle();
+    final limpar = find.widgetWithText(TextButton, 'Limpar filtro');
+    expect(limpar, findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Fartlek'), findsNothing);
+    await t.ensureVisible(limpar);
+    await t.tap(limpar);
+    await t.pumpAndSettle();
+    expect(find.widgetWithText(ListTile, 'Fartlek'), findsOneWidget);
+
+    final historico = find.widgetWithText(ListTile, 'Histórico');
+    await t.ensureVisible(historico);
+    await t.tap(historico);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Primeiros 10 km'));
+    await t.pumpAndSettle();
+    expect(find.text('Primeiros 10 km'), findsOneWidget);
+    expect(find.text('Voltar para planilha ativa'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('avisos mostram a permissão e só mudam depois de salvar', (
+    t,
+  ) async {
+    final plano = PlanoTreino(id, ObjetivoPlanilha.cinco, [
+      _corrida('novo', DateTime.now()),
+    ], lembretes: false);
+    final fixture = _PlanilhaFixture(plano)..falharAoSalvar = true;
+    await t.pumpWidget(
+      MaterialApp(
+        theme: StriderUI.theme,
+        home: TelaPlanilhas(
+          conta: 'runner',
+          servico: fixture,
+          iniciar: (_, _) async {},
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    final avisos = find.widgetWithText(ListTile, 'Avisos');
+    await t.ensureVisible(avisos);
+    await t.tap(avisos);
+    await t.pumpAndSettle();
+    expect(find.text('Configurar avisos no celular'), findsOneWidget);
+    expect(find.text('Receber notificações no celular'), findsOneWidget);
+    final lembretes = find.widgetWithText(
+      SwitchListTile,
+      'Lembretes dos treinos',
+    );
+    await t.tap(lembretes);
+    await t.pumpAndSettle();
+    expect(t.widget<SwitchListTile>(lembretes).value, isFalse);
+    expect(plano.lembretes, isFalse);
+    expect(
+      find.text('Não foi possível salvar os lembretes. Tente novamente.'),
+      findsOneWidget,
+    );
+
+    fixture.falharAoSalvar = false;
+    fixture.sincronizado = false;
+    await t.tap(lembretes);
+    await t.pumpAndSettle();
+    expect(t.widget<SwitchListTile>(lembretes).value, isTrue);
+    expect(plano.lembretes, isTrue);
+    expect(
+      find.text(
+        'Salvo neste aparelho. Os lembretes serão atualizados ao sincronizar.',
+      ),
+      findsOneWidget,
+    );
+    expect(fixture.gravacoes, 1);
+  });
+
   testWidgets('agenda localizada cabe em 320 px em inglês e espanhol', (
     t,
   ) async {
@@ -100,6 +237,7 @@ void main() {
       expect(marcasDoDia([feito], hoje, dentro: true), [MarcaAgenda.concluido]);
       expect(marcasDoDia([falta], hoje, dentro: true), [MarcaAgenda.falta]);
       expect(marcasDoDia([parcial, futuro], hoje, dentro: true), [
+        MarcaAgenda.parcial,
         MarcaAgenda.treino,
       ]);
       final treinoHoje = _corrida('hoje', hoje);
@@ -147,6 +285,10 @@ void main() {
         ),
       ),
     );
+    await t.tap(find.text('9'));
+    await t.pumpAndSettle();
+    expect(find.text('Fartlek'), findsOneWidget);
+    expect(abertos, isEmpty);
     await t.tap(find.text('Mês'));
     await t.pumpAndSettle();
     await t.tap(find.text('9'));
@@ -299,11 +441,18 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Treino concluído'), findsOneWidget);
+    expect(find.text('Ver atividade completa'), findsOneWidget);
+    await tester.ensureVisible(find.text('Pesado'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Pesado'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Salvar feedback'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Salvar feedback'));
     await tester.pumpAndSettle();
     expect(feita.esforco, 'Pesado');
+    await tester.ensureVisible(find.text('Ver ajuste sugerido'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Ver ajuste sugerido'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Antes ·'), findsOneWidget);
@@ -383,7 +532,7 @@ void main() {
       expect(find.text('Minha planilha'), findsOneWidget);
       expect(find.text('Ver treino'), findsOneWidget);
       expect(find.text('RITMO MÉDIO'), findsNothing);
-      final progresso = find.text('Ver progresso');
+      final progresso = find.widgetWithText(ListTile, 'Progresso');
       await tester.scrollUntilVisible(progresso, 200);
       await tester.tap(progresso);
       await tester.pumpAndSettle();

@@ -69,6 +69,7 @@ String faixaDaSemana(BuildContext context, DateTime data) {
 enum MarcaAgenda {
   treino(Icons.directions_run_rounded, verdeStrider, 'Treino previsto'),
   concluido(Icons.check_rounded, StriderUI.activeText, 'Concluído'),
+  parcial(Icons.timelapse_rounded, Color(0xFFF0BA72), 'Parcial'),
   falta(Icons.close_rounded, Color(0xFF959595), 'Não realizado'),
   descanso(Icons.bedtime_rounded, Color(0xFFB8B8B8), 'Descanso');
 
@@ -92,8 +93,8 @@ List<MarcaAgenda> marcasDoDia(
     if (treinos.any((t) => t.concluido)) MarcaAgenda.concluido,
     if (treinos.any((t) => t.estado(agora) == 'Não realizado'))
       MarcaAgenda.falta,
-    if (treinos.any((t) => !t.concluido && t.estado(agora) != 'Não realizado'))
-      MarcaAgenda.treino,
+    if (treinos.any((t) => t.estado(agora) == 'Parcial')) MarcaAgenda.parcial,
+    if (treinos.any((t) => t.estado(agora) == 'Agendado')) MarcaAgenda.treino,
   ];
 }
 
@@ -197,19 +198,11 @@ class _CelulaDia extends StatelessWidget {
       child: Material(
         clipBehavior: Clip.antiAlias,
         color: selecionado ? StriderUI.selectedSurface : StriderUI.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: BorderSide(
-            color: selecionado
-                ? StriderUI.activeText.withValues(alpha: .45)
-                : StriderUI.dividerSuave,
-            width: .65,
-          ),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 7),
             child: Column(
               children: [
                 if (mostrarDia)
@@ -248,24 +241,26 @@ class EstadoTreinoPlanilha extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cor = switch (estado) {
-      'Concluído' => MarcaAgenda.concluido.cor,
-      'Não realizado' => MarcaAgenda.falta.cor,
-      'Parcial' => StriderUI.emphasis,
-      _ => const Color(0xFFE2E2E2),
+    final marca = switch (estado) {
+      'Concluído' => MarcaAgenda.concluido,
+      'Não realizado' => MarcaAgenda.falta,
+      'Parcial' => MarcaAgenda.parcial,
+      _ => MarcaAgenda.treino,
     };
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: cor.withValues(alpha: .12),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        child: TextoStrider(
-          estado,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(color: cor),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(marca.icone, size: 16, color: marca.cor),
+        const SizedBox(width: 4),
+        Flexible(
+          child: TextoStrider(
+            estado,
+            style: Theme.of(
+              context,
+            ).textTheme.labelMedium?.copyWith(color: marca.cor),
+          ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -305,8 +300,10 @@ class DiaAgendaPlanilha extends StatelessWidget {
     }
     return Padding(
       padding: const EdgeInsets.only(top: 8),
-      child: PremiumCard(
-        padding: EdgeInsets.zero,
+      child: Material(
+        color: StriderUI.surface,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
         child: Column(
           children: [
             if (treinos.isEmpty)
@@ -323,7 +320,7 @@ class DiaAgendaPlanilha extends StatelessWidget {
               ListTile(
                 leading: const Icon(
                   Icons.directions_run_rounded,
-                  color: Color(0xFFFFFFFF),
+                  color: verdeStrider,
                 ),
                 title: TextoStrider(treino.tipo),
                 subtitle: Wrap(
@@ -398,12 +395,7 @@ class _TelaAgendaPlanilhaState extends State<TelaAgendaPlanilha> {
     if (mounted) setState(() {});
   }
 
-  void _selecionar(DateTime dia) {
-    setState(() => _dia = dia);
-    if (_mensal) return;
-    final treinos = treinosDoDia(widget.plano, dia);
-    if (treinos.length == 1) _abrir(treinos.single);
-  }
+  void _selecionar(DateTime dia) => setState(() => _dia = dia);
 
   Future<void> _reagendar(TreinoPlanilha treino) async {
     if (_reagendando) return;
@@ -493,33 +485,31 @@ class _TelaAgendaPlanilhaState extends State<TelaAgendaPlanilha> {
                   children: [
                     marca.simbolo(17),
                     const SizedBox(width: 4),
-                    TextoStrider(marca.rotulo),
+                    Flexible(child: TextoStrider(marca.rotulo)),
                   ],
                 ),
             ],
           ),
           const SizedBox(height: 16),
-          if (_mensal)
-            Text(
-              formatarDataAgenda(context, DateFormat.MONTH_WEEKDAY_DAY, _dia),
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-          if (_mensal && !temDia && treinosDoDia(plano, _dia).isEmpty)
+          Text(
+            formatarDataAgenda(context, DateFormat.MONTH_WEEKDAY_DAY, _dia),
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          if (!temDia && treinosDoDia(plano, _dia).isEmpty)
             const TextoStrider('Nenhum treino da planilha nesta data.')
           else
-            for (final dia in _mensal ? [_dia] : dias.whereType<DateTime>())
-              DiaAgendaPlanilha(
-                dia: dia,
-                plano: plano,
-                agora: hoje,
-                abrir: _abrir,
-                mostrarResumo: _mensal,
-                reagendar: (treino) =>
-                    podeOferecerReagendamento(plano, treino, hoje) &&
-                        !_reagendando
-                    ? () => _reagendar(treino)
-                    : null,
-              ),
+            DiaAgendaPlanilha(
+              dia: _dia,
+              plano: plano,
+              agora: hoje,
+              abrir: _abrir,
+              mostrarResumo: true,
+              reagendar: (treino) =>
+                  podeOferecerReagendamento(plano, treino, hoje) &&
+                      !_reagendando
+                  ? () => _reagendar(treino)
+                  : null,
+            ),
         ],
       ),
     );

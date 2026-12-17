@@ -9,6 +9,7 @@ import '../telas/detalhes_corrida.dart';
 import '../telas/tela_planos.dart';
 import '../telas/telas_social.dart' show paceTexto;
 import '../ui/strider_ui.dart';
+import '../ui/cores_strider.dart';
 import '../voz/controle_voz.dart';
 import 'agenda_planilha.dart';
 import 'ajuste_planilha.dart';
@@ -68,6 +69,7 @@ class _TelaPlanilhasState extends State<TelaPlanilhas> {
       _abriuAviso = false;
   int _semana = 1;
   String _filtro = 'Todos';
+  bool _salvandoAvisos = false;
   String? _preco;
   PlanoTreino? get _ativo => _planos.where((p) => !p.encerrado).firstOrNull;
 
@@ -83,10 +85,17 @@ class _TelaPlanilhasState extends State<TelaPlanilhas> {
       final planos = acesso ? await _servico.listar() : <PlanoTreino>[];
       if (!mounted) return;
       setState(() {
+        final idAnterior = _selecionado?.id;
         _acesso = acesso;
         _planos = planos;
-        _selecionado = _ativo;
-        _semana = _ativo?.proximo(DateTime.now())?.semana ?? 1;
+        final anterior = planos.where((p) => p.id == idAnterior).firstOrNull;
+        _selecionado = anterior ?? _ativo;
+        if (anterior == null) {
+          _semana = _ativo?.proximo(DateTime.now())?.semana ?? 1;
+          _filtro = 'Todos';
+        } else {
+          _semana = _semana.clamp(1, anterior.objetivo.semanas);
+        }
       });
       if (_ativo case final plano?
           when widget.abrirAgendaAoEntrar && !_abriuAviso) {
@@ -357,6 +366,115 @@ class _TelaPlanilhasState extends State<TelaPlanilhas> {
         ),
       );
 
+  Future<void> _abrirProgresso(PlanoTreino plano, DateTime dia) =>
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => TelaEvolucaoPlanilha(
+            plano: plano,
+            dataInicial: dia,
+            abrir: (treino) => _abrirTreino(plano, treino),
+          ),
+        ),
+      );
+
+  Future<void> _filtrarTreinos(PlanoTreino plano) async {
+    final filtro = await showModalBottomSheet<({int semana, String estado})>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _FiltroTreinos(
+        semanas: plano.objetivo.semanas,
+        semanaInicial: _semana,
+        estadoInicial: _filtro,
+      ),
+    );
+    if (!mounted || filtro == null || _selecionado?.id != plano.id) return;
+    setState(() {
+      _semana = filtro.semana;
+      _filtro = filtro.estado;
+    });
+  }
+
+  Future<void> _abrirHistorico() async {
+    final encerradas = _planos.where((plano) => plano.encerrado);
+    final id = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheet) => _PainelPlanilha(
+        titulo: 'Histórico de planilhas',
+        icone: Icons.folder_outlined,
+        children: [
+          if (encerradas.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: TextoStrider('Nenhuma planilha encerrada.'),
+            )
+          else
+            for (final plano in encerradas)
+              _AcaoPlanilha(
+                icone: Icons.event_note_outlined,
+                rotulo: plano.objetivo.nome,
+                subtitulo: Text(
+                  mensagemStrider(
+                    sheet,
+                    '{done} de {total} sessões concluídas',
+                    {
+                      'done': plano.treinos.where((t) => t.concluido).length,
+                      'total': plano.treinos.length,
+                    },
+                  ),
+                ),
+                onTap: () => Navigator.pop(sheet, plano.id),
+              ),
+        ],
+      ),
+    );
+    if (!mounted || id == null) return;
+    final plano = _planos.where((p) => p.id == id).firstOrNull;
+    if (plano != null) {
+      setState(() {
+        _selecionado = plano;
+        _semana = 1;
+        _filtro = 'Todos';
+      });
+    }
+  }
+
+  Future<void> _abrirAvisos(PlanoTreino plano) async {
+    if (_salvandoAvisos) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _AvisosPlanilha(
+        lembretesIniciais: plano.lembretes,
+        salvar: (valor) async {
+          setState(() => _salvandoAvisos = true);
+          try {
+            final copia = PlanoTreino.fromMap({
+              ...plano.toMap(),
+              'reminders': valor,
+            });
+            final sincronizou = await _servico.salvar(copia);
+            if (mounted) {
+              plano.lembretes = valor;
+              for (final registro in _planos.where((p) => p.id == plano.id)) {
+                registro.lembretes = valor;
+              }
+            }
+            return sincronizou;
+          } finally {
+            if (mounted) setState(() => _salvandoAvisos = false);
+          }
+        },
+      ),
+    );
+  }
+
   Future<void> _abrirTreino(PlanoTreino plano, TreinoPlanilha treino) async {
     await Navigator.push<void>(
       context,
@@ -445,6 +563,7 @@ class _TelaPlanilhasState extends State<TelaPlanilhas> {
           : RefreshIndicator(
               onRefresh: _carregar,
               child: ListView(
+                key: ValueKey(plano?.id),
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(18),
                 children: [
@@ -496,6 +615,26 @@ class _TelaPlanilhasState extends State<TelaPlanilhas> {
                       plano.objetivo.nome,
                       style: Theme.of(context).textTheme.headlineMedium,
                     ),
+                    if (plano.encerrado)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: () => setState(() {
+                            _selecionado = _ativo;
+                            _semana = _ativo?.proximo(agora)?.semana ?? 1;
+                            _filtro = 'Todos';
+                          }),
+                          icon: const Icon(
+                            Icons.arrow_back_rounded,
+                            color: verdeStrider,
+                          ),
+                          label: TextoStrider(
+                            _ativo == null
+                                ? 'Voltar para planilhas'
+                                : 'Voltar para planilha ativa',
+                          ),
+                        ),
+                      ),
                     if (proximo != null) ...[
                       const SizedBox(height: 12),
                       PremiumCard(
@@ -518,26 +657,88 @@ class _TelaPlanilhasState extends State<TelaPlanilhas> {
                               '${dataPlanilha(proximo.data, context)}, ${horaPlanilha(TimeOfDay.fromDateTime(proximo.data))} · ${metaSessao(proximo.segundosPrevistos, proximo.kmPrevistos)}',
                             ),
                             const SizedBox(height: 14),
-                            FilledButton(
+                            FilledButton.icon(
                               onPressed: () => _abrirTreino(plano, proximo),
-                              child: const TextoStrider('Ver treino'),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: verdeStrider,
+                                foregroundColor: Colors.black,
+                              ),
+                              icon: const Icon(Icons.directions_run_rounded),
+                              label: const TextoStrider('Ver treino'),
                             ),
                           ],
                         ),
                       ),
                     ],
-                    const SizedBox(height: 18),
-                    TextoStrider(
-                      'Sua semana',
-                      style: Theme.of(context).textTheme.headlineSmall,
+                    const SizedBox(height: 16),
+                    _GrupoAcoesPlanilha(
+                      acoes: [
+                        _AcaoPlanilha(
+                          icone: Icons.calendar_month_outlined,
+                          rotulo: 'Agenda',
+                          onTap: () => _abrirAgenda(
+                            plano,
+                            plano.encerrado ? inicio ?? agora : agora,
+                          ),
+                        ),
+                        _AcaoPlanilha(
+                          icone: Icons.show_chart_rounded,
+                          rotulo: 'Progresso',
+                          onTap: () => _abrirProgresso(plano, inicio ?? agora),
+                        ),
+                        if (!plano.encerrado)
+                          _AcaoPlanilha(
+                            icone: Icons.notifications_outlined,
+                            rotulo: 'Avisos',
+                            onTap: _salvandoAvisos
+                                ? null
+                                : () => _abrirAvisos(plano),
+                          ),
+                        _AcaoPlanilha(
+                          icone: Icons.folder_outlined,
+                          rotulo: 'Histórico',
+                          onTap: _abrirHistorico,
+                        ),
+                      ],
                     ),
+                    const SizedBox(height: 22),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextoStrider(
+                            'Sua semana',
+                            style: Theme.of(context).textTheme.headlineSmall,
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: () => _filtrarTreinos(plano),
+                          icon: const Icon(
+                            Icons.tune_rounded,
+                            color: verdeStrider,
+                          ),
+                          label: const TextoStrider('Filtrar'),
+                        ),
+                      ],
+                    ),
+                    if (_filtro != 'Todos')
+                      Wrap(
+                        spacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          EstadoTreinoPlanilha(_filtro),
+                          TextButton.icon(
+                            onPressed: () => setState(() => _filtro = 'Todos'),
+                            icon: const Icon(Icons.close_rounded, size: 17),
+                            label: const TextoStrider('Limpar filtro'),
+                          ),
+                        ],
+                      ),
                     if (inicio != null)
                       _SemanaPlanilha(
                         plano: plano,
                         inicio: inicio,
                         agora: agora,
                         proximo: proximo,
-                        abrir: (t) => _abrirTreino(plano, t),
                         agenda: (data) => _abrirAgenda(plano, data),
                         anterior: _semana > 1
                             ? () => setState(() => _semana--)
@@ -546,72 +747,6 @@ class _TelaPlanilhasState extends State<TelaPlanilhas> {
                             ? () => setState(() => _semana++)
                             : null,
                       ),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const TextoStrider('Ver agenda completa'),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => _abrirAgenda(plano, inicio ?? agora),
-                    ),
-                    ExpansionTile(
-                      tilePadding: EdgeInsets.zero,
-                      title: const TextoStrider('Filtrar treinos'),
-                      subtitle: _filtro == 'Todos'
-                          ? null
-                          : TextoStrider(_filtro),
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: DropdownButton<int>(
-                                value: _semana,
-                                isExpanded: true,
-                                items: [
-                                  for (
-                                    var i = 1;
-                                    i <= plano.objetivo.semanas;
-                                    i++
-                                  )
-                                    DropdownMenuItem(
-                                      value: i,
-                                      child: Text(
-                                        mensagemStrider(
-                                          context,
-                                          'Semana {number}',
-                                          {'number': i},
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                                onChanged: (v) =>
-                                    setState(() => _semana = v ?? 1),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: DropdownButton<String>(
-                                value: _filtro,
-                                isExpanded: true,
-                                items: [
-                                  for (final f in [
-                                    'Todos',
-                                    'Agendado',
-                                    'Concluído',
-                                    'Parcial',
-                                    'Não realizado',
-                                  ])
-                                    DropdownMenuItem(
-                                      value: f,
-                                      child: TextoStrider(f),
-                                    ),
-                                ],
-                                onChanged: (v) =>
-                                    setState(() => _filtro = v ?? 'Todos'),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
                     if (proporAjustes(plano, agora, retomada: true).isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 10),
@@ -654,21 +789,6 @@ class _TelaPlanilhasState extends State<TelaPlanilhas> {
                               ? () => _reagendar(context, plano, t)
                               : null,
                         ),
-                    const SizedBox(height: 8),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const TextoStrider('Ver progresso'),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => Navigator.of(context).push<void>(
-                        MaterialPageRoute(
-                          builder: (_) => TelaEvolucaoPlanilha(
-                            plano: plano,
-                            dataInicial: inicio ?? agora,
-                            abrir: (t) => _abrirTreino(plano, t),
-                          ),
-                        ),
-                      ),
-                    ),
                     if (proximo == null && !plano.encerrado)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -677,29 +797,6 @@ class _TelaPlanilhasState extends State<TelaPlanilhas> {
                         ),
                       ),
                     if (!plano.encerrado) ...[
-                      SwitchListTile(
-                        title: const TextoStrider('Lembretes dos treinos'),
-                        subtitle: const TextoStrider(
-                          'Avisos na Central e no celular, se autorizado.',
-                        ),
-                        value: plano.lembretes,
-                        onChanged: (v) {
-                          setState(() => plano.lembretes = v);
-                          _salvar(plano);
-                        },
-                      ),
-                      if (plano.lembretes)
-                        TextButton.icon(
-                          onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const TelaNotificacoes(),
-                            ),
-                          ),
-                          icon: const Icon(Icons.notifications_outlined),
-                          label: const TextoStrider(
-                            'Configurar avisos no celular',
-                          ),
-                        ),
                       TextButton(
                         onPressed: () async {
                           final ok = await showDialog<bool>(
@@ -730,28 +827,19 @@ class _TelaPlanilhasState extends State<TelaPlanilhas> {
                         },
                         child: const TextoStrider('Encerrar planilha'),
                       ),
-                    ] else
-                      TextButton(
-                        onPressed: () => setState(() {
-                          _selecionado = _ativo;
-                          _semana = _ativo?.proximo(agora)?.semana ?? 1;
-                        }),
-                        child: const TextoStrider('Voltar para planilha ativa'),
-                      ),
+                    ],
                   ],
-                  if (_acesso && _planos.any((p) => p.encerrado)) ...[
-                    const SizedBox(height: 12),
-                    ExpansionTile(
-                      title: const TextoStrider('Histórico de planilhas'),
-                      children: [
-                        for (final p in _planos.where((p) => p.encerrado))
-                          ListTile(
-                            title: TextoStrider(p.objetivo.nome),
-                            onTap: () => setState(() {
-                              _selecionado = p;
-                              _semana = 1;
-                            }),
-                          ),
+                  if (_acesso &&
+                      plano == null &&
+                      _planos.any((p) => p.encerrado)) ...[
+                    const SizedBox(height: 14),
+                    _GrupoAcoesPlanilha(
+                      acoes: [
+                        _AcaoPlanilha(
+                          icone: Icons.folder_outlined,
+                          rotulo: 'Histórico',
+                          onTap: _abrirHistorico,
+                        ),
                       ],
                     ),
                   ],
@@ -760,6 +848,259 @@ class _TelaPlanilhasState extends State<TelaPlanilhas> {
             ),
     );
   }
+}
+
+class _AcaoPlanilha extends StatelessWidget {
+  const _AcaoPlanilha({
+    required this.icone,
+    required this.rotulo,
+    required this.onTap,
+    this.subtitulo,
+  });
+
+  final IconData icone;
+  final String rotulo;
+  final Widget? subtitulo;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+    minTileHeight: 52,
+    leading: Icon(icone, color: verdeStrider, size: 23),
+    title: TextoStrider(rotulo),
+    subtitle: subtitulo,
+    trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+    enabled: onTap != null,
+    onTap: onTap,
+  );
+}
+
+class _GrupoAcoesPlanilha extends StatelessWidget {
+  const _GrupoAcoesPlanilha({required this.acoes});
+  final List<_AcaoPlanilha> acoes;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: StriderUI.surface,
+    borderRadius: BorderRadius.circular(18),
+    clipBehavior: Clip.antiAlias,
+    child: Column(
+      children: [
+        for (final (indice, acao) in acoes.indexed) ...[
+          if (indice > 0) const Divider(height: 1, indent: 52, endIndent: 14),
+          acao,
+        ],
+      ],
+    ),
+  );
+}
+
+class _PainelPlanilha extends StatelessWidget {
+  const _PainelPlanilha({
+    required this.titulo,
+    required this.icone,
+    required this.children,
+  });
+  final String titulo;
+  final IconData icone;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Icon(icone, color: verdeStrider),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextoStrider(
+                  titulo,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          ...children,
+        ],
+      ),
+    ),
+  );
+}
+
+class _FiltroTreinos extends StatefulWidget {
+  const _FiltroTreinos({
+    required this.semanas,
+    required this.semanaInicial,
+    required this.estadoInicial,
+  });
+  final int semanas, semanaInicial;
+  final String estadoInicial;
+
+  @override
+  State<_FiltroTreinos> createState() => _FiltroTreinosState();
+}
+
+class _FiltroTreinosState extends State<_FiltroTreinos> {
+  late int _semana = widget.semanaInicial;
+  late String _estado = widget.estadoInicial;
+
+  @override
+  Widget build(BuildContext context) => _PainelPlanilha(
+    titulo: 'Filtrar treinos',
+    icone: Icons.tune_rounded,
+    children: [
+      DropdownButtonFormField<int>(
+        initialValue: _semana,
+        isExpanded: true,
+        decoration: InputDecoration(
+          labelText: mensagemStrider(context, 'Semana'),
+          prefixIcon: const Icon(
+            Icons.calendar_today_outlined,
+            color: verdeStrider,
+          ),
+        ),
+        items: [
+          for (var i = 1; i <= widget.semanas; i++)
+            DropdownMenuItem(
+              value: i,
+              child: Text(
+                mensagemStrider(context, 'Semana {number}', {'number': i}),
+              ),
+            ),
+        ],
+        onChanged: (semana) {
+          if (semana != null) setState(() => _semana = semana);
+        },
+      ),
+      const SizedBox(height: 8),
+      for (final (rotulo, icone) in const [
+        ('Todos', Icons.list_alt_rounded),
+        ('Agendado', Icons.directions_run_rounded),
+        ('Concluído', Icons.check_rounded),
+        ('Parcial', Icons.timelapse_rounded),
+        ('Não realizado', Icons.close_rounded),
+      ])
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          minTileHeight: 48,
+          selected: _estado == rotulo,
+          selectedColor: verdeStrider,
+          iconColor: StriderUI.secondary,
+          leading: Icon(icone, size: 21),
+          trailing: _estado == rotulo
+              ? const Icon(Icons.check_circle_outline)
+              : null,
+          title: TextoStrider(rotulo),
+          onTap: () => setState(() => _estado = rotulo),
+        ),
+      const SizedBox(height: 8),
+      FilledButton.icon(
+        style: FilledButton.styleFrom(
+          backgroundColor: verdeStrider,
+          foregroundColor: Colors.black,
+        ),
+        onPressed: () =>
+            Navigator.pop(context, (semana: _semana, estado: _estado)),
+        icon: const Icon(Icons.check_rounded),
+        label: const TextoStrider('Aplicar filtros'),
+      ),
+    ],
+  );
+}
+
+class _AvisosPlanilha extends StatefulWidget {
+  const _AvisosPlanilha({
+    required this.lembretesIniciais,
+    required this.salvar,
+  });
+
+  final bool lembretesIniciais;
+  final Future<bool> Function(bool valor) salvar;
+
+  @override
+  State<_AvisosPlanilha> createState() => _AvisosPlanilhaState();
+}
+
+class _AvisosPlanilhaState extends State<_AvisosPlanilha> {
+  late bool _lembretes = widget.lembretesIniciais;
+  bool _salvando = false, _falhou = false;
+  String? _mensagem;
+
+  Future<void> _alterar(bool valor) async {
+    if (_salvando) return;
+    setState(() {
+      _salvando = true;
+      _mensagem = null;
+    });
+    try {
+      final sincronizou = await widget.salvar(valor);
+      if (!mounted) return;
+      setState(() {
+        _lembretes = valor;
+        _falhou = false;
+        _mensagem = sincronizou
+            ? null
+            : 'Salvo neste aparelho. Os lembretes serão atualizados ao sincronizar.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _falhou = true;
+        _mensagem = 'Não foi possível salvar os lembretes. Tente novamente.';
+      });
+    } finally {
+      if (mounted) setState(() => _salvando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _PainelPlanilha(
+    titulo: 'Avisos',
+    icone: Icons.notifications_outlined,
+    children: [
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        secondary: const Icon(Icons.alarm_outlined, color: verdeStrider),
+        title: const TextoStrider('Lembretes dos treinos'),
+        subtitle: const TextoStrider(
+          'Avisos na Central e no celular, se autorizado.',
+        ),
+        value: _lembretes,
+        onChanged: _salvando ? null : _alterar,
+      ),
+      if (_salvando) const LinearProgressIndicator(),
+      if (_mensagem != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Semantics(
+            liveRegion: true,
+            child: TextoStrider(
+              _mensagem!,
+              style: TextStyle(
+                color: _falhou ? Colors.redAccent : StriderUI.secondary,
+              ),
+            ),
+          ),
+        ),
+      const Divider(),
+      const Padding(
+        padding: EdgeInsets.only(top: 6, bottom: 4),
+        child: TextoStrider(
+          'Configurar avisos no celular',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
+      const PreferenciaNotificacoes(contentPadding: EdgeInsets.zero),
+    ],
+  );
 }
 
 class _AcessoPlanilha extends StatelessWidget {
@@ -895,7 +1236,6 @@ class _SemanaPlanilha extends StatelessWidget {
     required this.inicio,
     required this.agora,
     required this.proximo,
-    required this.abrir,
     required this.agenda,
     required this.anterior,
     required this.seguinte,
@@ -903,7 +1243,6 @@ class _SemanaPlanilha extends StatelessWidget {
   final PlanoTreino plano;
   final DateTime inicio, agora;
   final TreinoPlanilha? proximo;
-  final AbrirTreinoAgenda abrir;
   final ValueChanged<DateTime> agenda;
   final VoidCallback? anterior, seguinte;
 
@@ -935,14 +1274,7 @@ class _SemanaPlanilha extends StatelessWidget {
         dias: diasDaSemana(inicio),
         agora: agora,
         selecionado: proximo == null ? null : diaPlanilha(proximo!.data),
-        aoSelecionar: (dia) {
-          final treinos = treinosDoDia(plano, dia);
-          if (treinos.length == 1) {
-            abrir(treinos.single);
-          } else {
-            agenda(dia);
-          }
-        },
+        aoSelecionar: agenda,
       ),
     ],
   );
@@ -1227,11 +1559,16 @@ class _FichaTreinoState extends State<_FichaTreino> {
   }
 
   Future<void> _detalhes() async {
-    final corridas = await ServicoArmazenamento.carregarCorridas();
+    Map<String, dynamic>? corrida;
+    try {
+      final corridas = await ServicoArmazenamento.carregarCorridas();
+      corrida = corridas
+          .where((c) => c['id'] == widget.treino.atividadeId)
+          .firstOrNull;
+    } catch (_) {
+      // A ficha mantém as métricas salvas mesmo sem o registro GPS local.
+    }
     if (!mounted) return;
-    final corrida = corridas
-        .where((c) => c['id'] == widget.treino.atividadeId)
-        .firstOrNull;
     if (corrida == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -1242,9 +1579,10 @@ class _FichaTreinoState extends State<_FichaTreino> {
       );
       return;
     }
+    final atividade = corrida;
     await Navigator.push<void>(
       context,
-      MaterialPageRoute(builder: (_) => DetalhesCorrida(corrida)),
+      MaterialPageRoute(builder: (_) => DetalhesCorrida(atividade)),
     );
   }
 
@@ -1468,28 +1806,75 @@ class _FichaTreinoState extends State<_FichaTreino> {
                 ),
                 if (treino.iniciado) ...[
                   const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 16,
-                    runSpacing: 10,
+                  Table(
+                    defaultVerticalAlignment: TableCellVerticalAlignment.top,
                     children: [
-                      Metrica(
-                        km == null ? '—' : kmPlanilha(km, context),
-                        'Distância',
-                      ),
-                      Metrica(
-                        segundos == null ? '—' : _duracaoSessao(segundos),
-                        'Tempo',
-                      ),
-                      Metrica(
-                        paceTexto(
-                          km != null && km > 0 && segundos != null
-                              ? segundos / km
-                              : null,
+                      for (final linha in [
+                        [
+                          (
+                            Icons.straighten_rounded,
+                            'Distância',
+                            km == null ? '—' : kmPlanilha(km, context),
+                          ),
+                          (
+                            Icons.timer_outlined,
+                            'Tempo',
+                            segundos == null ? '—' : _duracaoSessao(segundos),
+                          ),
+                        ],
+                        [
+                          (
+                            Icons.speed_rounded,
+                            'Ritmo médio',
+                            paceTexto(
+                              km != null && km > 0 && segundos != null
+                                  ? segundos / km
+                                  : null,
+                            ),
+                          ),
+                          (
+                            Icons.checklist_rounded,
+                            'Etapas',
+                            '$feitas/${treino.etapas.length}',
+                          ),
+                        ],
+                      ])
+                        TableRow(
+                          children: [
+                            for (final (icone, rotulo, valor) in linha)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  0,
+                                  0,
+                                  10,
+                                  14,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Icon(icone, color: verdeStrider, size: 20),
+                                    const SizedBox(height: 4),
+                                    Metrica(
+                                      valor,
+                                      rotulo,
+                                      estiloValor: StriderUI.number.copyWith(
+                                        fontSize: 22,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
                         ),
-                        'Ritmo médio',
-                      ),
-                      Metrica('$feitas/${treino.etapas.length}', 'Etapas'),
                     ],
+                  ),
+                  TextButton.icon(
+                    onPressed: _ocupado ? null : () => _executar(_detalhes),
+                    icon: const Icon(
+                      Icons.insights_outlined,
+                      color: verdeStrider,
+                    ),
+                    label: const TextoStrider('Ver atividade completa'),
                   ),
                 ] else ...[
                   const SizedBox(height: 8),
@@ -1537,41 +1922,12 @@ class _FichaTreinoState extends State<_FichaTreino> {
                       },
                     ),
                   ),
-                  TextButton.icon(
-                    onPressed: _ocupado ? null : () => _executar(_detalhes),
-                    icon: const Icon(Icons.insights_outlined),
-                    label: const TextoStrider('Ver detalhes da atividade'),
-                  ),
                 ],
               ),
             ),
             const SizedBox(height: 12),
           ],
           _etapas(treino),
-          if (!treino.iniciado) ...[
-            const SizedBox(height: 12),
-            PremiumCard(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextoStrider('Resultados do treino', style: tema.titleLarge),
-                  const SizedBox(height: 4),
-                  const TextoStrider('Nenhum registro para este treino.'),
-                  const SizedBox(height: 10),
-                  const Wrap(
-                    spacing: 18,
-                    runSpacing: 8,
-                    children: [
-                      Metrica('0 km', 'Distância'),
-                      Metrica('00:00', 'Tempo'),
-                      Metrica('—', 'Ritmo médio'),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
           if (temAcoes) ...[
             const SizedBox(height: 12),
             const PremiumCard(
