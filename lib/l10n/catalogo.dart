@@ -552,6 +552,25 @@ const catalogoStrider = <String, (String, String)>{
   'DESEMPENHO': ('PERFORMANCE', 'RENDIMIENTO'),
   'DURAÇÃO': ('DURATION', 'DURACIÓN'),
   'Dados sincronizados': ('Data synced', 'Datos sincronizados'),
+  'Deixar de seguir?': ('Unfollow?', '¿Dejar de seguir?'),
+  'Deixar de seguir {name}?': (
+    'Unfollow {name}?',
+    '¿Dejar de seguir a {name}?',
+  ),
+  'Continuar seguindo': ('Keep following', 'Seguir siguiendo'),
+  'A contagem começa no aceite': (
+    'The clock starts when accepted',
+    'El tiempo empieza al aceptar',
+  ),
+  'Maior distância vence': ('Longest distance wins', 'Gana la mayor distancia'),
+  'Adversário': ('Opponent', 'Rival'),
+  'Lado esquerdo': ('Left side', 'Lado izquierdo'),
+  'Lado direito': ('Right side', 'Lado derecho'),
+  'Apenas corridas visíveis aparecem aqui.': (
+    'Only visible runs are listed here.',
+    'Aquí aparecen solo las carreras visibles.',
+  ),
+  'Acompanhar Duelo': ('Track duel', 'Seguir duelo'),
   'Deixar de seguir': ('Unfollow', 'Dejar de seguir'),
   'Denunciar publicação': ('Report post', 'Denunciar publicación'),
   'Denúncia registrada para análise. Obrigado por avisar.': (

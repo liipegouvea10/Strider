@@ -1,27 +1,32 @@
 part of 'moldura_premium.dart';
 
 class _PintorMoldura extends CustomPainter {
-  _PintorMoldura(this.estilo, this.relogio) : super(repaint: relogio);
+  _PintorMoldura(this.estilo, this.relogio, this.diametro)
+    : super(repaint: relogio);
 
   final EstiloMoldura estilo;
+  final double diametro;
   final _RelogioMolduras? relogio;
   static const _volta = 2 * math.pi;
 
   @override
   void paint(Canvas canvas, Size size) {
     final centro = size.center(Offset.zero);
-    final lado = size.shortestSide;
-    final raio = lado * (estilo.fracaoFoto(lado) / 2 + .011);
+    final lado = diametro;
+    if (lado <= 0) return;
+    final externo = size.shortestSide / 2;
+    final raio = lado * .5 + (lado * .012).clamp(.65, 1.35);
+    final limiteHalo = (raio / externo).clamp(.15, .94);
     final fase = (relogio?.fase ?? .32) * _volta;
     final compacto = lado < 58;
     final aro = Rect.fromCircle(center: centro, radius: raio);
     canvas.save();
     canvas.clipRect(Offset.zero & size);
 
-    final halo = Rect.fromCircle(center: centro, radius: lado * .5);
+    final halo = Rect.fromCircle(center: centro, radius: externo);
     canvas.drawCircle(
       centro,
-      lado * .5,
+      externo,
       Paint()
         ..shader = RadialGradient(
           colors: [
@@ -30,7 +35,7 @@ class _PintorMoldura extends CustomPainter {
             estilo.principal.withValues(alpha: compacto ? .14 : .17),
             estilo.sombra.withValues(alpha: 0),
           ],
-          stops: [0, raio / (lado * .5) - .05, raio / (lado * .5) + .03, 1],
+          stops: [0, limiteHalo - .05, limiteHalo + .03, 1],
         ).createShader(halo),
     );
 
@@ -318,5 +323,7 @@ class _PintorMoldura extends CustomPainter {
 
   @override
   bool shouldRepaint(_PintorMoldura oldDelegate) =>
-      estilo != oldDelegate.estilo || relogio != oldDelegate.relogio;
+      estilo != oldDelegate.estilo ||
+      relogio != oldDelegate.relogio ||
+      diametro != oldDelegate.diametro;
 }

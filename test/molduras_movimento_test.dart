@@ -38,15 +38,13 @@ void main() {
       final crop = t.getRect(photo);
       expect(bounds.size, Size.square(2 * radius));
       expect(crop.center, bounds.center);
-      expect(
-        crop.width,
-        closeTo(
-          2 * radius * EstiloMoldura.obter(id).fracaoFoto(2 * radius),
-          .01,
-        ),
-      );
+      expect(crop.size, bounds.size);
       expect(pintor, id == 'Padrao' ? findsNothing : findsOneWidget);
-      if (id != 'Padrao') expect(t.getRect(pintor), bounds);
+      if (id != 'Padrao') {
+        expect(t.getRect(pintor).center, crop.center);
+        expect(t.getRect(pintor).contains(crop.topLeft), isTrue);
+        expect(t.getSize(pintor).width, greaterThan(crop.width));
+      }
     }
     expect(t.takeException(), isNull);
   });

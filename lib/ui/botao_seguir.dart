@@ -2,6 +2,70 @@ import 'package:strider/l10n/texto_strider.dart';
 import 'package:flutter/material.dart';
 import 'strider_ui.dart';
 
+Future<bool> confirmarDeixarDeSeguir(
+  BuildContext context, {
+  String? nome,
+  String? avatar,
+  String? moldura,
+}) async {
+  final corredor = nome?.trim();
+  return await showModalBottomSheet<bool>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: StriderUI.surface,
+        builder: (sheet) => SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    StriderAvatar(
+                      avatar: avatar ?? '🏃',
+                      frameId: moldura,
+                      radius: 20,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        corredor == null || corredor.isEmpty
+                            ? mensagemStrider(sheet, 'Deixar de seguir?')
+                            : mensagemStrider(
+                                sheet,
+                                'Deixar de seguir {name}?',
+                                {'name': corredor},
+                              ),
+                        style: Theme.of(sheet).textTheme.titleMedium,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                OutlinedButton(
+                  onPressed: () => Navigator.pop(sheet, false),
+                  child: const TextoStrider('Continuar seguindo'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(sheet, true),
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFFFF8181),
+                    minimumSize: const Size(0, 48),
+                  ),
+                  child: const TextoStrider('Deixar de seguir'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ) ==
+      true;
+}
+
 class BotaoSeguir extends StatelessWidget {
   const BotaoSeguir({
     super.key,

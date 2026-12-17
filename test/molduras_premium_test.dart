@@ -52,17 +52,22 @@ void main() {
   ) async {
     final area = GlobalKey();
     final imagens = <int>{};
-    const lado = 120;
+    const extensao = 17;
+    const foto = 120;
+    const lado = foto + 2 * extensao;
     for (final estilo in EstiloMoldura.catalogo.skip(1)) {
       await t.pumpWidget(
         MaterialApp(
           home: Center(
             child: RepaintBoundary(
               key: area,
-              child: MolduraPremium(
-                id: estilo.id,
-                radius: lado / 2,
-                child: const ColoredBox(color: Color(0xFFFF00FF)),
+              child: Padding(
+                padding: const EdgeInsets.all(17),
+                child: MolduraPremium(
+                  id: estilo.id,
+                  radius: foto / 2,
+                  child: const ColoredBox(color: Color(0xFFFF00FF)),
+                ),
               ),
             ),
           ),
@@ -75,13 +80,14 @@ void main() {
       expect(canal(0, lado - 1, 3), 0, reason: estilo.id);
       expect(canal(lado - 1, lado - 1, 3), 0, reason: estilo.id);
       expect(canal(lado - 1, 0, 3), 0, reason: estilo.id);
-      expect(pixels.sublist((60 * lado + 60) * 4, (60 * lado + 61) * 4), [
-        255,
-        0,
-        255,
-        255,
-      ], reason: estilo.id);
-      expect(canal(60, 15, 3), greaterThan(150), reason: estilo.id);
+      const meio = lado ~/ 2;
+      expect(
+        pixels.sublist((meio * lado + meio) * 4, (meio * lado + meio + 1) * 4),
+        [255, 0, 255, 255],
+        reason: estilo.id,
+      );
+      expect(canal(meio, extensao + 1, 3), 255, reason: estilo.id);
+      expect(canal(meio, extensao - 1, 3), greaterThan(0), reason: estilo.id);
       expect(imagens.add(Object.hashAll(pixels)), isTrue, reason: estilo.id);
     }
     expect(imagens, hasLength(13));

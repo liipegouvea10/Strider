@@ -42,6 +42,7 @@ import 'dart:convert';
 import '../ui/moldura_premium.dart';
 
 import '../ui/duelos_controles.dart';
+import '../ui/botao_seguir.dart';
 import '../servico_feed.dart';
 import 'dart:async';
 import 'package:uuid/uuid.dart';
@@ -334,11 +335,23 @@ class _TelaDashboardState extends State<TelaDashboard>
     }
   }
 
-  Future<void> _amizadeDuelo(String target) async {
+  Future<void> _amizadeDuelo(Map<String, dynamic> duelo) async {
+    final target = duelo['creator_id'] as String;
     if (!_contaObrigatoria() || _amigosOcupados.contains(target)) return;
     setState(() => _amigosOcupados.add(target));
     try {
       final ativo = _amizades[target] != 'following';
+      final corredor = duelo['creator_card'] as Map? ?? {};
+      if (!ativo &&
+          !await confirmarDeixarDeSeguir(
+            context,
+            nome: duelo['creator_name'],
+            avatar: corredor['avatar'],
+            moldura: corredor['frame'],
+          )) {
+        return;
+      }
+      if (!mounted || ServicoArmazenamento.contaAtual != _conta) return;
       await ServicoFeed().seguir(target, ativo);
       if (mounted) {
         setState(() => _amizades[target] = ativo ? 'following' : 'none');
@@ -1993,28 +2006,17 @@ class _TelaDashboardState extends State<TelaDashboard>
                   ),
                   const SizedBox(height: 16),
                   ArenaDueloCard(duelo: d, compacto: true),
-                  const SizedBox(height: 18),
-                  Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 12,
-                    children: [
-                      Text(
-                        '${(d['score_a'] as num).toStringAsFixed(1)} — ${(d['score_b'] as num).toStringAsFixed(1)} km',
-                        style: const TextStyle(
-                          fontFamily: StriderUI.font,
-                          fontFeatures: [FontFeature.tabularFigures()],
-                          fontWeight: FontWeight.w700,
-                        ),
+                  if (d['creator_id'] != _social.uid) ...[
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: BotaoAmizadeDuelo(
+                        relacao: _amizades[d['creator_id']] ?? 'none',
+                        ocupado: _amigosOcupados.contains(d['creator_id']),
+                        onPressed: () => _amizadeDuelo(d),
                       ),
-                      if (d['creator_id'] != _social.uid)
-                        BotaoAmizadeDuelo(
-                          relacao: _amizades[d['creator_id']] ?? 'none',
-                          ocupado: _amigosOcupados.contains(d['creator_id']),
-                          onPressed: () =>
-                              _amizadeDuelo(d['creator_id'] as String),
-                        ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ],
               ),
             ),

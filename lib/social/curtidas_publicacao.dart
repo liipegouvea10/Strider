@@ -115,6 +115,16 @@ class _CurtidasPublicacaoState extends State<CurtidasPublicacao> {
     setState(() => busyIds.add(id));
     final active = p['following'] != true;
     try {
+      if (!active &&
+          !await confirmarDeixarDeSeguir(
+            context,
+            nome: p['name'],
+            avatar: p['avatar'],
+            moldura: p['frame'],
+          )) {
+        return;
+      }
+      if (!mounted) return;
       await service.seguir(id, active);
       if (mounted) {
         setState(() {

@@ -1,3 +1,4 @@
+import '../ui/cores_strider.dart';
 import '../convites_strider.dart';
 import 'package:strider/l10n/texto_strider.dart';
 import '../ui/aviso_duelo.dart';
@@ -671,6 +672,7 @@ class _TelaDueloState extends State<TelaDuelo> {
   @override
   Widget build(BuildContext context) {
     final d = _duel;
+    final aberto = d?['status'] == 'open';
     return Scaffold(
       appBar: AppBar(
         title: const TextoStrider('O confronto'),
@@ -716,9 +718,11 @@ class _TelaDueloState extends State<TelaDuelo> {
                   accent: StriderUI.primary,
                   child: Column(
                     children: [
-                      Text(
-                        d['status'] == 'open'
-                            ? 'VAGA ABERTA'
+                      TextoStrider(
+                        aberto
+                            ? (d['invited_user'] == null
+                                  ? 'VAGA ABERTA'
+                                  : 'CONVITE PRIVADO')
                             : d['status'] == 'active'
                             ? 'CONFRONTO ACEITO'
                             : d['status'] == 'draw'
@@ -726,12 +730,15 @@ class _TelaDueloState extends State<TelaDuelo> {
                             : d['status'] == 'finished'
                             ? 'FINALIZADO'
                             : 'CANCELADO',
+                        textAlign: TextAlign.center,
                         style: const TextStyle(
-                          color: StriderUI.primary,
+                          color: StriderUI.secondary,
+                          fontSize: 11,
+                          letterSpacing: 1.2,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 10),
                       ArenaDueloCard(
                         duelo: d,
                         ladoDaConta: ladoDaContaNoDuelo(
@@ -741,17 +748,28 @@ class _TelaDueloState extends State<TelaDuelo> {
                       ),
                       const SizedBox(height: 16),
                       Text(
-                        '${modalidadeDuelo(d['period'])} • Maior distância vence',
+                        "${mensagemStrider(context, modalidadeDuelo(d['period']))} · ${mensagemStrider(context, 'Maior distância vence')}",
+                        textAlign: TextAlign.center,
                       ),
-                      Text(
-                        'Diferença: ${((d['score_a'] as num) - (d['score_b'] as num)).abs().toStringAsFixed(2)} km',
-                      ),
-                      CronometroDuelo(
-                        endsAt: d['ends_at'],
-                        status: d['status'],
-                        serverNow: _clockServerNow,
-                        onExpired: _finalizar,
-                      ),
+                      if (aberto)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 7),
+                          child: TextoStrider(
+                            'A contagem começa no aceite',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: StriderUI.secondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                        )
+                      else
+                        CronometroDuelo(
+                          endsAt: d['ends_at'],
+                          status: d['status'],
+                          serverNow: _clockServerNow,
+                          onExpired: _finalizar,
+                        ),
                     ],
                   ),
                 ),
@@ -774,11 +792,16 @@ class _TelaDueloState extends State<TelaDuelo> {
                       ),
                     ),
                   ),
-                const SizedBox(height: 20),
-                Text(
-                  'Início: ${dataCurta(d['starts_at'] as String)}\nFim: ${dataCurta(d['ends_at'] as String)}\nHorário exibido no seu aparelho.',
-                  style: const TextStyle(color: Colors.white54, height: 1.8),
-                ),
+                if (!aberto) ...[
+                  const SizedBox(height: 20),
+                  Text(
+                    'Início: ${dataCurta(d['starts_at'] as String)}\nFim: ${dataCurta(d['ends_at'] as String)}\nHorário exibido no seu aparelho.',
+                    style: const TextStyle(
+                      color: StriderUI.secondary,
+                      height: 1.65,
+                    ),
+                  ),
+                ],
                 if (d['status'] == 'finished')
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 16),
@@ -793,13 +816,9 @@ class _TelaDueloState extends State<TelaDuelo> {
                       ),
                     ),
                   ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 16),
                 if (d['status'] == 'open' &&
                     d['creator_id'] != ServicoSocial.instance.uid) ...[
-                  if (d['creator_id'] is String) ...[
-                    ResumoHistoricoDuelos(user: d['creator_id'] as String),
-                    const SizedBox(height: 16),
-                  ],
                   if (d['creator_clan'] != null)
                     DropdownButtonFormField<String>(
                       initialValue: _clan,
@@ -817,14 +836,24 @@ class _TelaDueloState extends State<TelaDuelo> {
                           .toList(),
                       onChanged: (v) => setState(() => _clan = v),
                     ),
-                  const SizedBox(height: 16),
+                  if (d['creator_clan'] != null) const SizedBox(height: 12),
                   FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: verdeStrider,
+                      foregroundColor: Colors.black,
+                    ),
                     onPressed:
                         _busy || (d['creator_clan'] != null && _clan == null)
                         ? null
                         : () => _action(true),
-                    child: Text(_busy ? 'CONFIRMANDO…' : 'ACEITAR DESAFIO'),
+                    child: TextoStrider(
+                      _busy ? 'CONFIRMANDO…' : 'ACEITAR DESAFIO',
+                    ),
                   ),
+                  if (d['creator_id'] is String) ...[
+                    const SizedBox(height: 16),
+                    ResumoHistoricoDuelos(user: d['creator_id'] as String),
+                  ],
                 ],
                 if (d['status'] == 'open' &&
                     d['creator_id'] == ServicoSocial.instance.uid)
@@ -836,11 +865,6 @@ class _TelaDueloState extends State<TelaDuelo> {
                           : 'Cancelar convite',
                     ),
                   ),
-                const SizedBox(height: 14),
-                const TextoStrider(
-                  'O aceite e o resultado são confirmados pelo servidor. Maior distância vence.',
-                  style: TextStyle(color: Colors.white38, fontSize: 11),
-                ),
               ],
             ),
     );

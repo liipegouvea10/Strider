@@ -143,10 +143,22 @@ class _PerfilCorredorState extends State<PerfilCorredor> {
   }
 
   Future<void> toggle() async {
-    if (busy) return;
+    final p = perfil;
+    if (busy || p == null) return;
+    final seguir = p['following'] != true;
     setState(() => busy = true);
     try {
-      await widget.service.seguir(widget.id, perfil!['following'] != true);
+      if (!seguir &&
+          !await confirmarDeixarDeSeguir(
+            context,
+            nome: p['name'],
+            avatar: p['avatar'],
+            moldura: p['frame'],
+          )) {
+        return;
+      }
+      if (!mounted) return;
+      await widget.service.seguir(widget.id, seguir);
       await load();
     } catch (e) {
       if (mounted) {
@@ -207,6 +219,7 @@ class _PerfilCorredorState extends State<PerfilCorredor> {
                 ),
               ),
             ),
+            const SizedBox(height: 14),
             Text(
               p['name'],
               textAlign: TextAlign.center,
@@ -445,8 +458,19 @@ class _TelaAmigosState extends State<TelaAmigos> {
         });
         if (mounted) setState(() => enviados.add(id));
       } else {
-        await service.seguir(id, p['following'] != true);
-        if (mounted) await load();
+        final seguir = p['following'] != true;
+        if (!seguir &&
+            !await confirmarDeixarDeSeguir(
+              context,
+              nome: p['name'],
+              avatar: p['avatar'],
+              moldura: p['frame'],
+            )) {
+          return;
+        }
+        if (!mounted) return;
+        await service.seguir(id, seguir);
+        await load();
       }
     } catch (e) {
       if (mounted) {

@@ -30,11 +30,6 @@ class EstiloMoldura {
   final EfeitoMoldura efeito;
 
   bool get exclusiva => id.startsWith('paid_');
-  double fracaoFoto(double lado) {
-    if (id == 'Padrao') return 1;
-    return lado < 58 ? .84 : .73;
-  }
-
   static const catalogo = [
     EstiloMoldura('Padrao', 'Sem moldura'),
     EstiloMoldura(
@@ -185,42 +180,50 @@ class MolduraPremium extends StatelessWidget {
         : null;
     return SizedBox.square(
       dimension: lado,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          if (temMoldura)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: ValueListenableBuilder<bool>(
-                  valueListenable: PreferenciaMovimentoMolduras.atual,
-                  builder: (_, animada, _) => RepaintBoundary(
-                    child: CustomPaint(
-                      painter: _PintorMoldura(estilo, animada ? relogio : null),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final diametro = constraints.biggest.shortestSide;
+          final margem = (diametro * .14).clamp(2.0, 18.0);
+          return Stack(
+            alignment: Alignment.center,
+            clipBehavior: Clip.none,
+            children: [
+              if (temMoldura)
+                Positioned(
+                  width: diametro + margem * 2,
+                  height: diametro + margem * 2,
+                  child: IgnorePointer(
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: PreferenciaMovimentoMolduras.atual,
+                      builder: (_, animada, _) => RepaintBoundary(
+                        child: CustomPaint(
+                          painter: _PintorMoldura(
+                            estilo,
+                            animada ? relogio : null,
+                            diametro,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
+              SizedBox.square(
+                dimension: diametro,
+                child: ClipOval(child: child),
               ),
-            ),
-          SizedBox.square(
-            dimension: lado * estilo.fracaoFoto(lado),
-            child: ClipOval(
-              child: FittedBox(
-                fit: BoxFit.cover,
-                child: SizedBox.square(dimension: lado, child: child),
-              ),
-            ),
-          ),
-          if (story)
-            IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 2),
+              if (story)
+                IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2),
+                    ),
+                    child: SizedBox.square(dimension: diametro),
+                  ),
                 ),
-                child: SizedBox.square(dimension: lado),
-              ),
-            ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }

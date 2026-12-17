@@ -112,6 +112,7 @@ class _TelaContatosState extends State<TelaContatos> {
 
   Future<void> agir(BuildContext origem, Map<String, dynamic>? pessoa) async {
     final id = pessoa?['id'] as String?;
+    if (ocupados.contains(id)) return;
     if (id != null) setState(() => ocupados.add(id));
     try {
       if (pessoa == null) {
@@ -125,6 +126,16 @@ class _TelaContatosState extends State<TelaContatos> {
         );
       } else {
         final novo = pessoa['following'] != true;
+        if (!novo &&
+            !await confirmarDeixarDeSeguir(
+              origem,
+              nome: pessoa['name'],
+              avatar: pessoa['avatar'],
+              moldura: pessoa['frame'],
+            )) {
+          return;
+        }
+        if (!mounted) return;
         await widget.service.seguir(id!, novo);
         if (mounted) setState(() => pessoa['following'] = novo);
       }

@@ -390,6 +390,9 @@ void main() {
     expect(find.byType(TelaPublicacaoExpandida), findsNothing);
     await t.tap(seguindo);
     await t.pumpAndSettle();
+    expect(service.actions, ['person-1:true']);
+    await t.tap(find.widgetWithText(TextButton, 'Deixar de seguir'));
+    await t.pumpAndSettle();
     expect(service.actions.last, 'person-1:false');
   });
   testWidgets('Feed limpo abre editor dedicado e publica somente texto', (

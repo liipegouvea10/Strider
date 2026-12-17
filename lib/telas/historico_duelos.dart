@@ -205,131 +205,188 @@ class ArenaDueloCard extends StatelessWidget {
   final bool compacto;
   final int? winner;
   final int? ladoDaConta;
-  Widget corredor(BuildContext context, int side) {
-    final p = Map<String, dynamic>.from(
-      duelo[side == 0 ? 'creator_card' : 'opponent_card'] as Map? ?? {},
-    );
+  bool _vaga(int lado) =>
+      lado == 1 &&
+      duelo['status'] == 'open' &&
+      duelo['opponent_id'] == null &&
+      duelo['opponent_clan'] == null &&
+      duelo['invited_user'] == null;
+
+  Map _ficha(int lado) =>
+      duelo[lado == 0 ? 'creator_card' : 'opponent_card'] as Map? ?? {};
+
+  Widget _avatar(int lado) {
+    final ficha = _ficha(lado);
+    final raio = compacto ? 22.0 : 38.0;
     final user =
-        duelo[side == 0 ? 'creator_id' : 'opponent_id'] ??
-        (side == 1 ? duelo['invited_user'] : null);
-    return Expanded(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (winner == side)
-            const Icon(
-              Icons.workspace_premium,
-              color: StriderUI.emphasis,
-              size: 28,
-            ),
-          Tooltip(
-            message: mensagemStrider(context, 'Histórico de Duelos'),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: user is! String
-                  ? null
-                  : () => Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) => HistoricoDuelos(user: user),
-                      ),
+        duelo[lado == 0 ? 'creator_id' : 'opponent_id'] ??
+        (lado == 1 ? duelo['invited_user'] : null);
+    final vaga = _vaga(lado);
+    return Builder(
+      builder: (context) {
+        final foto = FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Padding(
+            padding: EdgeInsets.all(raio * .27),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                if (vaga)
+                  Container(
+                    width: raio * 2,
+                    height: raio * 2,
+                    decoration: BoxDecoration(
+                      color: StriderUI.surfaceRaised,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: StriderUI.outline),
                     ),
-              child: Container(
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: winner == side
-                        ? StriderUI.emphasis
-                        : Colors.transparent,
-                    width: 2,
+                    child: Icon(
+                      Icons.person_add_alt_1_outlined,
+                      size: raio * .72,
+                      color: StriderUI.secondary,
+                    ),
+                  )
+                else
+                  StriderAvatar(
+                    avatar: ficha['avatar'] ?? '🏃',
+                    frameId: ficha['frame'],
+                    prestigio: (ficha['prestige'] as num?)?.toInt() ?? 0,
+                    radius: raio,
                   ),
-                ),
-                child: StriderAvatar(
-                  avatar: p['avatar'] ?? '🏃',
-                  frameId: p['frame'],
-                  prestigio: (p['prestige'] as num?)?.toInt() ?? 0,
-                  radius: compacto ? 22 : 38,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '${duelo[side == 0 ? 'creator_name' : 'opponent_name'] ?? 'Vaga aberta'}',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              fontSize: compacto ? 13 : 17,
-            ),
-          ),
-          if (ladoDaConta == side)
-            const TextoStrider(
-              'Seu lado',
-              style: TextStyle(color: StriderUI.activeText, fontSize: 11),
-            ),
-          if (p.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.military_tech,
-                    size: 14,
-                    color: StriderUI.primary,
-                  ),
-                  Flexible(
-                    child: Text(
-                      '${p['rank'] ?? 'Aspirante'}',
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 10,
-                        color: StriderUI.primary,
+                if (winner == lado)
+                  const Positioned(
+                    right: -5,
+                    bottom: -2,
+                    child: CircleAvatar(
+                      radius: 11,
+                      backgroundColor: StriderUI.surfaceRaised,
+                      child: Icon(
+                        Icons.emoji_events,
+                        size: 15,
+                        color: Color(0xFFFFD77D),
                       ),
                     ),
                   ),
-                ],
-              ),
-            ),
-          Text(
-            '${((duelo[side == 0 ? 'score_a' : 'score_b'] as num?) ?? 0).toStringAsFixed(2)} KM',
-            style: TextStyle(
-              fontFamily: StriderUI.font,
-              fontFeatures: const [FontFeature.tabularFigures()],
-              fontSize: compacto ? 19 : 26,
-              fontWeight: FontWeight.w700,
-              color: StriderUI.primary,
+              ],
             ),
           ),
-        ],
-      ),
+        );
+        if (user is! String) return foto;
+        return Tooltip(
+          message: mensagemStrider(context, 'Histórico de Duelos'),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => HistoricoDuelos(user: user),
+              ),
+            ),
+            child: foto,
+          ),
+        );
+      },
     );
   }
 
+  Widget _nome(BuildContext context, int lado) => Text(
+    (duelo[lado == 0 ? 'creator_name' : 'opponent_name'] as String?) ??
+        mensagemStrider(
+          context,
+          _vaga(lado) ? 'Vaga aberta' : 'Corredor Strider',
+        ),
+    maxLines: 2,
+    overflow: TextOverflow.ellipsis,
+    textAlign: TextAlign.center,
+    style: TextStyle(fontWeight: FontWeight.w700, fontSize: compacto ? 13 : 17),
+  );
+
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.center,
-    children: [
-      corredor(context, ladoDaConta == 1 ? 1 : 0),
-      const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 8),
-        child: Text(
-          'VS',
-          style: TextStyle(
-            fontFamily: StriderUI.font,
-            fontFeatures: [FontFeature.tabularFigures()],
-            fontSize: 24,
-            fontWeight: FontWeight.w700,
-            color: StriderUI.emphasis,
+  Widget build(BuildContext context) {
+    final esquerda = ladoDaConta == 1 ? 1 : 0;
+    TableRow linha(Widget Function(int) celula, {Widget? centro}) => TableRow(
+      children: [
+        celula(esquerda),
+        centro ?? const SizedBox.shrink(),
+        celula(1 - esquerda),
+      ],
+    );
+
+    return Table(
+      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+      columnWidths: {
+        0: const FlexColumnWidth(),
+        1: FixedColumnWidth(compacto ? 30 : 42),
+        2: const FlexColumnWidth(),
+      },
+      children: [
+        linha(
+          _avatar,
+          centro: Center(
+            child: Text(
+              'VS',
+              style: StriderUI.number.copyWith(
+                fontSize: compacto ? 15 : 19,
+                color: StriderUI.secondary,
+              ),
+            ),
           ),
         ),
-      ),
-      corredor(context, ladoDaConta == 1 ? 0 : 1),
-    ],
-  );
+        linha((lado) => _nome(context, lado)),
+        if (ladoDaConta != null && duelo['status'] != 'open')
+          linha(
+            (lado) => Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: TextoStrider(
+                ladoDaConta == lado ? 'Seu lado' : 'Adversário',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: ladoDaConta == lado
+                      ? StriderUI.activeText
+                      : StriderUI.secondary,
+                  fontSize: 11,
+                ),
+              ),
+            ),
+          ),
+        if (_ficha(0).isNotEmpty || _ficha(1).isNotEmpty)
+          linha((lado) {
+            final ficha = _ficha(lado);
+            if (ficha.isEmpty || _vaga(lado)) return const SizedBox.shrink();
+            return Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: TextoStrider(
+                (ficha['rank'] as String?) ?? 'Aspirante',
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: StriderUI.secondary,
+                ),
+              ),
+            );
+          }),
+        if (duelo['status'] != 'open')
+          linha((lado) {
+            final km = duelo[lado == 0 ? 'score_a' : 'score_b'] as num? ?? 0;
+            return Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '${km.toStringAsFixed(2)} KM',
+                  style: StriderUI.number.copyWith(
+                    fontSize: compacto ? 19 : 25,
+                    color: StriderUI.primary,
+                  ),
+                ),
+              ),
+            );
+          }),
+      ],
+    );
+  }
 }
 
 class AcessoHistoricoDuelos extends StatelessWidget {
@@ -791,9 +848,12 @@ class _AcompanharDueloState extends State<AcompanharDuelo> {
     final metrics = (data?['metrics'] as List? ?? [])
         .map((v) => Map<String, dynamic>.from(v as Map))
         .toList();
+    final corridas = (data?['runs'] as List? ?? const []).cast<Map>();
     return Scaffold(
       appBar: AppBar(
-        title: Text(finalizado ? 'Resultado do Duelo' : 'Acompanhar Duelo'),
+        title: TextoStrider(
+          finalizado ? 'Resultado do Duelo' : 'Acompanhar Duelo',
+        ),
       ),
       body: d == null
           ? Center(
@@ -857,7 +917,11 @@ class _AcompanharDueloState extends State<AcompanharDuelo> {
                         const SizedBox(height: 16),
                         Text(
                           '${modalidadeDuelo(d['period'])} • ${dataDuelo(d['starts_at'])} – ${dataDuelo(d['ends_at'])}',
-                          style: const TextStyle(fontSize: 12),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: StriderUI.secondary,
+                          ),
                         ),
                         if (!finalizado) ...[
                           const SizedBox(height: 12),
@@ -881,50 +945,11 @@ class _AcompanharDueloState extends State<AcompanharDuelo> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  PremiumCard(
-                    child: Column(
-                      children: [
-                        TextoStrider(
-                          'Comparativo do duelo',
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        const SizedBox(height: 12),
-                        for (final field in [
-                          'Distância Total',
-                          'Ritmo Médio',
-                          'Tempo em Movimento',
-                          'Calorias',
-                          'Total de Corridas',
-                        ])
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 7),
-                            child: Column(
-                              children: [
-                                Text(
-                                  field,
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                                const SizedBox(height: 4),
-                                Row(
-                                  children: [
-                                    for (final i in [esquerda, direita])
-                                      Expanded(
-                                        child: Text(
-                                          metricText(field, i, d, metrics),
-                                          textAlign: TextAlign.center,
-                                          style: StriderUI.number.copyWith(
-                                            fontSize: 22,
-                                            letterSpacing: 0,
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
+                  _ComparativoDuelo(
+                    duelo: d,
+                    metrics: metrics,
+                    esquerda: esquerda,
+                    participante: ladoDaConta != null,
                   ),
                   if (finalizado)
                     Padding(
@@ -940,35 +965,26 @@ class _AcompanharDueloState extends State<AcompanharDuelo> {
                     'Corridas contabilizadas',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
+                  const SizedBox(height: 4),
                   const TextoStrider(
-                    'Atividades privadas permanecem ocultas. Dados históricos ausentes aparecem como —.',
-                    style: TextStyle(fontSize: 11, color: Colors.white54),
+                    'Apenas corridas visíveis aparecem aqui.',
+                    style: TextStyle(fontSize: 12, color: StriderUI.secondary),
                   ),
-                  for (final r in (data!['runs'] as List))
+                  for (final corrida in corridas)
                     Padding(
                       padding: const EdgeInsets.only(top: 10),
-                      child: PremiumCard(
-                        padding: const EdgeInsets.all(12),
-                        child: ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text('${r['name']} • ${r['title']}'),
-                          subtitle: Text(
-                            '${dataDuelo(r['recorded_at'])} • ${(r['km'] as num).toStringAsFixed(2)} km • ${tempoFeed((r['seconds'] as num).toInt())} • ${paceFeed(r['km'], r['seconds'])}/km',
-                          ),
-                          trailing: r['post_id'] == null
-                              ? null
-                              : const Icon(Icons.chevron_right),
-                          onTap: r['post_id'] == null
-                              ? null
-                              : () => abrirPublicacao(context, service, {
-                                  'id': r['post_id'],
-                                }),
-                        ),
+                      child: _CorridaDoDuelo(
+                        corrida: corrida,
+                        onTap: corrida['post_id'] == null
+                            ? null
+                            : () => abrirPublicacao(context, service, {
+                                'id': corrida['post_id'],
+                              }),
                       ),
                     ),
-                  if ((data!['runs'] as List).isEmpty)
+                  if (corridas.isEmpty)
                     const Padding(
-                      padding: EdgeInsets.all(16),
+                      padding: EdgeInsets.symmetric(vertical: 16),
                       child: TextoStrider(
                         'Nenhuma corrida visível neste duelo.',
                       ),
@@ -976,6 +992,175 @@ class _AcompanharDueloState extends State<AcompanharDuelo> {
                 ],
               ),
             ),
+    );
+  }
+}
+
+class _ComparativoDuelo extends StatelessWidget {
+  const _ComparativoDuelo({
+    required this.duelo,
+    required this.metrics,
+    required this.esquerda,
+    required this.participante,
+  });
+
+  final Map<String, dynamic> duelo;
+  final List<Map<String, dynamic>> metrics;
+  final int esquerda;
+  final bool participante;
+
+  @override
+  Widget build(BuildContext context) => PremiumCard(
+    padding: const EdgeInsets.all(16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextoStrider(
+          'Comparativo do duelo',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 12),
+        Table(
+          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+          columnWidths: const {
+            0: FlexColumnWidth(1.25),
+            1: FlexColumnWidth(),
+            2: FlexColumnWidth(),
+          },
+          border: const TableBorder(
+            horizontalInside: BorderSide(color: StriderUI.divider),
+          ),
+          children: [
+            TableRow(
+              children: [
+                const SizedBox.shrink(),
+                for (final label
+                    in participante
+                        ? ['Seu lado', 'Adversário']
+                        : ['Lado esquerdo', 'Lado direito'])
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: TextoStrider(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: label == 'Seu lado'
+                            ? StriderUI.activeText
+                            : StriderUI.secondary,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            for (final (campo, rotulo) in const [
+              ('Distância Total', 'Distância'),
+              ('Ritmo Médio', 'Ritmo médio'),
+              ('Tempo em Movimento', 'Tempo em movimento'),
+              ('Calorias', 'Calorias'),
+              ('Total de Corridas', 'Corridas'),
+            ])
+              TableRow(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 12, 8, 12),
+                    child: TextoStrider(
+                      rotulo,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: StriderUI.secondary,
+                      ),
+                    ),
+                  ),
+                  for (final lado in [esquerda, 1 - esquerda])
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 7,
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          metricText(campo, lado, duelo, metrics),
+                          style: StriderUI.number.copyWith(fontSize: 16),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+class _CorridaDoDuelo extends StatelessWidget {
+  const _CorridaDoDuelo({required this.corrida, required this.onTap});
+  final Map corrida;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final km = corrida['km'] as num?;
+    final duracao = corrida['seconds'] as num?;
+    final titulo = corrida['title'] as String?;
+    return PremiumCard(
+      padding: EdgeInsets.zero,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      titulo?.trim().isNotEmpty == true
+                          ? titulo!
+                          : mensagemStrider(context, 'Corrida'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${corrida['name'] ?? '—'} · ${dataDuelo(corrida['recorded_at'])}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: StriderUI.secondary,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 6,
+                      children: [
+                        Text(km == null ? '—' : '${km.toStringAsFixed(2)} km'),
+                        Text(duracao == null ? '—' : tempoFeed(duracao)),
+                        Text(
+                          km == null ||
+                                  km <= 0 ||
+                                  duracao == null ||
+                                  duracao <= 0
+                              ? '—'
+                              : '${paceFeed(km, duracao)}/km',
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              if (onTap != null) ...[
+                const SizedBox(width: 8),
+                const Icon(Icons.chevron_right, size: 20),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -993,7 +1178,8 @@ String metricText(
   if (complete.abs() > .001) return '—';
   final seconds = (m['seconds'] as num?)?.toInt() ?? 0;
   return switch (field) {
-    'Ritmo Médio' => score > 0 ? '${paceFeed(score, seconds)}/km' : '—',
+    'Ritmo Médio' =>
+      score > 0 && seconds > 0 ? '${paceFeed(score, seconds)}/km' : '—',
     'Tempo em Movimento' => tempoFeed(seconds),
     'Calorias' =>
       m['kcal'] == null ? '—' : '${(m['kcal'] as num).round()} kcal',

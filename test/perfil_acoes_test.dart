@@ -158,6 +158,9 @@ void main() {
       expect(find.text('✓ Seguindo'), findsOneWidget);
       await t.tap(find.text('✓ Seguindo'));
       await t.pumpAndSettle();
+      expect(s.actions, ['a:true']);
+      await t.tap(find.widgetWithText(TextButton, 'Deixar de seguir'));
+      await t.pumpAndSettle();
       expect(s.actions, ['a:true', 'a:false']);
       await t.tap(find.text('Desafiar para Duelo'));
       await t.pumpAndSettle();

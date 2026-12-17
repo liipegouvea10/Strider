@@ -297,6 +297,20 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('Deixar de seguir Ana?'), findsOneWidget);
+    expect(service.actions, ['a:true']);
+    await tester.tap(find.text('Continuar seguindo'));
+    await tester.pumpAndSettle();
+    expect(service.actions, ['a:true']);
+    await tester.tap(
+      find.descendant(
+        of: find.widgetWithText(ListTile, 'Ana'),
+        matching: find.text('Seguindo'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Deixar de seguir'));
+    await tester.pumpAndSettle();
     expect(service.actions, ['a:true', 'a:false']);
     expect(tester.takeException(), isNull);
   });

@@ -199,6 +199,16 @@ class _TelaFeedState extends State<TelaFeed> {
     setState(() => _seguindo.add(id));
     try {
       final seguir = p['following'] != true;
+      if (!seguir &&
+          !await confirmarDeixarDeSeguir(
+            context,
+            nome: p['name'],
+            avatar: p['avatar'],
+            moldura: p['frame'],
+          )) {
+        return;
+      }
+      if (!mounted) return;
       await _service.seguir(id, seguir);
       if (mounted) {
         setState(() {

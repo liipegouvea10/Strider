@@ -29,9 +29,13 @@ Map<String, dynamic> dueloTeste() => {
 };
 
 class HistoricoFake extends FakeFeed {
-  HistoricoFake({this.viewerSide = 0, this.ativo = false});
+  HistoricoFake({
+    this.viewerSide = 0,
+    this.ativo = false,
+    this.comCorrida = false,
+  });
   final int viewerSide;
-  final bool ativo;
+  final bool ativo, comCorrida;
   final calls = <Map<String, dynamic>>[];
   @override
   Future<Map<String, dynamic>> pagina(
@@ -58,7 +62,17 @@ class HistoricoFake extends FakeFeed {
           {'side': 0, 'km': 3, 'seconds': 900, 'kcal': 200, 'runs': 1},
           {'side': 1, 'km': 2, 'seconds': 660, 'kcal': null, 'runs': 1},
         ],
-        'runs': [],
+        'runs': [
+          if (comCorrida)
+            {
+              'name': 'Felipe',
+              'title': 'Minha conquista de hoje',
+              'recorded_at': '2026-11-25T12:00:00',
+              'km': 1.54,
+              'seconds': 1231,
+              'post_id': 'post-1',
+            },
+        ],
         'viewer_side': viewerSide,
       };
     }
@@ -67,6 +81,78 @@ class HistoricoFake extends FakeFeed {
 }
 
 void main() {
+  testWidgets('vaga aberta alinha as fotos e omite o placar', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(320, 760);
+    addTearDown(t.view.resetDevicePixelRatio);
+    addTearDown(t.view.resetPhysicalSize);
+    await t.pumpWidget(
+      MaterialApp(
+        theme: StriderUI.theme,
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.65)),
+          child: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 34),
+              child: ArenaDueloCard(
+                duelo: {
+                  ...dueloTeste(),
+                  'status': 'open',
+                  'creator_name': 'Corredor Strider com nome comprido',
+                  'opponent_name': null,
+                  'opponent_id': null,
+                  'opponent_card': null,
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final foto = find.byType(StriderAvatar);
+    final vaga = find.byIcon(Icons.person_add_alt_1_outlined);
+    expect(t.getCenter(foto).dy, closeTo(t.getCenter(vaga).dy, .1));
+    expect(t.getCenter(foto).dy, closeTo(t.getCenter(find.text('VS')).dy, .1));
+    expect(find.text('Vaga aberta'), findsOneWidget);
+    expect(find.textContaining(' KM'), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets(
+    'corrida contabilizada mantém título, data e ritmo em linhas próprias',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(320, 800);
+      addTearDown(t.view.resetDevicePixelRatio);
+      addTearDown(t.view.resetPhysicalSize);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: StriderUI.theme,
+          home: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+            child: AcompanharDuelo(
+              id: 'duel-1',
+              service: HistoricoFake(ativo: true, comCorrida: true),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      final titulo = find.text('Minha conquista de hoje');
+      await t.scrollUntilVisible(titulo, 200);
+      final linha = find
+          .ancestor(of: titulo, matching: find.byType(InkWell))
+          .first;
+      expect(t.widget<InkWell>(linha).onTap, isNotNull);
+      final data = find.text('Felipe · 25/11/2026');
+      final ritmo = find.text('13:19/km');
+      expect(t.getCenter(titulo).dy, lessThan(t.getCenter(data).dy));
+      expect(t.getCenter(data).dy, lessThan(t.getCenter(ritmo).dy));
+      expect(t.getSize(ritmo).height, lessThan(35));
+      expect(t.takeException(), isNull);
+    },
+  );
+
   for (final lado in [0, 1]) {
     testWidgets('duelo ativo coloca a conta do lado esquerdo: lado $lado', (
       t,
