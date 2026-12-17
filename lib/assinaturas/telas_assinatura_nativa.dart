@@ -1,3 +1,4 @@
+import '../ui/cores_strider.dart';
 import 'package:strider/l10n/texto_strider.dart';
 import 'package:flutter/material.dart';
 
@@ -107,14 +108,10 @@ class _TelaPlanosState extends State<TelaPlanos> with WidgetsBindingObserver {
     if (mounted) await _load();
   }
 
-  Widget _card(String id, {bool alinharBotao = false}) {
+  Widget _card(String id) {
     final matching = _produtos.where((p) => p.plano == id);
     final product = matching.isEmpty ? null : matching.first;
-    final color = id == 'pro1'
-        ? const Color(0xFFC9C9C9)
-        : id == 'pro2'
-        ? StriderUI.emphasis
-        : const Color(0xFF898989);
+    final temPlanilhas = id == 'pro2';
     final benefits = [
       id == 'pro1'
           ? '3 duelos aceitos por semana'
@@ -126,28 +123,28 @@ class _TelaPlanosState extends State<TelaPlanos> with WidgetsBindingObserver {
     return SizedBox(
       width: double.infinity,
       child: PremiumCard(
-        accent: color,
-        padding: const EdgeInsets.all(12),
+        accent: temPlanilhas ? verdeStrider : StriderUI.divider,
+        padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.directions_run, color: color, size: 26),
-            const SizedBox(height: 8),
-            Text(
-              id == 'pro1'
-                  ? 'Pro 1'
-                  : id == 'pro2'
-                  ? 'Pro 2'
-                  : 'Pro 3',
-              style: TextStyle(
-                fontFamily: StriderUI.font,
-                fontFeatures: const [FontFeature.tabularFigures()],
-                fontWeight: FontWeight.w700,
-                fontSize: 23,
-                color: color,
-              ),
+            Row(
+              children: [
+                Icon(
+                  temPlanilhas
+                      ? Icons.calendar_month_outlined
+                      : Icons.bolt_rounded,
+                  color: verdeStrider,
+                  size: 23,
+                ),
+                const SizedBox(width: 9),
+                Text(
+                  temPlanilhas ? 'Pro 2' : 'Pro 1',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             Text(
               product?.preco ?? precoReferencia(id),
               style: const TextStyle(
@@ -163,29 +160,45 @@ class _TelaPlanosState extends State<TelaPlanos> with WidgetsBindingObserver {
                   : '/mês · assinatura na loja',
               style: const TextStyle(color: Colors.white54, fontSize: 11),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 16),
             ...benefits.map(
               (s) => Padding(
-                padding: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.only(bottom: 10),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.check_circle_outline, size: 14, color: color),
+                    const Icon(
+                      Icons.check_circle_outline,
+                      size: 18,
+                      color: verdeStrider,
+                    ),
                     const SizedBox(width: 7),
                     Expanded(
-                      child: Text(
+                      child: TextoStrider(
                         s,
-                        style: const TextStyle(fontSize: 12, height: 1.4),
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.4,
+                          fontWeight: temPlanilhas && s.startsWith('Planilhas')
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
             ),
-            if (alinharBotao) const Spacer(),
+            const SizedBox(height: 6),
             SizedBox(
               width: double.infinity,
               child: FilledButton(
+                style: temPlanilhas
+                    ? FilledButton.styleFrom(
+                        backgroundColor: verdeStrider,
+                        foregroundColor: Colors.black,
+                      )
+                    : null,
                 onPressed: _busy
                     ? null
                     : () => _plan.pro
@@ -216,17 +229,6 @@ class _TelaPlanosState extends State<TelaPlanos> with WidgetsBindingObserver {
     body: ListView(
       padding: const EdgeInsets.all(22),
       children: [
-        const TextoStrider(
-          'SEU PRÓXIMO\nNÍVEL COMEÇA AQUI.',
-          style: TextStyle(
-            fontFamily: StriderUI.font,
-            fontFeatures: [FontFeature.tabularFigures()],
-            fontWeight: FontWeight.w700,
-            fontSize: 30,
-            height: 1.05,
-          ),
-        ),
-        const SizedBox(height: 12),
         BadgeRelevo(
           color: StriderUI.emphasis,
           child: Text(
@@ -237,33 +239,10 @@ class _TelaPlanosState extends State<TelaPlanos> with WidgetsBindingObserver {
           ),
         ),
         const SizedBox(height: 16),
-        LayoutBuilder(
-          builder: (context, box) {
-            final ladoALado =
-                box.maxWidth >= 300 &&
-                MediaQuery.textScalerOf(context).scale(12) < 17;
-            if (!ladoALado) {
-              return Column(
-                children: [
-                  _card('pro1'),
-                  const SizedBox(height: 16),
-                  _card('pro2'),
-                ],
-              );
-            }
-            return IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: _card('pro1', alinharBotao: true)),
-                  const SizedBox(width: 12),
-                  Expanded(child: _card('pro2', alinharBotao: true)),
-                ],
-              ),
-            );
-          },
-        ),
-        const SizedBox(height: 12),
+        _card('pro1'),
+        const SizedBox(height: 16),
+        _card('pro2'),
+        const SizedBox(height: 18),
         const TextoStrider(
           'A cota de duelos renova toda segunda-feira, à meia-noite de Brasília. Duelos não usados não acumulam.',
         ),
@@ -275,6 +254,7 @@ class _TelaPlanosState extends State<TelaPlanos> with WidgetsBindingObserver {
               style: const TextStyle(color: StriderUI.emphasis),
             ),
           ),
+        const SizedBox(height: 16),
         PremiumCard(
           padding: EdgeInsets.zero,
           child: ExpansionTile(

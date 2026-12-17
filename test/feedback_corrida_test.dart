@@ -138,6 +138,38 @@ void main() {
     }
   }
 
+  testWidgets('Prepare-se cobre também as áreas do sistema', (t) async {
+    await t.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(padding: const EdgeInsets.only(top: 44, bottom: 34)),
+          child: child!,
+        ),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showDialog<bool>(
+                context: context,
+                useSafeArea: false,
+                builder: (_) => const ContagemCorrida(),
+              ),
+              child: const Text('Iniciar'),
+            ),
+          ),
+        ),
+      ),
+    );
+    final tela = t.getRect(find.byType(Scaffold));
+    await t.tap(find.text('Iniciar'));
+    await t.pumpAndSettle();
+    expect(t.getRect(find.byType(Dialog)), tela);
+    expect(t.widget<Dialog>(find.byType(Dialog)).backgroundColor?.a, 1);
+    await t.tap(find.text('Cancelar'));
+    await t.pumpAndSettle();
+  });
+
   testWidgets('contagem só autoriza início depois de 3, 2, 1', (t) async {
     bool? result;
     await abrir(t, (value) => result = value);

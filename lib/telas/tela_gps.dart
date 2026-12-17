@@ -422,6 +422,7 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
       final iniciar = await showDialog<bool>(
         context: context,
         barrierDismissible: false,
+        useSafeArea: false,
         builder: (_) => const ContagemCorrida(),
       );
       if (mounted &&

@@ -1,3 +1,5 @@
+import 'cores_strider.dart';
+import 'feedback_strider.dart' show reduzirAnimacoes;
 import 'package:flutter/material.dart';
 import '../l10n/texto_strider.dart';
 import '../servico_permissoes_corrida.dart';
@@ -144,5 +146,111 @@ class ItemMinhaConta extends StatelessWidget {
           )
         : const Icon(Icons.chevron_right, size: 20),
     onTap: emBreve ? null : onTap,
+  );
+}
+
+class ConviteProMinhaConta extends StatelessWidget {
+  const ConviteProMinhaConta({
+    super.key,
+    required this.temPlanilhas,
+    required this.onAbrir,
+  });
+  final bool temPlanilhas;
+  final VoidCallback onAbrir;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 18),
+    child: PremiumCard(
+      accent: verdeStrider,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.workspace_premium_outlined,
+                color: verdeStrider,
+                size: 24,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextoStrider(
+                  'Conheça o Strider Pro',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          TextoStrider(
+            temPlanilhas
+                ? 'Tenha mais duelos por semana e acesso à Liga PRO.'
+                : 'Tenha mais duelos por semana. As Planilhas Strider estão incluídas no Pro 2.',
+          ),
+          const SizedBox(height: 12),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: verdeStrider,
+              foregroundColor: Colors.black,
+            ),
+            onPressed: onAbrir,
+            child: const TextoStrider('Ver planos Pro'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class SeloProMinhaConta extends StatelessWidget {
+  const SeloProMinhaConta({super.key});
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: mensagemStrider(context, 'Assinante Strider Pro'),
+    excludeSemantics: true,
+    child: TweenAnimationBuilder<double>(
+      duration: reduzirAnimacoes(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 480),
+      tween: Tween(begin: .7, end: 0),
+      builder: (context, brilho, child) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: StriderUI.bg,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: verdeStrider),
+          boxShadow: [
+            BoxShadow(
+              color: verdeStrider.withValues(alpha: brilho),
+              blurRadius: 12,
+            ),
+          ],
+        ),
+        child: child,
+      ),
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.workspace_premium_outlined,
+              color: verdeStrider,
+              size: 13,
+            ),
+            SizedBox(width: 3),
+            Text(
+              'PRO',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
   );
 }

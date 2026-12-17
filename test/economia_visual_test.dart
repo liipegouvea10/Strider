@@ -41,10 +41,18 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final fonts = FontLoader('Montserrat')
-        ..addFont(rootBundle.load('assets/fonts/Montserrat-Regular.ttf'))
-        ..addFont(rootBundle.load('assets/fonts/Montserrat-Bold.ttf'))
-        ..addFont(rootBundle.load('assets/fonts/Montserrat-Black.ttf'));
+      final fonts = FontLoader(StriderUI.font);
+      for (final weight in [
+        'Regular',
+        'Medium',
+        'SemiBold',
+        'Bold',
+        'ExtraBold',
+      ]) {
+        fonts.addFont(
+          rootBundle.load('assets/fonts/sport/PlusJakartaSans-$weight.ttf'),
+        );
+      }
       await fonts.load();
       await (FontLoader(
         'MaterialIcons',
@@ -72,7 +80,7 @@ void main() {
           expect(find.text('Pro 3'), findsNothing);
         } else {
           expect(find.text('Planos'), findsOneWidget);
-          expect(find.text('Molduras de Conquista'), findsOneWidget);
+          expect(find.text('Molduras de Conquista'), findsNothing);
           expect(find.text('Pacote de Molduras'), findsOneWidget);
           expect(find.text('EM BREVE'), findsNothing);
         }

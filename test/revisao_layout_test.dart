@@ -34,6 +34,45 @@ void main() {
       await loader.load();
     }
   });
+  testWidgets('Minha conta distingue o Pro do acesso avulso à planilha', (
+    t,
+  ) async {
+    await t.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    var abriu = false;
+    for (final temPlanilhas in [false, true]) {
+      await t.pumpWidget(
+        MaterialApp(
+          theme: StriderUI.theme,
+          home: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+            child: Scaffold(
+              body: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  ConviteProMinhaConta(
+                    temPlanilhas: temPlanilhas,
+                    onAbrir: () => abriu = true,
+                  ),
+                  const Center(child: SeloProMinhaConta()),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(
+        find.textContaining('Planilhas Strider estão incluídas'),
+        temPlanilhas ? findsNothing : findsOneWidget,
+      );
+      expect(find.text('PRO'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    }
+    await t.tap(find.text('Ver planos Pro'));
+    expect(abriu, isTrue);
+  });
+
   final now = DateTime.now();
   final plan = PlanoTreino('revisao', ObjetivoPlanilha.cinco, [
     for (var i = 0; i < 7; i++)

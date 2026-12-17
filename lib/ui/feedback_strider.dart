@@ -154,12 +154,12 @@ class _ContagemCorridaState extends State<ContagemCorrida>
 
   @override
   Widget build(BuildContext context) => Dialog.fullscreen(
-    backgroundColor: Colors.transparent,
+    backgroundColor: const Color(0xFF080808),
     child: DecoratedBox(
       decoration: const BoxDecoration(
         gradient: RadialGradient(
           radius: .78,
-          colors: [Color(0xF2202020), Color(0xF4171717), Color(0xFF080808)],
+          colors: [Color(0xFF202020), Color(0xFF171717), Color(0xFF080808)],
         ),
       ),
       child: SafeArea(

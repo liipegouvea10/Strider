@@ -1,3 +1,4 @@
+import '../convites_strider.dart';
 import 'package:strider/l10n/texto_strider.dart';
 import '../ui/aviso_duelo.dart';
 import 'detalhes_clan.dart';
@@ -40,8 +41,9 @@ Future<void> compartilharConvite(
 }) async {
   final id = duel ?? clan!;
   final tipo = duel != null ? 'duel' : 'clan';
-  final url =
-      'https://kmocmybjhlcqxwujfbsq.supabase.co/functions/v1/strider-public/invite?$tipo=$id';
+  final url = duel != null
+      ? ConvitesStrider.linkDuelo(duel).toString()
+      : 'https://kmocmybjhlcqxwujfbsq.supabase.co/functions/v1/strider-public/invite?$tipo=$id';
   final text = duel != null
       ? 'Vai amarelar ou aceita um duelo amistoso no Strider? 🏃⚡\n$url'
       : 'Sua próxima equipe está no Strider. Vem correr com a gente! 🏃\n$url';
@@ -323,7 +325,12 @@ class TelaClan extends StatelessWidget {
 
 class TelaCriarDuelo extends StatefulWidget {
   final List<Map<String, dynamic>> clans;
-  const TelaCriarDuelo({super.key, required this.clans});
+  const TelaCriarDuelo({
+    super.key,
+    required this.clans,
+    this.paraConvite = false,
+  });
+  final bool paraConvite;
   @override
   State<TelaCriarDuelo> createState() => _TelaCriarDueloState();
 }
@@ -359,7 +366,13 @@ class _TelaCriarDueloState extends State<TelaCriarDuelo> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const TextoStrider('Lance o desafio')),
+    appBar: AppBar(
+      title: TextoStrider(
+        widget.paraConvite
+            ? 'Criar duelo para compartilhar'
+            : 'Lance o desafio',
+      ),
+    ),
     body: ListView(
       padding: const EdgeInsets.all(24),
       children: [
@@ -445,14 +458,20 @@ class _TelaCriarDueloState extends State<TelaCriarDuelo> {
         const SizedBox(height: 24),
         FilledButton(
           onPressed: _busy ? null : _create,
-          child: Text(_busy ? 'RESERVANDO…' : 'PUBLICAR NA ARENA'),
+          child: TextoStrider(
+            _busy
+                ? 'RESERVANDO…'
+                : widget.paraConvite
+                ? 'Publicar e gerar link'
+                : 'PUBLICAR NA ARENA',
+          ),
         ),
         if (_erroCriacao != null)
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: AvisoDuelo(_erroCriacao!),
           ),
-        if (_clan == null) ...[
+        if (_clan == null && !widget.paraConvite) ...[
           const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: _busy

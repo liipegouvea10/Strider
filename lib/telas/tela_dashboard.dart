@@ -1,3 +1,6 @@
+import '../social/desafiar_corredor.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../ui/cores_strider.dart';
 import '../ui/card_corrida.dart' show tempoFeed;
 import 'package:strider/l10n/texto_strider.dart';
@@ -35,7 +38,6 @@ import '../ui/celebracao_trofeus.dart';
 import '../conquistas_recentes.dart';
 import '../ui/convite_amigos_sheet.dart';
 import 'tela_recortar_avatar.dart';
-import 'dart:typed_data';
 import 'dart:convert';
 import '../ui/moldura_premium.dart';
 
@@ -1014,29 +1016,90 @@ class _TelaDashboardState extends State<TelaDashboard>
     _refresh();
   }
 
-  Future<void> _convidarAmigo(BuildContext origin) async {
-    final abertos = _duels.where(
-      (d) =>
-          d['creator_id'] == _social.uid &&
-          d['status'] == 'open' &&
-          DateTime.parse(d['ends_at'] as String).isAfter(DateTime.now()),
-    );
-    if (abertos.isNotEmpty) {
-      final duelo = abertos.first;
-      await compartilharConvite(origin, duel: duelo['id'] as String);
-      return;
-    }
-    final box = origin.findRenderObject() as RenderBox?;
-    await SharePlus.instance.share(
-      ShareParams(
-        text:
-            'Vem correr comigo no Strider! 🏃⚡ Abra o app e entre na Arena. '
-            'Vamos transformar quilômetros em um desafio?',
-        sharePositionOrigin: box == null
-            ? null
-            : box.localToGlobal(Offset.zero) & box.size,
+  Future<void> _convidarNoStrider(BuildContext origin) async {
+    if (!_contaObrigatoria()) return;
+    final pessoa = await Navigator.push<Map<String, dynamic>>(
+      origin,
+      MaterialPageRoute(
+        builder: (_) =>
+            const TelaAmigos(escopo: 'following', selecionarCorredor: true),
       ),
     );
+    if (!origin.mounted || pessoa == null) return;
+    await desafiarCorredor(
+      origin,
+      id: pessoa['id'],
+      nome: pessoa['name'],
+      service: ServicoFeed(),
+    );
+    if (mounted) unawaited(_refresh());
+  }
+
+  Future<void> _enviarLinkDuelo(
+    BuildContext origin, {
+    required bool copiar,
+  }) async {
+    if (!_contaObrigatoria()) return;
+    final conta = _social.uid;
+    if (conta == null) return;
+    final agora = DateTime.now();
+    final abertos = _duels.where((duelo) {
+      final fim = DateTime.tryParse('${duelo['ends_at']}');
+      return duelo['creator_id'] == conta &&
+          duelo['status'] == 'open' &&
+          duelo['invited_user'] == null &&
+          fim != null &&
+          fim.isAfter(agora);
+    }).toList();
+    final String? id;
+    if (abertos.isEmpty) {
+      id = await Navigator.push<String>(
+        origin,
+        MaterialPageRoute(
+          builder: (_) => TelaCriarDuelo(clans: _clans, paraConvite: true),
+        ),
+      );
+      if (id != null && mounted) unawaited(_refresh());
+    } else if (abertos.length == 1) {
+      id = abertos.single['id'] as String;
+    } else {
+      id = await showModalBottomSheet<String>(
+        context: origin,
+        showDragHandle: true,
+        builder: (sheet) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              const ListTile(
+                title: TextoStrider('Qual duelo você quer compartilhar?'),
+              ),
+              for (final duelo in abertos)
+                ListTile(
+                  title: TextoStrider(modalidadeDuelo(duelo['period'])),
+                  subtitle: Text(dataDuelo(duelo['ends_at'])),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.pop(sheet, duelo['id'] as String),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (!origin.mounted || id == null || _social.uid != conta) return;
+    final link = ConvitesStrider.linkDuelo(id).toString();
+    if (copiar) {
+      await Clipboard.setData(ClipboardData(text: link));
+      if (mounted) _toast(mensagemStrider(context, 'Link copiado'));
+      return;
+    }
+    final whatsapp = Uri.https('wa.me', '/', {
+      'text':
+          '${mensagemStrider(origin, 'Vem duelar comigo no Strider!')}\n$link',
+    });
+    if (!await launchUrl(whatsapp, mode: LaunchMode.externalApplication) &&
+        origin.mounted) {
+      await compartilharConvite(origin, duel: id);
+    }
   }
 
   Future<void> _prepararDicaStri() async {
@@ -1756,8 +1819,9 @@ class _TelaDashboardState extends State<TelaDashboard>
     ),
     const SizedBox(height: 20),
     ArenaConvitesCard(
-      onEntrar: (uri) => ConvitesStrider.pendente.value = uri,
-      onCompartilhar: _convidarAmigo,
+      onConvidar: _convidarNoStrider,
+      onWhatsApp: (origin) => _enviarLinkDuelo(origin, copiar: false),
+      onCopiar: (origin) => _enviarLinkDuelo(origin, copiar: true),
     ),
     const SizedBox(height: 24),
     TextButton.icon(
@@ -2035,6 +2099,20 @@ class _TelaDashboardState extends State<TelaDashboard>
   Future<void> _abrirMinhaConta() async {
     if (_dados == null || _minhaContaAberta) return;
     _minhaContaAberta = true;
+    Future<({PlanoStrider plano, bool temPlanilhas})?>
+    consultarBeneficios() async {
+      if (_guest) return null;
+      try {
+        final plano = await ServicoCompeticao().plano();
+        if (plano.pro) return (plano: plano, temPlanilhas: false);
+        final acesso = await ServicoPlanilhas(_conta).verificarAcesso();
+        return (plano: plano, temPlanilhas: acesso);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    var beneficios = consultarBeneficios();
     try {
       await Navigator.push<void>(
         context,
@@ -2091,13 +2169,28 @@ class _TelaDashboardState extends State<TelaDashboard>
                             prestige: (d['prestigio'] as num?)?.toInt() ?? 0,
                             seloPrestigio3D: true,
                           ),
-                          child: StriderAvatar(
-                            avatar: d['avatar'] as String,
-                            radius: 48,
-                            frameId: d['molduraEquipada'] as String?,
-                            prestigio: (d['prestigio'] as num?)?.toInt() ?? 0,
-                            seloPrestigio3D: true,
-                            aroPerfil: true,
+                          child: FutureBuilder(
+                            future: beneficios,
+                            builder: (context, snapshot) => Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                StriderAvatar(
+                                  avatar: d['avatar'] as String,
+                                  radius: 48,
+                                  frameId: d['molduraEquipada'] as String?,
+                                  prestigio:
+                                      (d['prestigio'] as num?)?.toInt() ?? 0,
+                                  seloPrestigio3D: true,
+                                  aroPerfil: true,
+                                ),
+                                if (snapshot.data?.plano.pro == true)
+                                  const Positioned(
+                                    right: -18,
+                                    top: 2,
+                                    child: SeloProMinhaConta(),
+                                  ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -2180,6 +2273,26 @@ class _TelaDashboardState extends State<TelaDashboard>
                           label: const TextoStrider('Compartilhar perfil'),
                         ),
                       ],
+                    ),
+                    FutureBuilder(
+                      future: beneficios,
+                      builder: (context, snapshot) {
+                        final dados = snapshot.data;
+                        if (dados == null || dados.plano.pro) {
+                          return const SizedBox.shrink();
+                        }
+                        return ConviteProMinhaConta(
+                          temPlanilhas: dados.temPlanilhas,
+                          onAbrir: () async {
+                            await abrir(const TelaPlanos());
+                            if (mounted && pageContext.mounted) {
+                              atualizar(
+                                () => beneficios = consultarBeneficios(),
+                              );
+                            }
+                          },
+                        );
+                      },
                     ),
                     GrupoMinhaConta(
                       titulo: 'MEUS TREINOS',

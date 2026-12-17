@@ -24,34 +24,6 @@ void main() {
     expect(ConvitesStrider.interpretarCodigo('123456'), isNull);
   });
 
-  testWidgets('valida o convite antes de navegar e aceita envio pelo teclado', (
-    tester,
-  ) async {
-    Uri? received;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: StriderUI.theme,
-        home: Scaffold(
-          body: ArenaConvitesCard(
-            onEntrar: (uri) => received = uri,
-            onCompartilhar: (_) async {},
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('ENTRAR'));
-    await tester.pump();
-    expect(received, isNull);
-    expect(
-      find.text('Informe um código completo ou link válido do Strider.'),
-      findsOneWidget,
-    );
-    await tester.enterText(find.byType(TextFormField), ' $id ');
-    await tester.testTextInput.receiveAction(TextInputAction.go);
-    await tester.pump();
-    expect(received?.toString(), 'strider://duel/$id');
-  });
-
   testWidgets('card cabe em tela estreita e atalho chama compartilhamento', (
     tester,
   ) async {
@@ -59,7 +31,13 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    var shares = 0;
+    final acoes = <String>[];
+    expect(
+      ConvitesStrider.interpretar(
+        ConvitesStrider.linkDuelo(id).toString(),
+      )?.path,
+      '/$id',
+    );
     await tester.pumpWidget(
       MaterialApp(
         theme: StriderUI.theme,
@@ -70,9 +48,14 @@ void main() {
               padding: const EdgeInsets.all(22),
               children: [
                 ArenaConvitesCard(
-                  onEntrar: (_) {},
-                  onCompartilhar: (_) async {
-                    shares++;
+                  onConvidar: (_) async {
+                    acoes.add('strider');
+                  },
+                  onWhatsApp: (_) async {
+                    acoes.add('whatsapp');
+                  },
+                  onCopiar: (_) async {
+                    acoes.add('copiar');
                   },
                 ),
               ],
@@ -81,12 +64,12 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('Convidar via WhatsApp'));
-    await tester.pumpAndSettle();
-    expect(shares, 1);
-    expect(tester.takeException(), isNull);
-    await tester.tap(find.text('ENTRAR'));
-    await tester.pumpAndSettle();
+    expect(find.byType(TextFormField), findsNothing);
+    for (final label in ['Convidar no Strider', 'WhatsApp', 'Copiar link']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    expect(acoes, ['strider', 'whatsapp', 'copiar']);
     expect(tester.takeException(), isNull);
   });
 }

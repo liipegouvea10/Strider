@@ -214,7 +214,7 @@ void main() {
       'sku=plan',
     );
   });
-  testWidgets('botões de assinatura alinham em cards lado a lado', (
+  testWidgets('cards a 390 pixels mantêm botões de assinatura empilhados', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 850);
@@ -232,11 +232,11 @@ void main() {
     expect(botoes, findsNWidgets(2));
     expect(
       tester.getTopLeft(botoes.first).dx,
-      lessThan(tester.getTopLeft(botoes.last).dx),
+      closeTo(tester.getTopLeft(botoes.last).dx, .01),
     );
     expect(
       tester.getBottomRight(botoes.first).dy,
-      closeTo(tester.getBottomRight(botoes.last).dy, .01),
+      lessThan(tester.getTopLeft(botoes.last).dy),
     );
     expect(tester.takeException(), isNull);
   });

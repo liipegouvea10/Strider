@@ -1,4 +1,42 @@
 const catalogoStrider = <String, (String, String)>{
+  'Convidar para duelo': ('Invite to a duel', 'Invitar a un duelo'),
+  'Convidar no Strider': ('Invite in Strider', 'Invitar en Strider'),
+  'Copiar link': ('Copy link', 'Copiar enlace'),
+  'Link copiado': ('Link copied', 'Enlace copiado'),
+  'Criar duelo para compartilhar': (
+    'Create a duel to share',
+    'Crear un duelo para compartir',
+  ),
+  'Publicar e gerar link': (
+    'Post and create a link',
+    'Publicar y generar un enlace',
+  ),
+  'Qual duelo você quer compartilhar?': (
+    'Which duel do you want to share?',
+    '¿Qué duelo quieres compartir?',
+  ),
+  'Vem duelar comigo no Strider!': (
+    'Duel with me on Strider!',
+    '¡Ven a competir conmigo en Strider!',
+  ),
+  'Não foi possível preparar o convite. Tente novamente.': (
+    'Could not prepare the invite. Try again.',
+    'No se pudo preparar la invitación. Inténtalo de nuevo.',
+  ),
+  'Conheça o Strider Pro': ('Explore Strider Pro', 'Descubre Strider Pro'),
+  'Tenha mais duelos por semana e acesso à Liga PRO.': (
+    'Get more duels per week and access to the PRO League.',
+    'Consigue más duelos por semana y acceso a la Liga PRO.',
+  ),
+  'Tenha mais duelos por semana. As Planilhas Strider estão incluídas no Pro 2.': (
+    'Get more duels per week. Strider training plans are included with Pro 2.',
+    'Consigue más duelos por semana. Pro 2 incluye los planes de entrenamiento Strider.',
+  ),
+  'Ver planos Pro': ('View Pro plans', 'Ver planes Pro'),
+  'Assinante Strider Pro': (
+    'Strider Pro subscriber',
+    'Suscriptor de Strider Pro',
+  ),
   'Permitir localização': ('Allow location', 'Permitir ubicación'),
   'Como ativar': ('How to enable', 'Cómo activar'),
   'Ativar localização': ('Enable location', 'Activar ubicación'),

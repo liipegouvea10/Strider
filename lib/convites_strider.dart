@@ -31,6 +31,12 @@ class ConvitesStrider {
     if (convite != null) pendente.value = convite;
   }
 
+  static Uri linkDuelo(String id) => Uri.https(
+    'kmocmybjhlcqxwujfbsq.supabase.co',
+    '/functions/v1/strider-public/invite',
+    {'duel': id},
+  );
+
   static Uri? interpretar(String text) {
     final u = Uri.tryParse(text.trim());
     if (u == null) return null;
