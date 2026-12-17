@@ -1,6 +1,12 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:strider/servico_armazenamento.dart';
+import 'package:strider/telas/tela_dashboard.dart';
+import 'package:strider/ui/minha_conta.dart';
 import 'package:strider/stri/historico_stri.dart';
 import 'package:strider/modelos/progressao_corrida.dart';
 import 'package:strider/stri/guia_strider.dart';
@@ -73,6 +79,69 @@ void main() {
     expect(relato.bloqueada, isFalse);
     expect(relato.topicos.single.titulo, 'Denunciar ou bloquear');
     expect(responderStri('Explique como fazer pão', contexto).topicos, isEmpty);
+  });
+
+  testWidgets('Início exibe a dica do Stri só na primeira abertura', (t) async {
+    final bancoAnterior = databaseFactoryFfi;
+    final pasta = await t.runAsync(() async {
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfiNoIsolate;
+      final pasta = await Directory.systemTemp.createTemp('strider_dica_');
+      await databaseFactory.setDatabasesPath(pasta.path);
+      await Supabase.initialize(
+        url: 'https://strider-test.invalid',
+        publishableKey: 'test-key',
+        authOptions: const FlutterAuthClientOptions(
+          localStorage: EmptyLocalStorage(),
+          autoRefreshToken: false,
+          detectSessionInUri: false,
+        ),
+      );
+      await ServicoArmazenamento.carregarDados();
+      return pasta;
+    });
+    addTearDown(() async {
+      await Supabase.instance.dispose();
+      await ServicoArmazenamento.fechar();
+      databaseFactory = bancoAnterior;
+      await pasta!.delete(recursive: true);
+    });
+
+    Future<void> abrirInicio() async {
+      await t.runAsync(() async {
+        await t.pumpWidget(
+          MaterialApp(theme: StriderUI.theme, home: const TelaDashboard()),
+        );
+        for (
+          var i = 0;
+          i < 5 && find.text('SUA SEMANA').evaluate().isEmpty;
+          i++
+        ) {
+          await ServicoArmazenamento.carregarDados();
+          await t.pump();
+        }
+      });
+      await t.pumpAndSettle();
+    }
+
+    await abrirInicio();
+    expect(find.text('SUA SEMANA'), findsOneWidget);
+    expect(find.byType(DicaStri), findsOneWidget);
+    expect(find.byType(ConviteProStrider), findsNothing);
+    expect(
+      (await SharedPreferences.getInstance()).getBool('stri_dica_vista'),
+      isTrue,
+    );
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pump();
+
+    await abrirInicio();
+    expect(find.byType(DicaStri), findsNothing);
+    await t.tap(find.byTooltip('Fale com o Stri'));
+    await t.pumpAndSettle();
+    expect(find.byType(TelaStri), findsOneWidget);
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pump();
   });
 
   testWidgets('reabre a conversa e só apaga depois de confirmar', (

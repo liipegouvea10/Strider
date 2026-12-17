@@ -38,69 +38,76 @@ class AvatarStri extends StatelessWidget {
   );
 }
 
-class ConviteStri extends StatelessWidget {
-  const ConviteStri({
+class DicaStri extends StatelessWidget {
+  const DicaStri({
     super.key,
-    required this.onTap,
-    required this.mostrarAjuda,
-    this.onDispensar,
+    required this.onAbrir,
+    required this.onDispensar,
+    required this.temSino,
   });
-  final VoidCallback onTap;
-  final VoidCallback? onDispensar;
-  final bool mostrarAjuda;
+  final VoidCallback onAbrir, onDispensar;
+  final bool temSino;
 
   @override
   Widget build(BuildContext context) {
-    final tema = Theme.of(context).textTheme;
+    const fundo = Color(0xFF153428);
+    final forma = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(13),
+      side: const BorderSide(color: Color(0xFF377153)),
+    );
     return Align(
       alignment: Alignment.centerRight,
-      child: PremiumCard(
-        padding: EdgeInsets.zero,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: InkWell(
-                onTap: onTap,
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: mostrarAjuda ? 11 : 6,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const AvatarStri(),
-                      const SizedBox(width: 9),
-                      Flexible(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            TextoStrider(
-                              'Fale com o Stri',
-                              style: tema.titleSmall,
-                            ),
-                            if (mostrarAjuda)
-                              const TextoStrider(
-                                'Tem dúvidas sobre o Strider? Eu te ajudo!',
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.centerRight,
+        children: [
+          Positioned(
+            top: -4,
+            right: temSino ? 47 : 5,
+            child: Transform.rotate(
+              angle: .7853981634,
+              child: const ColoredBox(
+                color: fundo,
+                child: SizedBox.square(dimension: 10),
               ),
             ),
-            if (onDispensar != null)
-              IconButton(
-                tooltip: 'Dispensar dica do Stri',
-                onPressed: onDispensar,
-                icon: const Icon(Icons.close, size: 19),
-              ),
-          ],
-        ),
+          ),
+          Material(
+            color: fundo,
+            shape: forma,
+            clipBehavior: Clip.antiAlias,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: InkWell(
+                    onTap: onAbrir,
+                    child: const Padding(
+                      padding: EdgeInsets.fromLTRB(12, 11, 2, 11),
+                      child: TextoStrider(
+                        'Precisa de ajuda? Fale com o Stri.',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFFE9FFF0),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: mensagemStrider(context, 'Dispensar dica do Stri'),
+                  onPressed: onDispensar,
+                  icon: const Icon(
+                    Icons.close,
+                    size: 15,
+                    color: Color(0xFFB7DCCA),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

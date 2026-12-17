@@ -50,11 +50,12 @@ void main() {
               body: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  ConviteProMinhaConta(
+                  ConviteProStrider(
+                    nome: ' Felipe Gouvea ',
                     temPlanilhas: temPlanilhas,
                     onAbrir: () => abriu = true,
                   ),
-                  const Center(child: SeloProMinhaConta()),
+                  const Center(child: SeloProMinhaConta(plano: 'PRO 1')),
                 ],
               ),
             ),
@@ -63,13 +64,14 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(
-        find.textContaining('Planilhas Strider estão incluídas'),
+        find.text('Planilhas Strider no PRO 2.'),
         temPlanilhas ? findsNothing : findsOneWidget,
       );
-      expect(find.text('PRO'), findsOneWidget);
+      expect(find.text('Felipe, seja Strider PRO'), findsOneWidget);
+      expect(find.text('PRO 1'), findsOneWidget);
       expect(t.takeException(), isNull);
     }
-    await t.tap(find.text('Ver planos Pro'));
+    await t.tap(find.text('Ver planos'));
     expect(abriu, isTrue);
   });
 
@@ -136,8 +138,9 @@ void main() {
         ),
       ],
     ),
-    'Stri': () =>
-        ConviteStri(onTap: () {}, onDispensar: () {}, mostrarAjuda: true),
+    'Stri': () => DicaStri(onAbrir: () {}, onDispensar: () {}, temSino: true),
+    'convite Pro': () =>
+        ConviteProStrider(nome: 'Felipe', temPlanilhas: false, onAbrir: () {}),
     'métricas extensas': () => const MetricasCorrida(
       distancia: '123.45',
       tempo: '12:34:56',

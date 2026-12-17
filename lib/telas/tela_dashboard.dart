@@ -99,6 +99,11 @@ class _TelaDashboardState extends State<TelaDashboard>
   int _aba = 0;
   static const _dicaStriVista = 'stri_dica_vista';
   bool _mostrarDicaStri = false, _striAberto = false;
+  bool _dicaStriPreparada = false;
+  final _beneficiosPro =
+      ValueNotifier<({PlanoStrider plano, bool temPlanilhas})?>(null);
+  int _revisaoBeneficiosPro = 0;
+  bool _planosProAbertos = false;
   late final _contadoresAbas = ServicoContadoresAbas(ServicoFeed());
   String _arenaFiltro = 'open';
   Map<String, dynamic> _perfilRede = {};
@@ -124,7 +129,6 @@ class _TelaDashboardState extends State<TelaDashboard>
   @override
   void initState() {
     super.initState();
-    unawaited(_prepararDicaStri());
     _conta = ServicoArmazenamento.contaAtual;
     _conquistas = ConquistasRecentes.para(_conta);
     unawaited(_conquistas.carregar().catchError((_) {}));
@@ -187,12 +191,14 @@ class _TelaDashboardState extends State<TelaDashboard>
     if (_active) {
       _refresh();
       unawaited(_atualizarPlanilhas());
+      if (_beneficiosPro.value != null) unawaited(_atualizarBeneficiosPro());
     }
   }
 
   @override
   void dispose() {
     _clock?.cancel();
+    _beneficiosPro.dispose();
     _auth?.cancel();
     _community?.unsubscribe();
     ServicoArmazenamento.estadoSync.removeListener(_sync);
@@ -224,6 +230,7 @@ class _TelaDashboardState extends State<TelaDashboard>
           _corridas = r;
           _loading = false;
         });
+        if (_aba == 0) unawaited(_prepararDicaStri());
       }
     } catch (e) {
       if (mounted) {
@@ -255,6 +262,7 @@ class _TelaDashboardState extends State<TelaDashboard>
     await _local();
     try {
       if (!_guest) {
+        if (_beneficiosPro.value == null) unawaited(_atualizarBeneficiosPro());
         unawaited(
           ServicoPlanilhas(_conta).retomarPendencias().catchError((_) {}),
         );
@@ -1103,11 +1111,19 @@ class _TelaDashboardState extends State<TelaDashboard>
   }
 
   Future<void> _prepararDicaStri() async {
+    if (_dicaStriPreparada || _dados == null) return;
+    _dicaStriPreparada = true;
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (mounted && !_striAberto && prefs.getBool(_dicaStriVista) != true) {
-        setState(() => _mostrarDicaStri = true);
+      if (!mounted || _striAberto || prefs.getBool(_dicaStriVista) == true) {
+        return;
       }
+      if (_aba != 0) {
+        _dicaStriPreparada = false;
+        return;
+      }
+      setState(() => _mostrarDicaStri = true);
+      await prefs.setBool(_dicaStriVista, true);
     } catch (_) {
       // O acesso ao chat continua disponível.
     }
@@ -1119,8 +1135,60 @@ class _TelaDashboardState extends State<TelaDashboard>
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_dicaStriVista, true);
     } catch (_) {
-      // A preferência pode ser persistida na próxima abertura.
+      // O acesso ao chat continua disponível.
     }
+  }
+
+  Future<void> _atualizarBeneficiosPro() async {
+    if (!mounted || _guest || _excluindoConta || _social.uid != _conta) return;
+    final revisao = ++_revisaoBeneficiosPro;
+    try {
+      final plano = await ServicoCompeticao().plano();
+      final temPlanilhas =
+          !plano.pro && await ServicoPlanilhas(_conta).verificarAcesso();
+      if (mounted &&
+          !_excluindoConta &&
+          revisao == _revisaoBeneficiosPro &&
+          _social.uid == _conta) {
+        _beneficiosPro.value = (plano: plano, temPlanilhas: temPlanilhas);
+      }
+    } catch (_) {
+      // Mantém o último plano confirmado até a próxima consulta.
+    }
+  }
+
+  Future<void> _abrirPlanosPro() async {
+    if (_planosProAbertos || ServicoArmazenamento.contaAtual != _conta) return;
+    _planosProAbertos = true;
+    try {
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(builder: (_) => const TelaPlanos()),
+      );
+      if (mounted) await _atualizarBeneficiosPro();
+    } finally {
+      _planosProAbertos = false;
+    }
+  }
+
+  Widget _convitePro(String nome, {required EdgeInsets padding}) {
+    if (_guest) return const SizedBox.shrink();
+    return ValueListenableBuilder(
+      valueListenable: _beneficiosPro,
+      builder: (context, beneficios, _) {
+        if (beneficios == null || beneficios.plano.pro) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: padding,
+          child: ConviteProStrider(
+            nome: nome,
+            temPlanilhas: beneficios.temPlanilhas,
+            onAbrir: _abrirPlanosPro,
+          ),
+        );
+      },
+    );
   }
 
   Future<ContextoStri> _contextoStri(String texto) async {
@@ -1329,7 +1397,7 @@ class _TelaDashboardState extends State<TelaDashboard>
       case DestinoStri.loja:
         await _abrirStore();
       case DestinoStri.planos:
-        await abrir(const TelaPlanos());
+        await _abrirPlanosPro();
       case DestinoStri.notificacoes:
         if (_contaObrigatoria()) await abrir(const TelaNotificacoes());
       case DestinoStri.configuracoes:
@@ -1417,6 +1485,11 @@ class _TelaDashboardState extends State<TelaDashboard>
               ],
               if (_aba == 0) ...[
                 IconeLojaDestaque(onPressed: _abrirStore),
+                IconButton(
+                  tooltip: mensagemStrider(context, 'Fale com o Stri'),
+                  onPressed: _abrirStri,
+                  icon: const AvatarStri(),
+                ),
                 if (!_guest) SinoNotificacoes(key: ValueKey(_social.uid)),
               ],
             ],
@@ -1514,7 +1587,11 @@ class _TelaDashboardState extends State<TelaDashboard>
       _contaObrigatoria();
       return;
     }
-    setState(() => _aba = indice);
+    setState(() {
+      _aba = indice;
+      if (indice != 0) _mostrarDicaStri = false;
+    });
+    if (indice == 0) unawaited(_prepararDicaStri());
   }
 
   Future<void> _atalhoAmigos() async {
@@ -1583,14 +1660,18 @@ class _TelaDashboardState extends State<TelaDashboard>
       (a, r) => a + (r['segundosTotais'] as int),
     );
     return [
-      ...[
-        ConviteStri(
-          onTap: _abrirStri,
-          mostrarAjuda: _mostrarDicaStri,
-          onDispensar: _mostrarDicaStri ? _dispensarDicaStri : null,
+      if (_mostrarDicaStri) ...[
+        DicaStri(
+          onAbrir: _abrirStri,
+          onDispensar: _dispensarDicaStri,
+          temSino: !_guest,
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
       ],
+      _convitePro(
+        d['nome'] as String,
+        padding: const EdgeInsets.only(bottom: 14),
+      ),
       ResumoHome(
         mostrarIdentidade: false,
         nome: d['nome'] as String,
@@ -2099,20 +2180,7 @@ class _TelaDashboardState extends State<TelaDashboard>
   Future<void> _abrirMinhaConta() async {
     if (_dados == null || _minhaContaAberta) return;
     _minhaContaAberta = true;
-    Future<({PlanoStrider plano, bool temPlanilhas})?>
-    consultarBeneficios() async {
-      if (_guest) return null;
-      try {
-        final plano = await ServicoCompeticao().plano();
-        if (plano.pro) return (plano: plano, temPlanilhas: false);
-        final acesso = await ServicoPlanilhas(_conta).verificarAcesso();
-        return (plano: plano, temPlanilhas: acesso);
-      } catch (_) {
-        return null;
-      }
-    }
-
-    var beneficios = consultarBeneficios();
+    unawaited(_atualizarBeneficiosPro());
     try {
       await Navigator.push<void>(
         context,
@@ -2169,9 +2237,9 @@ class _TelaDashboardState extends State<TelaDashboard>
                             prestige: (d['prestigio'] as num?)?.toInt() ?? 0,
                             seloPrestigio3D: true,
                           ),
-                          child: FutureBuilder(
-                            future: beneficios,
-                            builder: (context, snapshot) => Stack(
+                          child: ValueListenableBuilder(
+                            valueListenable: _beneficiosPro,
+                            builder: (context, beneficios, _) => Stack(
                               clipBehavior: Clip.none,
                               children: [
                                 StriderAvatar(
@@ -2183,11 +2251,14 @@ class _TelaDashboardState extends State<TelaDashboard>
                                   seloPrestigio3D: true,
                                   aroPerfil: true,
                                 ),
-                                if (snapshot.data?.plano.pro == true)
-                                  const Positioned(
+                                if (beneficios != null && beneficios.plano.pro)
+                                  Positioned(
                                     right: -18,
                                     top: 2,
-                                    child: SeloProMinhaConta(),
+                                    child: SeloProMinhaConta(
+                                      plano: beneficios.plano.nome
+                                          .toUpperCase(),
+                                    ),
                                   ),
                               ],
                             ),
@@ -2274,25 +2345,9 @@ class _TelaDashboardState extends State<TelaDashboard>
                         ),
                       ],
                     ),
-                    FutureBuilder(
-                      future: beneficios,
-                      builder: (context, snapshot) {
-                        final dados = snapshot.data;
-                        if (dados == null || dados.plano.pro) {
-                          return const SizedBox.shrink();
-                        }
-                        return ConviteProMinhaConta(
-                          temPlanilhas: dados.temPlanilhas,
-                          onAbrir: () async {
-                            await abrir(const TelaPlanos());
-                            if (mounted && pageContext.mounted) {
-                              atualizar(
-                                () => beneficios = consultarBeneficios(),
-                              );
-                            }
-                          },
-                        );
-                      },
+                    _convitePro(
+                      d['nome'] as String,
+                      padding: const EdgeInsets.only(top: 12),
                     ),
                     GrupoMinhaConta(
                       titulo: 'MEUS TREINOS',
@@ -2554,7 +2609,10 @@ class _TelaDashboardState extends State<TelaDashboard>
         ),
       ),
     );
-    if (mounted) _refresh();
+    if (mounted) {
+      if (_beneficiosPro.value != null) unawaited(_atualizarBeneficiosPro());
+      _refresh();
+    }
   }
 
   List<Map<String, dynamic>> _trofeusLocais() {

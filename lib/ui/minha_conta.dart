@@ -149,66 +149,169 @@ class ItemMinhaConta extends StatelessWidget {
   );
 }
 
-class ConviteProMinhaConta extends StatelessWidget {
-  const ConviteProMinhaConta({
+class ConviteProStrider extends StatelessWidget {
+  const ConviteProStrider({
     super.key,
+    required this.nome,
     required this.temPlanilhas,
     required this.onAbrir,
   });
+  final String nome;
   final bool temPlanilhas;
   final VoidCallback onAbrir;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 18),
-    child: PremiumCard(
-      accent: verdeStrider,
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget build(BuildContext context) {
+    final primeiroNome = nome.trim().split(RegExp(r'\s+')).first;
+    final titulo = primeiroNome.isEmpty
+        ? mensagemStrider(context, 'Seja Strider PRO')
+        : mensagemStrider(context, '{name}, seja Strider PRO', {
+            'name': primeiroNome,
+          });
+    const corBotao = Color(0xFF55E59B);
+    const corTextoBotao = Color(0xFF092116);
+    const estiloBeneficios = TextStyle(
+      color: Color(0xFFD6EBDF),
+      fontSize: 12,
+      height: 1.45,
+    );
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(21),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          stops: [0, .62, 1],
+          colors: [Color(0xFF154E37), Color(0xFF10281E), Color(0xFF191A14)],
+        ),
+        border: Border.all(color: const Color(0xFF38604D)),
+      ),
+      padding: const EdgeInsets.fromLTRB(17, 17, 14, 15),
+      child: Row(
         children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.workspace_premium_outlined,
-                color: verdeStrider,
-                size: 24,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: TextoStrider(
-                  'Conheça o Strider Pro',
-                  style: Theme.of(context).textTheme.titleMedium,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  titulo,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    height: 1.18,
+                  ),
+                ),
+                const SizedBox(height: 7),
+                const TextoStrider(
+                  'Mais duelos e molduras exclusivas.',
+                  style: estiloBeneficios,
+                ),
+                if (!temPlanilhas)
+                  const TextoStrider(
+                    'Planilhas Strider no PRO 2.',
+                    style: estiloBeneficios,
+                  ),
+                const SizedBox(height: 13),
+                FilledButton(
+                  onPressed: onAbrir,
+                  style:
+                      FilledButton.styleFrom(
+                        backgroundColor: corBotao,
+                        foregroundColor: corTextoBotao,
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 13,
+                          vertical: 9,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        textStyle: const TextStyle(
+                          fontFamily: StriderUI.font,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ).copyWith(
+                        backgroundBuilder: (context, states, child) =>
+                            child ?? const SizedBox.shrink(),
+                      ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(child: TextoStrider('Ver planos')),
+                      SizedBox(width: 8),
+                      Icon(Icons.arrow_forward_rounded, size: 15),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(
+            width: 69,
+            height: 80,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [Color(0x26FFDA87), Color(0x00FFDA87)],
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          TextoStrider(
-            temPlanilhas
-                ? 'Tenha mais duelos por semana e acesso à Liga PRO.'
-                : 'Tenha mais duelos por semana. As Planilhas Strider estão incluídas no Pro 2.',
-          ),
-          const SizedBox(height: 12),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: verdeStrider,
-              foregroundColor: Colors.black,
+              child: Center(
+                child: CustomPaint(size: Size(49, 38), painter: _CoroaPro()),
+              ),
             ),
-            onPressed: onAbrir,
-            child: const TextoStrider('Ver planos Pro'),
           ),
         ],
       ),
-    ),
-  );
+    );
+  }
+}
+
+class _CoroaPro extends CustomPainter {
+  const _CoroaPro();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 52, size.height / 40);
+    final contorno = Paint()
+      ..color = const Color(0xFFFFD487)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final coroa = Path()
+      ..moveTo(6, 11)
+      ..lineTo(16, 21)
+      ..lineTo(26, 6)
+      ..lineTo(36, 21)
+      ..lineTo(46, 11)
+      ..lineTo(41, 31)
+      ..quadraticBezierTo(40, 34, 37, 34)
+      ..lineTo(15, 34)
+      ..quadraticBezierTo(12, 34, 11, 31)
+      ..close();
+    canvas.drawPath(coroa, contorno);
+    canvas.drawLine(const Offset(15, 28), const Offset(37, 28), contorno);
+    final ponto = Paint()..color = const Color(0xFFFFE0A2);
+    for (final coord in const [Offset(6, 10), Offset(26, 5), Offset(46, 10)]) {
+      canvas.drawCircle(coord, 2.8, ponto);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_CoroaPro oldDelegate) => false;
 }
 
 class SeloProMinhaConta extends StatelessWidget {
-  const SeloProMinhaConta({super.key});
+  const SeloProMinhaConta({super.key, required this.plano});
+  final String plano;
+
   @override
   Widget build(BuildContext context) => Semantics(
-    label: mensagemStrider(context, 'Assinante Strider Pro'),
+    label: mensagemStrider(context, 'Plano {plan} ativo', {'plan': plano}),
     excludeSemantics: true,
     child: TweenAnimationBuilder<double>(
       duration: reduzirAnimacoes(context)
@@ -229,20 +332,16 @@ class SeloProMinhaConta extends StatelessWidget {
         ),
         child: child,
       ),
-      child: const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.workspace_premium_outlined,
-              color: verdeStrider,
-              size: 13,
-            ),
-            SizedBox(width: 3),
+            const CustomPaint(size: Size(15, 12), painter: _CoroaPro()),
+            const SizedBox(width: 4),
             Text(
-              'PRO',
-              style: TextStyle(
+              plano,
+              style: const TextStyle(
                 color: Colors.white,
                 fontSize: 10,
                 fontWeight: FontWeight.w800,

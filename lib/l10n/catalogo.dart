@@ -35,20 +35,21 @@ const catalogoStrider = <String, (String, String)>{
     'Could not prepare the invite. Try again.',
     'No se pudo preparar la invitación. Inténtalo de nuevo.',
   ),
-  'Conheça o Strider Pro': ('Explore Strider Pro', 'Descubre Strider Pro'),
-  'Tenha mais duelos por semana e acesso à Liga PRO.': (
-    'Get more duels per week and access to the PRO League.',
-    'Consigue más duelos por semana y acceso a la Liga PRO.',
+  'Seja Strider PRO': ('Go Strider PRO', 'Pásate a Strider PRO'),
+  '{name}, seja Strider PRO': (
+    '{name}, go Strider PRO',
+    '{name}, pásate a Strider PRO',
   ),
-  'Tenha mais duelos por semana. As Planilhas Strider estão incluídas no Pro 2.': (
-    'Get more duels per week. Strider training plans are included with Pro 2.',
-    'Consigue más duelos por semana. Pro 2 incluye los planes de entrenamiento Strider.',
+  'Mais duelos e molduras exclusivas.': (
+    'More duels and exclusive frames.',
+    'Más duelos y marcos exclusivos.',
   ),
-  'Ver planos Pro': ('View Pro plans', 'Ver planes Pro'),
-  'Assinante Strider Pro': (
-    'Strider Pro subscriber',
-    'Suscriptor de Strider Pro',
+  'Planilhas Strider no PRO 2.': (
+    'Strider training plans with PRO 2.',
+    'Planes de entrenamiento Strider con PRO 2.',
   ),
+  'Ver planos': ('View plans', 'Ver planes'),
+  'Plano {plan} ativo': ('{plan} plan active', 'Plan {plan} activo'),
   'Permitir localização': ('Allow location', 'Permitir ubicación'),
   'Como ativar': ('How to enable', 'Cómo activar'),
   'Ativar localização': ('Enable location', 'Activar ubicación'),
@@ -703,6 +704,11 @@ const catalogoStrider = <String, (String, String)>{
   'Explorar': ('Explore', 'Explorar'),
   'Explorar como visitante': ('Explore as a guest', 'Explorar como invitado'),
   'FINALIZAR': ('FINISH', 'FINALIZAR'),
+  'Precisa de ajuda? Fale com o Stri.': (
+    'Need help? Talk to Stri.',
+    '¿Necesitas ayuda? Habla con Stri.',
+  ),
+  'Dispensar dica do Stri': ('Dismiss Stri’s tip', 'Cerrar el consejo de Stri'),
   'Fale com o Stri': ('Talk to Stri', 'Habla con Stri'),
   'Fartlek': ('Fartlek', 'Fartlek'),
   'Fechar': ('Close', 'Cerrar'),
@@ -1367,10 +1373,6 @@ const catalogoStrider = <String, (String, String)>{
         'Leave this clan? You will lose your current history with this team.',
         '¿Salir de este clan? Perderás tu historial actual con este equipo.',
       ),
-  'Tem dúvidas sobre o Strider? Eu te ajudo!': (
-    'Questions about Strider? I can help!',
-    '¿Tienes dudas sobre Strider? ¡Te ayudo!',
-  ),
   'Tempo': ('Time', 'Tiempo'),
   'Tempo em movimento': ('Moving time', 'Tiempo en movimiento'),
   'Tempo total': ('Total time', 'Tiempo total'),
