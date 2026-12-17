@@ -73,6 +73,45 @@ class ChatFake extends GrupoFake {
   }
 }
 
+class GestaoClanFake extends ChatFake {
+  bool coGestor = false;
+  bool saiu = false;
+  final operacoes = <Map<String, dynamic>>[];
+  final integrantes = <Map<String, dynamic>>[
+    {'user_id': 'leader', 'name': 'Ana', 'role': 'owner', 'km': 18},
+    {'user_id': 'b', 'name': 'Bia', 'role': 'manager', 'km': 10},
+    {'user_id': 'me', 'name': 'Caio', 'role': 'member', 'km': 6},
+    {'user_id': 'd', 'name': 'Dani', 'role': 'member', 'km': 0},
+  ];
+
+  @override
+  Map<String, dynamic> get group => {
+    ...super.group,
+    'joined': !saiu,
+    'can_manage': leader || coGestor,
+    'members': integrantes.length,
+  };
+
+  @override
+  Future<dynamic> chamar(
+    String fn, [
+    Map<String, dynamic> params = const {},
+  ]) async {
+    if (fn == 'strider_clan_ranking') return integrantes;
+    if (fn == 'strider_manage_member') {
+      operacoes.add(Map.of(params));
+      integrantes.removeWhere((item) => item['user_id'] == params['p_user']);
+      return null;
+    }
+    if (fn == 'strider_leave_clan') {
+      operacoes.add(Map.of(params));
+      saiu = true;
+      return null;
+    }
+    return super.chamar(fn, params);
+  }
+}
+
 void main() {
   setUpAll(() async {
     for (final family in ['BarlowCondensed', 'PlusJakartaSans']) {
@@ -150,6 +189,134 @@ void main() {
       expect(t.takeException(), isNull);
     },
   );
+  testWidgets(
+    'placar colore o pódio e deixa corredor sem distância fora dele',
+    (t) async {
+      final s = GestaoClanFake();
+      await open(t, s);
+      final lista = find.byType(Scrollable).first;
+      for (final (index, nome) in ['Ana', 'Bia', 'Caio'].indexed) {
+        final texto = find.text(nome);
+        await t.scrollUntilVisible(texto, 160, scrollable: lista);
+        final card = find
+            .ancestor(of: texto, matching: find.byType(PremiumCard))
+            .first;
+        final trofeu = find.descendant(
+          of: card,
+          matching: find.byIcon(Icons.emoji_events_rounded),
+        );
+        expect(t.widget<Icon>(trofeu).color, StriderUI.corPodio(index + 1));
+        expect(
+          t.widget<Text>(texto).style?.color,
+          StriderUI.corPodio(index + 1),
+        );
+      }
+      final dani = find.text('Dani');
+      await t.scrollUntilVisible(dani, 160, scrollable: lista);
+      final card = find
+          .ancestor(of: dani, matching: find.byType(PremiumCard))
+          .first;
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.byIcon(Icons.emoji_events_rounded),
+        ),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets('co-gestor confirma remoção de integrante e atualiza a lista', (
+    t,
+  ) async {
+    final s = GestaoClanFake()..coGestor = true;
+    await open(t, s);
+    await t.scrollUntilVisible(find.text('Membros'), 180);
+    await t.tap(find.text('Membros'));
+    await t.pumpAndSettle();
+    final menu = find.byTooltip('Ações de Dani');
+    await t.scrollUntilVisible(menu, 160);
+    expect(find.byTooltip('Ações de Ana'), findsNothing);
+    expect(find.byTooltip('Ações de Bia'), findsNothing);
+    expect(find.byTooltip('Ações de Caio'), findsNothing);
+    await t.tap(menu);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Remover membro'));
+    await t.pumpAndSettle();
+    expect(find.text('Remover Dani de Relâmpagos RJ?'), findsOneWidget);
+    expect(s.operacoes, isEmpty);
+    await t.tap(find.widgetWithText(TextButton, 'Remover membro'));
+    await t.pumpAndSettle();
+    expect(s.operacoes.single, {
+      'p_clan': 'g',
+      'p_user': 'd',
+      'p_action': 'remove',
+    });
+    expect(find.text('Dani'), findsNothing);
+    expect(s.group['members'], 3);
+  });
+
+  for (final lider in [false, true]) {
+    testWidgets(
+      lider
+          ? 'líder escolhe sucessor antes de sair'
+          : 'integrante pode sair do clã',
+      (t) async {
+        final s = GestaoClanFake()..leader = lider;
+        addTearDown(s.events.close);
+        await t.pumpWidget(
+          MaterialApp(
+            theme: StriderUI.theme,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          TelaClan(clan: Map.from(s.group), service: s),
+                    ),
+                  ),
+                  child: const Text('Abrir clã'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await t.tap(find.text('Abrir clã'));
+        await t.pumpAndSettle();
+        await t.tap(find.byTooltip('Opções do clã'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Sair do Clã'));
+        await t.pumpAndSettle();
+        expect(find.textContaining('Suas corridas continuam'), findsOneWidget);
+        expect(s.operacoes, isEmpty);
+        if (lider) {
+          final confirmar = find.widgetWithText(
+            TextButton,
+            'Transferir e sair',
+          );
+          expect(t.widget<TextButton>(confirmar).onPressed, isNull);
+          await t.tap(find.text('Novo líder'));
+          await t.pumpAndSettle();
+          await t.tap(find.text('Bia').last);
+          await t.pumpAndSettle();
+          await t.tap(confirmar);
+        } else {
+          expect(find.text('Novo líder'), findsNothing);
+          await t.tap(find.widgetWithText(TextButton, 'Sair do Clã'));
+        }
+        await t.pumpAndSettle();
+        expect(s.operacoes.single, {
+          'p_clan': 'g',
+          'p_successor': lider ? 'b' : null,
+          'p_expected_user': s.owner,
+        });
+        expect(find.text('Abrir clã'), findsOneWidget);
+      },
+    );
+  }
+
   testWidgets('members see requests read-only in the central', (t) async {
     final s = ChatFake();
     await open(t, s);

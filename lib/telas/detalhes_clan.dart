@@ -48,7 +48,7 @@ class _DetalhesClanState extends State<DetalhesClan> {
   StreamSubscription<void>? events;
   String get id => widget.clan['id'] as String;
   bool get joined => widget.clan['joined'] == true;
-  bool get owner => widget.clan['owner_id'] == rede.owner;
+  bool get owner => rede.owner != null && widget.clan['owner_id'] == rede.owner;
   bool get manager => widget.clan['can_manage'] == true || owner;
   @override
   void initState() {
@@ -80,6 +80,7 @@ class _DetalhesClanState extends State<DetalhesClan> {
 
   Future<void> load({bool atualizarChat = true}) async {
     final version = ++generation, account = rede.owner;
+    final periodo = period;
     if (!mounted) return;
     setState(() => loading = true);
     try {
@@ -87,10 +88,10 @@ class _DetalhesClanState extends State<DetalhesClan> {
       final r = _rows(
         await rede.chamar('strider_clan_ranking', {
           'p_clan': id,
-          'p_period': period,
+          'p_period': periodo,
         }),
       );
-      final all = period == 'all'
+      final all = periodo == 'all'
           ? r
           : _rows(
               await rede.chamar('strider_clan_ranking', {
@@ -212,44 +213,145 @@ class _DetalhesClanState extends State<DetalhesClan> {
   }
 
   Future<void> leave() async {
+    final conta = rede.owner;
+    if (conta == null || !joined || !checked || busy) return;
+    final nome = widget.clan['name'] as String? ?? 'Clã';
+    final candidatos = owner
+        ? members
+              .where((m) => m['user_id'] != conta && m['role'] != 'owner')
+              .toList()
+        : const <Map<String, dynamic>>[];
+    final transferir = candidatos.isNotEmpty;
+    String? sucessor;
     final confirmed = await showDialog<bool>(
       context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, atualizar) => AlertDialog(
+          title: const TextoStrider('Sair do Clã'),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                mensagemStrider(
+                  c,
+                  'Deseja sair de {clan}? Suas corridas continuam no seu histórico.',
+                  {'clan': nome},
+                ),
+              ),
+              if (transferir) ...[
+                const SizedBox(height: 16),
+                const TextoStrider(
+                  'Escolha quem vai assumir a liderança do clã.',
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: mensagemStrider(c, 'Novo líder'),
+                  ),
+                  items: [
+                    for (final pessoa in candidatos)
+                      DropdownMenuItem(
+                        value: pessoa['user_id'] as String,
+                        child: Text(
+                          pessoa['name'] as String,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (id) => atualizar(() => sucessor = id),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const TextoStrider('Cancelar'),
+            ),
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+              onPressed: transferir && sucessor == null
+                  ? null
+                  : () => Navigator.pop(c, true),
+              child: TextoStrider(
+                transferir ? 'Transferir e sair' : 'Sair do Clã',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true ||
+        !mounted ||
+        busy ||
+        !joined ||
+        rede.owner != conta) {
+      return;
+    }
+    setState(() => busy = true);
+    try {
+      await rede.chamar('strider_leave_clan', {
+        'p_clan': id,
+        'p_successor': sucessor,
+        'p_expected_user': conta,
+      });
+      if (!mounted) return;
+      ++generation;
+      widget.clan['joined'] = false;
+      widget.clan['can_manage'] = false;
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: TextoStrider(ServicoSocial.erro(e))));
+      await load();
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  bool _podeRemover(Map<String, dynamic> membro) =>
+      checked &&
+      joined &&
+      manager &&
+      membro['user_id'] != rede.owner &&
+      membro['role'] != 'owner' &&
+      (owner || membro['role'] == 'member');
+
+  Future<void> _removerMembro(Map<String, dynamic> membro) async {
+    final confirmado = await showDialog<bool>(
+      context: context,
       builder: (c) => AlertDialog(
-        title: const TextoStrider('Sair do Clã'),
-        content: const TextoStrider(
-          'Tem certeza que deseja sair deste clã? Você perderá seu histórico atual com esta equipe.',
+        title: const TextoStrider('Remover membro'),
+        content: Text(
+          mensagemStrider(c, 'Remover {name} de {clan}?', {
+            'name': membro['name'] as String,
+            'clan': widget.clan['name'] as String? ?? 'Clã',
+          }),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
-            child: const TextoStrider('CANCELAR'),
+            child: const TextoStrider('Cancelar'),
           ),
           TextButton(
+            style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
             onPressed: () => Navigator.pop(c, true),
-            child: const TextoStrider(
-              'SAIR',
-              style: TextStyle(color: Colors.redAccent),
-            ),
+            child: const TextoStrider('Remover membro'),
           ),
         ],
       ),
     );
-    if (confirmed != true || !mounted || busy) return;
-    setState(() => busy = true);
-    try {
-      await rede.chamar('strider_leave_clan', {'p_clan': id});
-      widget.clan['joined'] = false;
-      widget.clan['can_manage'] = false;
-      if (mounted) Navigator.pop(context, true);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(ServicoSocial.erro(e))));
-      }
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
+    if (!mounted || confirmado != true || !_podeRemover(membro)) return;
+    await command('strider_manage_member', {
+      'p_clan': id,
+      'p_user': membro['user_id'],
+      'p_action': 'remove',
+    });
   }
 
   Future<void> challenge(Map<String, dynamic> m) async {
@@ -344,11 +446,26 @@ class _DetalhesClanState extends State<DetalhesClan> {
     int position, {
     bool roster = false,
   }) {
+    final km = m['km'] as num? ?? 0;
+    final classificado = !roster && km > 0;
+    final medalha = classificado ? StriderUI.corPodio(position + 1) : null;
+    final podeRemover = roster && _podeRemover(m);
+    final podeAlterarCargo =
+        roster &&
+        checked &&
+        joined &&
+        owner &&
+        m['role'] != 'owner' &&
+        m['user_id'] != rede.owner;
     final expires = DateTime.tryParse(m['story_expires_at']?.toString() ?? '');
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: PremiumCard(
         padding: const EdgeInsets.all(12),
+        accent: medalha ?? StriderUI.primary,
+        gradientColors: medalha != null && position == 0
+            ? StriderUI.fundoPrimeiroLugar
+            : null,
         child: InkWell(
           onTap: () => profile(m['user_id']),
           borderRadius: BorderRadius.circular(12),
@@ -357,9 +474,28 @@ class _DetalhesClanState extends State<DetalhesClan> {
               Row(
                 children: [
                   if (!roster) ...[
-                    Text(
-                      '${position + 1}'.padLeft(2, '0'),
-                      style: StriderUI.number.copyWith(fontSize: 19),
+                    SizedBox(
+                      width: 30,
+                      child: Column(
+                        children: [
+                          if (medalha != null)
+                            Icon(
+                              Icons.emoji_events_rounded,
+                              color: medalha,
+                              size: 21,
+                            ),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              classificado ? '#${position + 1}' : '—',
+                              style: StriderUI.number.copyWith(
+                                fontSize: 12,
+                                color: medalha ?? StriderUI.secondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(width: 10),
                   ],
@@ -382,7 +518,12 @@ class _DetalhesClanState extends State<DetalhesClan> {
                         children: [
                           Text(
                             m['name'] ?? 'Corredor',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: medalha,
+                            ),
                           ),
                           Text(
                             m['rank'] ?? '—',
@@ -409,34 +550,49 @@ class _DetalhesClanState extends State<DetalhesClan> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  Text(
-                    '${(m['km'] as num? ?? 0).toStringAsFixed(1)} km',
-                    style: StriderUI.number.copyWith(fontSize: 20),
-                  ),
                   if (!roster && joined && m['user_id'] != rede.owner)
                     IconButton(
                       tooltip: 'Desafiar para Duelo',
                       onPressed: busy ? null : () => challenge(m),
                       icon: const Icon(Icons.bolt, color: StriderUI.emphasis),
                     ),
-                  if (roster && owner && m['role'] != 'owner')
+                  if (podeAlterarCargo || podeRemover)
                     PopupMenuButton<String>(
-                      enabled: !busy,
-                      onSelected: (a) => command('strider_manage_member', {
-                        'p_clan': id,
-                        'p_user': m['user_id'],
-                        'p_action': a,
+                      tooltip: mensagemStrider(context, 'Ações de {name}', {
+                        'name': m['name'] as String,
                       }),
+                      enabled: !busy,
+                      onSelected: (acao) async {
+                        if (acao == 'remove') {
+                          await _removerMembro(m);
+                        } else {
+                          await command('strider_manage_member', {
+                            'p_clan': id,
+                            'p_user': m['user_id'],
+                            'p_action': acao,
+                          });
+                        }
+                      },
                       itemBuilder: (_) => [
-                        PopupMenuItem(
-                          value: m['role'] == 'manager' ? 'demote' : 'promote',
-                          child: Text(
-                            m['role'] == 'manager'
-                                ? 'Remover cargo'
-                                : 'Promover a co-gestor',
+                        if (podeAlterarCargo)
+                          PopupMenuItem(
+                            value: m['role'] == 'manager'
+                                ? 'demote'
+                                : 'promote',
+                            child: TextoStrider(
+                              m['role'] == 'manager'
+                                  ? 'Remover cargo'
+                                  : 'Promover a co-gestor',
+                            ),
                           ),
-                        ),
+                        if (podeRemover)
+                          const PopupMenuItem(
+                            value: 'remove',
+                            child: TextoStrider(
+                              'Remover membro',
+                              style: TextStyle(color: Colors.redAccent),
+                            ),
+                          ),
                       ],
                     ),
                 ],
@@ -445,8 +601,12 @@ class _DetalhesClanState extends State<DetalhesClan> {
               Wrap(
                 spacing: 12,
                 runSpacing: 4,
-                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
+                  Text(
+                    '${km.toStringAsFixed(1)} km',
+                    style: StriderUI.number.copyWith(fontSize: 16),
+                  ),
                   Text(
                     '${m['runs'] ?? 0} corridas · ${tempoAtivo(m['seconds'] as num? ?? 0)}',
                     style: const TextStyle(fontSize: 10, color: Colors.white60),
@@ -573,9 +733,10 @@ class _DetalhesClanState extends State<DetalhesClan> {
                     child: const TextoStrider('Convidar conexão'),
                   ),
                 if (joined)
-                  const PopupMenuItem(
+                  PopupMenuItem(
+                    enabled: checked,
                     value: 'leave',
-                    child: TextoStrider(
+                    child: const TextoStrider(
                       'Sair do Clã',
                       style: TextStyle(color: Colors.redAccent),
                     ),
@@ -770,9 +931,10 @@ class _DetalhesClanState extends State<DetalhesClan> {
                                   labelPadding: const EdgeInsets.symmetric(
                                     horizontal: 3,
                                   ),
-                                  label: Text(
+                                  label: TextoStrider(
                                     p.value,
                                     style: TextStyle(
+                                      fontFamily: StriderUI.font,
                                       fontSize: 11,
                                       color: period == p.key
                                           ? StriderUI.activeText
@@ -789,7 +951,7 @@ class _DetalhesClanState extends State<DetalhesClan> {
                           ),
                           const SizedBox(height: 12),
                           const TextoStrider(
-                            'Pace ponderado pela distância · horário de Brasília',
+                            'Classificação por distância · horário de Brasília',
                             style: TextStyle(
                               color: Colors.white60,
                               fontSize: 10,

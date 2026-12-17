@@ -1059,9 +1059,9 @@ const catalogoStrider = <String, (String, String)>{
   'PRÓXIMO TREINO': ('NEXT WORKOUT', 'PRÓXIMO ENTRENAMIENTO'),
   'PRÓXIMO →': ('NEXT →', 'SIGUIENTE →'),
   'Pace médio': ('Average pace', 'Ritmo medio'),
-  'Pace ponderado pela distância · horário de Brasília': (
-    'Distance-weighted pace · Brasília time',
-    'Ritmo ponderado por distancia · hora de Brasilia',
+  'Classificação por distância · horário de Brasília': (
+    'Ranked by distance · Brasília time',
+    'Clasificación por distancia · horario de Brasilia',
   ),
   'Pacote de Molduras': ('Frame pack', 'Paquete de marcos'),
   'Para todos (Feed)': ('Everyone (Feed)', 'Todos (Feed)'),
@@ -1230,6 +1230,31 @@ const catalogoStrider = <String, (String, String)>{
   'SUA PATENTE': ('YOUR RANK', 'TU RANGO'),
   'SUA SEMANA': ('YOUR WEEK', 'TU SEMANA'),
   'Sair da conta': ('Sign out', 'Cerrar sesión'),
+  'Deseja sair de {clan}? Suas corridas continuam no seu histórico.': (
+    'Leave {clan}? Your runs will stay in your history.',
+    '¿Salir de {clan}? Tus carreras seguirán en tu historial.',
+  ),
+  'Escolha quem vai assumir a liderança do clã.': (
+    'Choose who will lead the clan.',
+    'Elige a la persona que liderará el clan.',
+  ),
+  'Novo líder': ('New leader', 'Nuevo líder'),
+  'Transferir e sair': ('Transfer and leave', 'Transferir y salir'),
+  'Remover membro': ('Remove member', 'Eliminar miembro'),
+  'Remover {name} de {clan}?': (
+    'Remove {name} from {clan}?',
+    '¿Eliminar a {name} de {clan}?',
+  ),
+  'Remover cargo': ('Remove role', 'Quitar rol'),
+  'Promover a co-gestor': ('Promote to co-manager', 'Ascender a cogestor'),
+  'Escolha um integrante atual do clã para assumir a liderança.': (
+    'Choose a current clan member to take over as leader.',
+    'Elige a un miembro actual del clan para asumir el liderazgo.',
+  ),
+  'A liderança mudou. Confira os membros e tente novamente.': (
+    'Leadership changed. Check the member list and try again.',
+    'El liderazgo cambió. Revisa los miembros e inténtalo de nuevo.',
+  ),
   'Sair do Clã': ('Leave clan', 'Salir del clan'),
   'Salvar': ('Save', 'Guardar'),
   'Salvar atividade': ('Save activity', 'Guardar actividad'),

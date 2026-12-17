@@ -217,6 +217,13 @@ class ServicoSocial {
     if (s.contains('share members')) {
       return 'Os clãs têm membros em comum e não podem se enfrentar.';
     }
+    if (s.contains('Clan successor required') ||
+        s.contains('Invalid clan successor')) {
+      return 'Escolha um integrante atual do clã para assumir a liderança.';
+    }
+    if (s.contains('Clan leadership changed')) {
+      return 'A liderança mudou. Confira os membros e tente novamente.';
+    }
     if (s.contains('Manager required') || s.contains('Owner required')) {
       return 'Seu cargo não permite esta ação.';
     }

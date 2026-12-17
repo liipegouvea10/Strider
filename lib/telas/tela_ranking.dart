@@ -331,12 +331,7 @@ class _TelaRankingState extends State<TelaRanking> {
 
   Widget _row(Map p, {bool pinned = false}) {
     final position = (p['position'] as num).toInt();
-    final medalha = switch (position) {
-      1 => const Color(0xFFFFD77D),
-      2 => const Color(0xFFD5DDE9),
-      3 => const Color(0xFFE4A683),
-      _ => null,
-    };
+    final medalha = StriderUI.corPodio(position);
     final corPosicao =
         medalha ?? (pinned ? StriderUI.activeText : StriderUI.secondary);
     final value = switch (_metric) {
@@ -352,9 +347,7 @@ class _TelaRankingState extends State<TelaRanking> {
       padding: const EdgeInsets.only(bottom: 12),
       child: PremiumCard(
         accent: corPosicao,
-        gradientColors: position == 1
-            ? const [Color(0xFF272118), Color(0xFF141311)]
-            : null,
+        gradientColors: position == 1 ? StriderUI.fundoPrimeiroLugar : null,
         padding: EdgeInsets.zero,
         child: InkWell(
           onTap: id == null

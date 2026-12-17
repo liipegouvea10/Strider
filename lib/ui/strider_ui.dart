@@ -51,6 +51,13 @@ class StriderUI {
     end: Alignment.bottomCenter,
     colors: [surface, Color(0xFF121212), Color(0xFF101010)],
   );
+  static Color? corPodio(int posicao) => switch (posicao) {
+    1 => const Color(0xFFFFD77D),
+    2 => const Color(0xFFD5DDE9),
+    3 => const Color(0xFFE4A683),
+    _ => null,
+  };
+  static const fundoPrimeiroLugar = [Color(0xFF272118), Color(0xFF141311)];
   static const primaryGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
