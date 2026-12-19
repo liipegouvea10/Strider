@@ -3,6 +3,7 @@ import '../ui/conquistas_periodo.dart';
 import '../compartilhamento/tela_compartilhar_atividade.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../mapa/configuracao_mapbox.dart';
 import '../mapa/mapa_corrida_mapbox.dart';
 import '../ui/card_corrida.dart';
@@ -63,9 +64,9 @@ class DetalhesCorrida extends StatelessWidget {
     final tracado = r['route'] as List? ?? const [];
     final mapaComReproducao =
         rota.length >= 2 && ConfiguracaoMapbox.configurado;
-    final maior = linhas.fold<double>(
-      0,
-      (m, l) => math.max(m, l['m'] / l['s']),
+    final distanciaParcial = NumberFormat(
+      '0.##',
+      Localizations.localeOf(context).toString(),
     );
     final kcal = a['kcal'] ?? r['kcal'];
     final elevacoes = linhas
@@ -298,27 +299,21 @@ class DetalhesCorrida extends StatelessWidget {
                       child: Column(
                         children: [
                           const _LinhaParcial(
-                            km: 'Km',
-                            ritmo: 'Ritmo',
+                            km: 'Distância',
+                            tempo: 'Tempo',
+                            ritmo: 'Ritmo /km',
                             elevacao: 'Elev.',
                             header: true,
                           ),
-                          const SizedBox(height: 6),
-                          for (final (i, l) in linhas.indexed)
+                          for (final l in linhas)
                             _LinhaParcial(
-                              km: l['m'] >= 999.99
-                                  ? '${i + 1}'
-                                  : (l['m'] / 1000)
-                                        .toStringAsFixed(l['m'] < 100 ? 2 : 1)
-                                        .replaceAll('.', ','),
+                              km: '${distanciaParcial.format(l['m'] / 1000)} km',
+                              tempo: tempoFeed(l['s']),
                               ritmo: ritmo(l['s'] * 1000 / l['m']),
                               elevacao:
                                   l['e'] is num && (l['e'] as num).isFinite
                                   ? '${l['e'].round()} m'
                                   : '—',
-                              progresso: (l['m'] / l['s'] / maior)
-                                  .clamp(0.0, 1.0)
-                                  .toDouble(),
                             ),
                         ],
                       ),
@@ -336,36 +331,19 @@ class DetalhesCorrida extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                TextoStrider(
-                  'Ritmo',
-                  key: const ValueKey('grafico-ritmo-titulo'),
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                if (serie.isNotEmpty)
-                  Text(
-                    '${ritmo(serie.reduce(math.min))} – ${ritmo(serie.reduce(math.max))} /km',
-                    style: StriderUI.metricaCorrida.copyWith(
-                      fontSize: 16,
-                      color: Colors.white60,
-                    ),
-                  ),
-              ],
+            TextoStrider(
+              'Ritmo',
+              key: const ValueKey('grafico-ritmo-titulo'),
+              style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 12),
             if (serie.isEmpty)
               const TextoStrider('Sem amostras de ritmo.')
             else
-              RepaintBoundary(
-                child: SizedBox(
-                  height: 140,
-                  width: double.infinity,
-                  child: CustomPaint(painter: _AreaRitmo(serie)),
-                ),
+              _GraficoRitmo(
+                serie: serie,
+                ritmo: ritmo,
+                media: km > 0 && seg > 0 ? seg / km : null,
               ),
           ],
         ),
@@ -513,129 +491,254 @@ class _Metrica extends StatelessWidget {
 class _LinhaParcial extends StatelessWidget {
   const _LinhaParcial({
     required this.km,
+    required this.tempo,
     required this.ritmo,
     required this.elevacao,
     this.header = false,
-    this.progresso = 0,
   });
-  final String km, ritmo, elevacao;
+
+  final String km, tempo, ritmo, elevacao;
   final bool header;
-  final double progresso;
+
   @override
   Widget build(BuildContext context) {
-    final scale = MediaQuery.textScalerOf(context);
     final style = header
         ? Theme.of(
             context,
-          ).textTheme.labelMedium?.copyWith(color: Colors.white54)
-        : StriderUI.metricaCorrida.copyWith(fontSize: 16);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 7),
-      child: Row(
-        children: [
-          SizedBox(
-            width: scale.scale(32),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(km, style: style),
-            ),
-          ),
-          SizedBox(
-            width: scale.scale(49),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(ritmo, style: style),
-            ),
-          ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 9),
-              child: header
-                  ? const SizedBox()
-                  : Align(
-                      alignment: Alignment.centerLeft,
-                      child: FractionallySizedBox(
-                        widthFactor: progresso,
-                        child: Container(
-                          height: 10,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(8),
-                            gradient: const LinearGradient(
-                              colors: [Color(0xFF12834C), StriderUI.activeText],
-                            ),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x2220D978),
-                                blurRadius: 6,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-            ),
-          ),
-          SizedBox(
-            width: scale.scale(52),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerRight,
-              child: Text(elevacao, style: style),
-            ),
-          ),
-        ],
+          ).textTheme.labelMedium?.copyWith(color: Colors.white70)
+        : StriderUI.metricaCorrida.copyWith(fontSize: 13);
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Colors.white12)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(
+          children: [
+            for (final (valor, flex) in [
+              (km, 4),
+              (tempo, 4),
+              (ritmo, 4),
+              (elevacao, 3),
+            ])
+              Expanded(
+                flex: flex,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: TextoStrider(valor, style: style),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _AreaRitmo extends CustomPainter {
-  const _AreaRitmo(this.serie);
+class _GraficoRitmo extends StatefulWidget {
+  const _GraficoRitmo({required this.serie, required this.ritmo, this.media});
+
   final List<num> serie;
+  final String Function(num) ritmo;
+  final double? media;
+
   @override
-  void paint(Canvas c, Size s) {
-    final min = serie.reduce(math.min), max = serie.reduce(math.max);
-    final path = Path();
-    for (var i = 0; i < serie.length; i++) {
-      final x = i * s.width / math.max(1, serie.length - 1),
-          y =
-              8 +
-              (s.height - 16) *
-                  (min == max ? .5 : (serie[i] - min) / (max - min));
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
-    }
-    if (serie.length == 1) path.relativeLineTo(s.width, 0);
-    c.drawPath(
-      Path.from(path)
-        ..lineTo(s.width, s.height)
-        ..lineTo(0, s.height)
-        ..close(),
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            StriderUI.activeText.withValues(alpha: .45),
-            StriderUI.activeText.withValues(alpha: .04),
-          ],
-        ).createShader(Offset.zero & s),
-    );
-    c.drawPath(
-      path,
-      Paint()
-        ..color = StriderUI.activeText
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5
-        ..strokeJoin = StrokeJoin.round,
-    );
+  State<_GraficoRitmo> createState() => _GraficoRitmoState();
+}
+
+class _GraficoRitmoState extends State<_GraficoRitmo> {
+  int? _amostra;
+
+  @override
+  void didUpdateWidget(covariant _GraficoRitmo oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_amostra != null && _amostra! >= widget.serie.length) _amostra = null;
   }
 
   @override
-  bool shouldRepaint(_AreaRitmo old) => old.serie != serie;
+  Widget build(BuildContext context) {
+    final serie = widget.serie;
+    final amostra = _amostra;
+    final paces = [...serie, ?widget.media];
+    final min = math.max(0, (paces.reduce(math.min) / 30).floor() * 30 - 30);
+    final max = (paces.reduce(math.max) / 30).ceil() * 30 + 30;
+    final rotulo = Theme.of(
+      context,
+    ).textTheme.labelSmall?.copyWith(color: Colors.white70);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.media case final media?)
+          Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const SizedBox(width: 16, child: Divider(color: Colors.white54)),
+              TextoStrider('Média da corrida', style: rotulo),
+              Text(
+                '${widget.ritmo(media)} /km',
+                style: StriderUI.metricaCorrida.copyWith(fontSize: 14),
+              ),
+            ],
+          ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            SizedBox(
+              height: 146,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(widget.ritmo(min), style: rotulo),
+                  Text(widget.ritmo((min + max) / 2), style: rotulo),
+                  Text(widget.ritmo(max), style: rotulo),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  void selecionar(double x) {
+                    if (box.maxWidth <= 0) return;
+                    final index =
+                        (x.clamp(0, box.maxWidth) /
+                                box.maxWidth *
+                                (serie.length - 1))
+                            .round();
+                    if (_amostra != index) setState(() => _amostra = index);
+                  }
+
+                  return GestureDetector(
+                    key: const ValueKey('grafico-ritmo-interativo'),
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (event) => selecionar(event.localPosition.dx),
+                    onHorizontalDragUpdate: (event) =>
+                        selecionar(event.localPosition.dx),
+                    child: RepaintBoundary(
+                      child: SizedBox(
+                        height: 132,
+                        width: double.infinity,
+                        child: CustomPaint(
+                          painter: _AreaRitmo(
+                            serie,
+                            min,
+                            max,
+                            widget.media,
+                            amostra,
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            TextoStrider('Início', style: rotulo),
+            if (amostra != null)
+              Text(
+                '${widget.ritmo(serie[amostra])} /km',
+                style: StriderUI.metricaCorrida.copyWith(
+                  fontSize: 14,
+                  color: StriderUI.activeText,
+                ),
+              ),
+            TextoStrider('Fim', style: rotulo),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _AreaRitmo extends CustomPainter {
+  const _AreaRitmo(this.serie, this.min, this.max, this.media, this.amostra);
+
+  final List<num> serie;
+  final int min, max;
+  final double? media;
+  final int? amostra;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    double y(num valor) => size.height * (valor - min) / (max - min);
+    double x(int index) => serie.length == 1
+        ? size.width / 2
+        : size.width * index / (serie.length - 1);
+
+    final grade = Paint()..color = Colors.white12;
+    for (final altura in [0.0, size.height / 2, size.height]) {
+      canvas.drawLine(Offset(0, altura), Offset(size.width, altura), grade);
+    }
+    final linha = Path();
+    for (var i = 0; i < serie.length; i++) {
+      if (i == 0) {
+        linha.moveTo(x(i), y(serie[i]));
+      } else {
+        linha.lineTo(x(i), y(serie[i]));
+      }
+    }
+    final verde = Paint()..color = StriderUI.activeText;
+    if (serie.length == 1) {
+      canvas.drawCircle(Offset(x(0), y(serie.first)), 3.5, verde);
+    } else {
+      canvas.drawPath(
+        Path.from(linha)
+          ..lineTo(size.width, size.height)
+          ..lineTo(0, size.height)
+          ..close(),
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              StriderUI.activeText.withValues(alpha: .24),
+              Colors.transparent,
+            ],
+          ).createShader(Offset.zero & size),
+      );
+      canvas.drawPath(
+        linha,
+        Paint()
+          ..color = StriderUI.activeText
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5
+          ..strokeJoin = StrokeJoin.round,
+      );
+    }
+    if (media case final valor?) {
+      final tracejado = Paint()..color = Colors.white54;
+      for (double i = 0; i < size.width; i += 10) {
+        canvas.drawLine(
+          Offset(i, y(valor)),
+          Offset(math.min(i + 5, size.width), y(valor)),
+          tracejado,
+        );
+      }
+    }
+    if (amostra case final index?) {
+      final ponto = Offset(x(index), y(serie[index]));
+      canvas.drawLine(
+        Offset(ponto.dx, 0),
+        Offset(ponto.dx, size.height),
+        grade,
+      );
+      canvas.drawCircle(ponto, 6, Paint()..color = StriderUI.surface);
+      canvas.drawCircle(ponto, 4, verde);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_AreaRitmo old) =>
+      old.serie != serie ||
+      old.min != min ||
+      old.max != max ||
+      old.media != media ||
+      old.amostra != amostra;
 }

@@ -22,7 +22,7 @@ const _quadroVazio = '{"type":"FeatureCollection","features":[]}';
 
 enum _EstiloMapa {
   original('Mapa original', Icons.map_outlined, mb.MapboxStyles.STANDARD),
-  ruas('Ruas', Icons.signpost_outlined, 'mapbox://styles/mapbox/dark-v11'),
+  ruas('Ruas', Icons.signpost_outlined, 'mapbox://styles/mapbox/streets-v12'),
   hibrido(
     'Satélite híbrido',
     Icons.satellite_alt_outlined,
@@ -121,6 +121,10 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
   late mb.CameraViewportState _viewport;
   _EstiloMapa _estilo = _EstiloMapa.original;
   late bool _inclinada;
+  bool _hibridoAlternativo = false;
+  String get _uriEstilo => _hibridoAlternativo
+      ? 'mapbox://styles/mapbox/satellite-streets-v12'
+      : _estilo.uri;
   bool _seguirPosicao = true;
   bool _preservarCamera = false;
   bool _mudandoVista = false;
@@ -215,6 +219,7 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
         }
       }
       if (!mounted || generation != _generation) return;
+      if (_estilo != estilo) _hibridoAlternativo = false;
       _estilo = estilo;
       _inclinada = inclinada;
       _repetir(camera);
@@ -309,6 +314,7 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
     _tempoDeCarregamento?.cancel();
     _tempoDeCarregamento = Timer(const Duration(seconds: 15), () {
       if (!mounted) return;
+      if (!_mapaCarregado && _tentarHibridoAlternativo(_generation)) return;
       if (!_ready && _erro == null) {
         setState(
           () => _erro = 'O mapa demorou para carregar. Tente novamente.',
@@ -344,27 +350,21 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
     }
     _configurandoEstilo = true;
     try {
-      try {
-        await map.setStyleImportConfigProperty(
-          'basemap',
-          'lightPreset',
-          _estilo == _EstiloMapa.hibrido ? 'day' : 'night',
-        );
-        if (_estilo == _EstiloMapa.original) {
+      if (_estilo == _EstiloMapa.original) {
+        try {
+          await map.setStyleImportConfigProperty(
+            'basemap',
+            'lightPreset',
+            'night',
+          );
           await map.setStyleImportConfigProperty(
             'basemap',
             'theme',
             'monochrome',
           );
-        } else if (_estilo == _EstiloMapa.ruas) {
-          await map.setStyleImportConfigProperty(
-            'basemap',
-            'show3dObjects',
-            _inclinada,
-          );
+        } catch (_) {
+          debugPrint('Strider: tema do mapa indisponível.');
         }
-      } catch (_) {
-        debugPrint('Strider: tema do mapa indisponível.');
       }
       await map.addSource(
         mb.GeoJsonSource(
@@ -811,6 +811,27 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
     ),
   );
 
+  bool _tentarHibridoAlternativo(int generation) {
+    if (_estilo != _EstiloMapa.hibrido ||
+        _hibridoAlternativo ||
+        _mudandoVista) {
+      return false;
+    }
+    _hibridoAlternativo = true;
+    unawaited(() async {
+      mb.CameraState? camera;
+      try {
+        camera = await _map?.getCameraState();
+      } catch (_) {
+        // Use o enquadramento inicial quando a câmera estiver indisponível.
+      }
+      if (mounted && generation == _generation && !_mudandoVista) {
+        _repetir(camera);
+      }
+    }());
+    return true;
+  }
+
   void _repetir([mb.CameraState? camera]) {
     _cancelarGestos();
     setState(() {
@@ -866,7 +887,7 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
       children: [
         mb.MapWidget(
           key: ValueKey('strider-mapbox-$generation'),
-          styleUri: _estilo.uri,
+          styleUri: _uriEstilo,
           viewport: _viewport,
           onMapCreated: (map) {
             if (!mounted || generation != _generation) return;
@@ -886,6 +907,7 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
             if (evento.type == mb.MapLoadErrorType.STYLE &&
                 !_ready &&
                 !_configurandoEstilo) {
+              if (_tentarHibridoAlternativo(generation)) return;
               setState(
                 () => _erro =
                     'Não foi possível carregar o mapa. Confira a conexão.',
@@ -898,7 +920,22 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
             }
           },
         ),
-        if (_erro != null && widget.fallbackPrevia != null)
+        if (_estilo == _EstiloMapa.hibrido &&
+            (!_mapaCarregado || _erro != null))
+          ColoredBox(
+            color: const Color(0xFF101412),
+            child: Center(
+              child: _erro != null || (_falhaNosBlocos && _hibridoAlternativo)
+                  ? TextButton.icon(
+                      onPressed: () =>
+                          _mudarVista(_EstiloMapa.ruas, false, salvar: false),
+                      icon: const Icon(Icons.map_outlined),
+                      label: const TextoStrider('Usar mapa de ruas'),
+                    )
+                  : const CircularProgressIndicator(),
+            ),
+          )
+        else if (_erro != null && widget.fallbackPrevia != null)
           Stack(
             fit: StackFit.expand,
             children: [

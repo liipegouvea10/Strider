@@ -367,17 +367,19 @@ class SeloProMinhaConta extends StatelessWidget {
         ),
         child: child,
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 7, vertical: 3),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CustomPaint(size: Size(15, 12), painter: _CoroaPro()),
-            const SizedBox(width: 4),
+            CustomPaint(size: Size(15, 12), painter: _CoroaPro()),
+            SizedBox(width: 4),
             Text(
-              plano,
-              style: const TextStyle(
-                color: Colors.white,
+              'PRO',
+              style: TextStyle(
+                fontFamily: StriderUI.font,
+                letterSpacing: .6,
+                color: verdeStrider,
                 fontSize: 10,
                 fontWeight: FontWeight.w800,
               ),

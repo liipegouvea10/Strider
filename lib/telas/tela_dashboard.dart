@@ -672,6 +672,7 @@ class _TelaDashboardState extends State<TelaDashboard>
                         const SizedBox(height: 16),
                         PremiumCard(
                           padding: EdgeInsets.zero,
+                          borderColor: Colors.transparent,
                           child: ListTile(
                             leading: const Icon(
                               Icons.directions_run_rounded,
@@ -692,10 +693,11 @@ class _TelaDashboardState extends State<TelaDashboard>
                         const SizedBox(height: 8),
                         PremiumCard(
                           padding: EdgeInsets.zero,
+                          borderColor: Colors.transparent,
                           child: ListTile(
-                            leading: Icon(
+                            leading: const Icon(
                               Icons.calendar_month_outlined,
-                              color: hoje ? verdeStrider : Colors.white,
+                              color: verdeStrider,
                             ),
                             title: TextoStrider(titulo),
                             subtitle: carregando
@@ -1479,7 +1481,9 @@ class _TelaDashboardState extends State<TelaDashboard>
             titleSpacing: 4,
             title: Image.asset(
               'assets/brand/strider-wordmark.png',
-              width: 92,
+              width: _aba == 0 && MediaQuery.sizeOf(context).width < 360
+                  ? 80
+                  : 92,
               height: 24,
               fit: BoxFit.contain,
               semanticLabel: 'Strider',
@@ -1497,15 +1501,32 @@ class _TelaDashboardState extends State<TelaDashboard>
                   icon: const Icon(Icons.settings_outlined),
                 ),
               ],
-              if (_aba == 0) ...[
-                IconeLojaDestaque(onPressed: _abrirStore),
-                IconButton(
-                  tooltip: mensagemStrider(context, 'Fale com o Stri'),
-                  onPressed: _abrirStri,
-                  icon: const AvatarStri(),
+              if (_aba == 0)
+                Padding(
+                  padding: const EdgeInsets.only(right: 5),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 40,
+                        child: IconeLojaDestaque(onPressed: _abrirStore),
+                      ),
+                      SizedBox(
+                        width: 40,
+                        child: IconButton(
+                          tooltip: mensagemStrider(context, 'Fale com o Stri'),
+                          onPressed: _abrirStri,
+                          icon: const AvatarStri(),
+                        ),
+                      ),
+                      if (!_guest)
+                        SizedBox(
+                          width: 40,
+                          child: SinoNotificacoes(key: ValueKey(_social.uid)),
+                        ),
+                    ],
+                  ),
                 ),
-                if (!_guest) SinoNotificacoes(key: ValueKey(_social.uid)),
-              ],
             ],
             bottom: PreferredSize(
               preferredSize: const Size.fromHeight(28),
@@ -1732,6 +1753,7 @@ class _TelaDashboardState extends State<TelaDashboard>
       ),
       const SizedBox(height: 12),
       PremiumCard(
+        borderColor: Colors.transparent,
         child: ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(
@@ -2034,14 +2056,16 @@ class _TelaDashboardState extends State<TelaDashboard>
           prestige: (d['prestigio'] as num?)?.toInt() ?? 0,
           seloPrestigio3D: true,
         ),
-        child: StriderAvatar(
-          avatar: d['avatar'] as String,
-          prestigio: (d['prestigio'] as num?)?.toInt() ?? 0,
-          seloPrestigio3D: true,
-          frameId: d['molduraEquipada'] as String?,
-          radius: 52,
-          story: _temStory(_social.uid),
-          aroPerfil: true,
+        child: _avatarComSeloPro(
+          StriderAvatar(
+            avatar: d['avatar'] as String,
+            prestigio: (d['prestigio'] as num?)?.toInt() ?? 0,
+            seloPrestigio3D: true,
+            frameId: d['molduraEquipada'] as String?,
+            radius: 52,
+            story: _temStory(_social.uid),
+            aroPerfil: true,
+          ),
         ),
       ),
     ),
@@ -2110,56 +2134,69 @@ class _TelaDashboardState extends State<TelaDashboard>
     ),
     const SizedBox(height: 16),
     AbasPerfil3D(
-      selecionada: _secaoPerfil,
+      selecionada: 'Progresso',
       visualPerfil: true,
-      onSelecionar: (tab) => setState(() => _secaoPerfil = tab),
+      onSelecionar: (_) {},
       onAbrirAtividades: _minhasAtividades,
+      onAbrirTrofeus: () => _abrirDestinoStri(DestinoStri.trofeus),
     ),
-    if (_secaoPerfil == 'Progresso') ...[
-      const SizedBox(height: 18),
-      PainelPatente(
-        onAbrir: _historico,
-        progressao: ProgressaoCorrida.fromMap(d),
-        corridas: (d['corridas'] as num).toInt(),
-        ocupado: _prestigiando,
-        onPrestigio: _ativarPrestigio,
-      ),
-      const SizedBox(height: 12),
-      Builder(
-        builder: (context) {
-          final segundos = _corridas.fold<int>(
-            0,
-            (total, r) => total + ((r['segundosTotais'] as num?)?.toInt() ?? 0),
-          );
-          final km = _corridas.fold<double>(
-            0,
-            (total, r) => total + ((r['distanciaKm'] as num?)?.toDouble() ?? 0),
-          );
-          return PremiumCard(
-            child: Wrap(
-              spacing: 24,
-              runSpacing: 8,
-              children: [
-                Metrica(tempoAtivo(segundos), 'Tempo registrado'),
-                Metrica(
-                  paceTexto(km > 0 ? segundos / km : null),
-                  'Ritmo médio',
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-      const SizedBox(height: 20),
-    ] else if (_secaoPerfil == 'Troféus') ...[
-      GaleriaConquistas(
-        visitante: _guest,
-        onEquipar: _local,
-        localTrofeus: _guest ? _trofeusLocais() : null,
-      ),
-    ],
+    const SizedBox(height: 18),
+    PainelPatente(
+      onAbrir: _historico,
+      progressao: ProgressaoCorrida.fromMap(d),
+      corridas: (d['corridas'] as num).toInt(),
+      ocupado: _prestigiando,
+      onPrestigio: _ativarPrestigio,
+    ),
+    const SizedBox(height: 12),
+    Builder(
+      builder: (context) {
+        final segundos = _corridas.fold<int>(
+          0,
+          (total, r) => total + ((r['segundosTotais'] as num?)?.toInt() ?? 0),
+        );
+        final km = _corridas.fold<double>(
+          0,
+          (total, r) => total + ((r['distanciaKm'] as num?)?.toDouble() ?? 0),
+        );
+        return PremiumCard(
+          child: Wrap(
+            spacing: 24,
+            runSpacing: 8,
+            children: [
+              Metrica(tempoAtivo(segundos), 'Tempo registrado'),
+              Metrica(paceTexto(km > 0 ? segundos / km : null), 'Ritmo médio'),
+            ],
+          ),
+        );
+      },
+    ),
+    const SizedBox(height: 20),
   ];
-  String _secaoPerfil = 'Progresso';
+  Widget _avatarComSeloPro(Widget avatar) => ValueListenableBuilder(
+    valueListenable: _beneficiosPro,
+    child: avatar,
+    builder: (context, beneficios, avatar) {
+      if (beneficios == null || !beneficios.plano.pro) return avatar!;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Stack(
+          alignment: Alignment.bottomCenter,
+          clipBehavior: Clip.none,
+          children: [
+            avatar!,
+            Positioned(
+              bottom: -6,
+              child: SeloProMinhaConta(
+                plano: beneficios.plano.nome.toUpperCase(),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+
   Future<void> _compartilharPerfil(BuildContext origin) async {
     final box = origin.findRenderObject() as RenderBox;
     await SharePlus.instance.share(
@@ -2233,30 +2270,14 @@ class _TelaDashboardState extends State<TelaDashboard>
                             prestige: (d['prestigio'] as num?)?.toInt() ?? 0,
                             seloPrestigio3D: true,
                           ),
-                          child: ValueListenableBuilder(
-                            valueListenable: _beneficiosPro,
-                            builder: (context, beneficios, _) => Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                StriderAvatar(
-                                  avatar: d['avatar'] as String,
-                                  radius: 48,
-                                  frameId: d['molduraEquipada'] as String?,
-                                  prestigio:
-                                      (d['prestigio'] as num?)?.toInt() ?? 0,
-                                  seloPrestigio3D: true,
-                                  aroPerfil: true,
-                                ),
-                                if (beneficios != null && beneficios.plano.pro)
-                                  Positioned(
-                                    right: -18,
-                                    top: 2,
-                                    child: SeloProMinhaConta(
-                                      plano: beneficios.plano.nome
-                                          .toUpperCase(),
-                                    ),
-                                  ),
-                              ],
+                          child: _avatarComSeloPro(
+                            StriderAvatar(
+                              avatar: d['avatar'] as String,
+                              radius: 48,
+                              frameId: d['molduraEquipada'] as String?,
+                              prestigio: (d['prestigio'] as num?)?.toInt() ?? 0,
+                              seloPrestigio3D: true,
+                              aroPerfil: true,
                             ),
                           ),
                         ),
@@ -2322,22 +2343,30 @@ class _TelaDashboardState extends State<TelaDashboard>
                       ),
                     ),
                     const SizedBox(height: 14),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 12,
-                      runSpacing: 8,
+                    Row(
                       children: [
-                        OutlinedButton.icon(
-                          onPressed: () => acao(_editar),
-                          icon: const Icon(Icons.edit_outlined, size: 19),
-                          label: const TextoStrider('Editar perfil'),
+                        Expanded(
+                          child: BotaoRelevo(
+                            visualPerfil: true,
+                            onTap: () => acao(_editar),
+                            child: const AcaoVisualPerfil(
+                              icone: Icons.edit_outlined,
+                              titulo: 'Editar perfil',
+                            ),
+                          ),
                         ),
-                        OutlinedButton.icon(
-                          onPressed: _guest
-                              ? null
-                              : () => _compartilharPerfil(pageContext),
-                          icon: const Icon(Icons.ios_share, size: 19),
-                          label: const TextoStrider('Compartilhar perfil'),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: BotaoRelevo(
+                            visualPerfil: true,
+                            onTap: _guest
+                                ? null
+                                : () => _compartilharPerfil(pageContext),
+                            child: const AcaoVisualPerfil(
+                              icone: Icons.ios_share,
+                              titulo: 'Compartilhar perfil',
+                            ),
+                          ),
                         ),
                       ],
                     ),

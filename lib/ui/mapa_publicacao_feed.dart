@@ -62,6 +62,7 @@ class _MapaPublicacaoFeedState extends State<MapaPublicacaoFeed> {
           largura: _largura,
           altura: _altura,
           densidade: 1.5,
+          estilo: 'mapbox://styles/mapbox/streets-v12',
         ).then<Uint8List?>(
           (bytes) => bytes,
           onError: (Object erro, StackTrace pilha) {
@@ -106,11 +107,28 @@ class _MapaPublicacaoFeedState extends State<MapaPublicacaoFeed> {
                   ),
                 );
               }
-              return widget.fallback ??
+              final fallback =
+                  widget.fallback ??
                   const ColoredBox(
                     color: Color(0xFF141A17),
                     child: Center(child: TextoStrider('Mapa indisponível')),
                   );
+              if (_imagem == null) return fallback;
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  fallback,
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: IconButton.filledTonal(
+                      tooltip: mensagemStrider(context, 'Recarregar mapa'),
+                      onPressed: () => setState(() => _imagem = _carregar()),
+                      icon: const Icon(Icons.refresh),
+                    ),
+                  ),
+                ],
+              );
             },
           ),
         ),

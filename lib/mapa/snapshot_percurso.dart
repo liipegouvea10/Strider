@@ -13,6 +13,7 @@ Future<Uint8List> snapshotPercurso(
   required double largura,
   required double altura,
   required double densidade,
+  String estilo = 'mapbox://styles/mapbox/dark-v11',
 }) async {
   final loaded = Completer<void>();
   final snapshot = await mb.Snapshotter.create(
@@ -25,8 +26,8 @@ Future<Uint8List> snapshotPercurso(
     onStyleLoadedListener: (_) {
       if (!loaded.isCompleted) loaded.complete();
     },
-    onMapLoadErrorListener: (_) {
-      if (!loaded.isCompleted) {
+    onMapLoadErrorListener: (evento) {
+      if (!loaded.isCompleted && evento.type == mb.MapLoadErrorType.STYLE) {
         loaded.completeError(StateError('Não foi possível carregar o mapa'));
       }
     },
@@ -34,7 +35,7 @@ Future<Uint8List> snapshotPercurso(
   try {
     await Future.wait<void>([
       loaded.future.timeout(const Duration(seconds: 25)),
-      snapshot.setStyleURI('mapbox://styles/mapbox/dark-v11'),
+      snapshot.setStyleURI(estilo),
     ]);
     final coords = coordenadas
         .map((p) => mb.Point(coordinates: mb.Position(p.dx, p.dy)))
@@ -60,12 +61,15 @@ Future<Uint8List> snapshotPercurso(
         }),
       ),
     );
-    for (final layer in [('glow', 13.0, 0.25), ('line', 5.0, 1.0)]) {
+    for (final layer in [
+      ('outline', 8.0, 0.85, 0xFF10291C),
+      ('line', 5.0, 1.0, verdeStrider.toARGB32()),
+    ]) {
       await snapshot.addLayer(
         mb.LineLayer(
           id: layer.$1,
           sourceId: 'share-route',
-          lineColor: verdeStrider.toARGB32(),
+          lineColor: layer.$4,
           lineWidth: layer.$2,
           lineOpacity: layer.$3,
           lineCap: mb.LineCap.ROUND,

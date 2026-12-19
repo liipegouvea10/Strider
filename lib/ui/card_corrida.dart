@@ -374,7 +374,9 @@ class _CardCorridaState extends State<CardCorrida> {
                     Text(
                       p['caption'] as String,
                       style: resumir
-                          ? Theme.of(context).textTheme.titleLarge
+                          ? Theme.of(
+                              context,
+                            ).textTheme.titleMedium?.copyWith(fontSize: 17)
                           : null,
                       maxLines: widget.expandido ? null : 4,
                       overflow: widget.expandido ? null : TextOverflow.ellipsis,
@@ -546,7 +548,7 @@ class _CardCorridaState extends State<CardCorrida> {
                     const SizedBox(height: 3),
                     Text(
                       valor,
-                      style: StriderUI.metricaCorrida.copyWith(fontSize: 20),
+                      style: StriderUI.metricaCorrida.copyWith(fontSize: 17),
                     ),
                   ],
                 ),

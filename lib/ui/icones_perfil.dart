@@ -16,27 +16,7 @@ class AcaoVisualPerfil extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     mainAxisAlignment: MainAxisAlignment.center,
     children: [
-      Container(
-        width: 30,
-        height: 30,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          gradient: const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [StriderUI.surfaceRaised, StriderUI.surface],
-          ),
-          border: Border.all(color: StriderUI.divider),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x66000000),
-              offset: Offset(0, 2),
-              blurRadius: 3,
-            ),
-          ],
-        ),
-        child: Icon(icone, size: 18, color: Colors.white),
-      ),
+      Icon(icone, size: 18, color: Colors.white),
       const SizedBox(width: 8),
       Flexible(
         child: TextoStrider(

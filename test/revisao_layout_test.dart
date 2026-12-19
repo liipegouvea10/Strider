@@ -68,7 +68,8 @@ void main() {
         temPlanilhas ? findsNothing : findsOneWidget,
       );
       expect(find.text('Felipe, seja Strider PRO'), findsOneWidget);
-      expect(find.text('PRO 1'), findsOneWidget);
+      expect(find.text('PRO'), findsOneWidget);
+      expect(find.bySemanticsLabel('Plano PRO 1 ativo'), findsOneWidget);
       expect(t.takeException(), isNull);
     }
     await t.tap(find.text('Ver planos'));

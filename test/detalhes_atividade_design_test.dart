@@ -86,12 +86,22 @@ void main() {
         findsNothing,
       );
       await t.scrollUntilVisible(
-        find.text('0,3'),
+        find.text('0.3 km'),
         200,
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('7:49'), findsOneWidget);
       expect(find.text('6:00'), findsOneWidget);
+      expect(find.text('2min 49s'), findsOneWidget);
+      final grafico = find.byKey(const ValueKey('grafico-ritmo-interativo'));
+      await t.scrollUntilVisible(
+        grafico,
+        140,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.tapAt(t.getTopLeft(grafico) + const Offset(2, 20));
+      await t.pump();
+      expect(find.text('6:00 /km'), findsOneWidget);
       await t.tap(find.byTooltip('Compartilhar corrida'));
       await t.pumpAndSettle();
       expect(find.byType(TelaCompartilharAtividade), findsOneWidget);

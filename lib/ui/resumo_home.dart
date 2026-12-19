@@ -316,7 +316,6 @@ class _AtalhoHome extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _CardHome(
     padding: EdgeInsets.zero,
-    accent: cor,
     child: ToqueStrider(
       onTap: onTap,
       radius: 20,
@@ -359,10 +358,8 @@ class _CardHome extends StatelessWidget {
   const _CardHome({
     required this.child,
     this.padding = const EdgeInsets.all(20),
-    this.accent = StriderUI.primary,
     this.corredor = false,
   });
-  final Color accent;
   final Widget child;
   final EdgeInsets padding;
   final bool corredor;
@@ -370,13 +367,7 @@ class _CardHome extends StatelessWidget {
   Widget build(BuildContext context) => Material(
     clipBehavior: Clip.antiAlias,
     color: StriderUI.surface,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(20),
-      side: BorderSide(
-        color: Color.lerp(StriderUI.divider, accent, .015)!,
-        width: 1,
-      ),
-    ),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     child: Ink(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),

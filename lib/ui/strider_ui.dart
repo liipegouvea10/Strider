@@ -817,40 +817,45 @@ class AbasPerfil3D extends StatefulWidget {
     required this.onSelecionar,
     this.visualPerfil = false,
     this.onAbrirAtividades,
+    this.onAbrirTrofeus,
   });
   final String selecionada;
   final ValueChanged<String> onSelecionar;
   final bool visualPerfil;
-  final Future<void> Function()? onAbrirAtividades;
+  final Future<void> Function()? onAbrirAtividades, onAbrirTrofeus;
 
   @override
   State<AbasPerfil3D> createState() => _AbasPerfil3DState();
 }
 
 class _AbasPerfil3DState extends State<AbasPerfil3D> {
-  bool _abrindoAtividades = false;
+  String? _abrindo;
 
   Future<void> _selecionar(String aba) async {
-    if (_abrindoAtividades) return;
-    final abrir = widget.onAbrirAtividades;
-    if (aba != 'Atividades' || abrir == null) {
+    if (_abrindo != null) return;
+    final abrir = switch (aba) {
+      'Atividades' => widget.onAbrirAtividades,
+      'Troféus' => widget.onAbrirTrofeus,
+      _ => null,
+    };
+    if (abrir == null) {
       widget.onSelecionar(aba);
       return;
     }
-    setState(() => _abrindoAtividades = true);
+    setState(() => _abrindo = aba);
     try {
       final duracao = BotaoRelevo.duracaoSelecao(context);
       if (duracao > Duration.zero) await Future<void>.delayed(duracao);
       if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
       await abrir();
     } finally {
-      if (mounted) setState(() => _abrindoAtividades = false);
+      if (mounted) setState(() => _abrindo = null);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final selecionada = _abrindoAtividades ? 'Atividades' : widget.selecionada;
+    final selecionada = _abrindo ?? widget.selecionada;
     final visualPerfil = widget.visualPerfil;
     return Row(
       children: [
@@ -870,7 +875,7 @@ class _AbasPerfil3DState extends State<AbasPerfil3D> {
                 child: BotaoRelevo(
                   visualPerfil: visualPerfil,
                   ativo: selecionada == tab.$1,
-                  onTap: _abrindoAtividades ? null : () => _selecionar(tab.$1),
+                  onTap: _abrindo != null ? null : () => _selecionar(tab.$1),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
