@@ -23,7 +23,10 @@ class _StoreFixture implements GatewayAssinatura {
     ProdutoAssinatura(plano: 'pro3', preco: 'R\$ 149,90', id: 'fixture.legend'),
   ];
   @override
-  Future<ResultadoCompra> comprar(String plano) async =>
+  Future<SituacaoAssinatura?> situacao(String plano) async => null;
+
+  @override
+  Future<ResultadoCompra> comprar(String plano, {bool upgrade = false}) async =>
       ResultadoCompra.cancelada;
   @override
   Future<void> atualizar() async {}

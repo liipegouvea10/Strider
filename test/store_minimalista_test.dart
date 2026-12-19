@@ -62,32 +62,11 @@ void main() {
     expect(PreferenciaMovimentoMolduras.atual.value, isFalse);
   });
 
-  test(
-    'inventario mostra apenas molduras liberadas e loja somente o pacote',
-    () {
-      final semPacote = moldurasDaTela(
-        inventario: true,
-        exclusivas: false,
-        km: 10,
-        pacote: false,
-      ).toList();
-      expect(semPacote.map((m) => m.id), ['Padrao', '5km', '10km']);
-      final comPacote = moldurasDaTela(
-        inventario: true,
-        exclusivas: false,
-        km: 0,
-        pacote: true,
-      ).toList();
-      expect(comPacote.where((m) => m.exclusiva), hasLength(6));
-      expect(
-        moldurasDaTela(
-          inventario: false,
-          exclusivas: true,
-          km: 1000,
-          pacote: false,
-        ).every((m) => m.exclusiva),
-        isTrue,
-      );
-    },
-  );
+  test('catálogo separa marcos de quilometragem e pacote exclusivo', () {
+    final porKm = moldurasDaTela(exclusivas: false);
+    expect(porKm.map((m) => m.km), [null, 5, 10, 50, 100, 200, 500, 1000]);
+    final exclusivas = moldurasDaTela(exclusivas: true);
+    expect(exclusivas, hasLength(6));
+    expect(exclusivas.every((m) => m.exclusiva), isTrue);
+  });
 }

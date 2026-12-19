@@ -2,6 +2,7 @@ import 'package:strider/l10n/texto_strider.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../ui/conquistas_periodo.dart';
+import '../ui/grafico_evolucao_corridas.dart';
 import '../ui/card_corrida.dart';
 import '../ui/strider_ui.dart';
 import 'detalhes_corrida.dart';
@@ -36,14 +37,26 @@ class DetalhesSemana extends StatefulWidget {
 
 class _DetalhesSemanaState extends State<DetalhesSemana> {
   bool mes = false;
+  var metrica = MetricaEvolucao.distancia;
+  int? faixaSelecionada;
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now(),
-        inicio = inicioPeriodoCorridas(DateTime.now(), mes);
+    final now = DateTime.now();
+    final inicio = inicioPeriodoCorridas(now, mes);
     final fim = mes
         ? DateTime(now.year, now.month + 1)
-        : inicio.add(const Duration(days: 7));
+        : DateTime(inicio.year, inicio.month, inicio.day + 7);
     final corridas = filtrarCorridasPeriodo(widget.corridas, inicio, fim);
+    final faixas = agruparEvolucao(
+      corridas,
+      inicio: inicio,
+      fim: fim,
+      mensal: mes,
+    );
+    final selecao = faixaSelecionada;
+    final corridasExibidas = selecao != null && selecao < faixas.length
+        ? faixas[selecao].corridas
+        : corridas;
     final km = corridas.fold<double>(
       0,
       (s, r) => s + ((r['distanciaKm'] as num?) ?? 0).toDouble(),
@@ -52,17 +65,10 @@ class _DetalhesSemanaState extends State<DetalhesSemana> {
       0,
       (s, r) => s + ((r['segundosTotais'] as num?) ?? 0).toInt(),
     );
-    final dias = List<double>.filled(
-      mes ? DateTime(now.year, now.month + 1, 0).day : 7,
-      0,
-    );
     double elev = 0, kcal = 0;
     int comKcal = 0;
     bool temElev = false;
     for (final r in corridas) {
-      final date = DateTime.parse(r['data']).toLocal();
-      dias[mes ? date.day - 1 : date.weekday - 1] +=
-          ((r['distanciaKm'] as num?) ?? 0).toDouble();
       final a = r['atividade'] as Map? ?? r;
       if (a['kcal'] is num) {
         kcal += (a['kcal'] as num).toDouble();
@@ -75,7 +81,6 @@ class _DetalhesSemanaState extends State<DetalhesSemana> {
         }
       }
     }
-    final maior = dias.fold<double>(1, math.max);
     final stats = [
       ('${km.toStringAsFixed(2)} km', 'Distância', Icons.route),
       (tempoFeed(tempo), 'Tempo em Movimento', Icons.timer_outlined),
@@ -92,58 +97,8 @@ class _DetalhesSemanaState extends State<DetalhesSemana> {
         Icons.local_fire_department_outlined,
       ),
     ];
-    Widget bars() => Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: List.generate(
-        dias.length,
-        (i) => Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                Text(
-                  dias[i].toStringAsFixed(1),
-                  style: const TextStyle(fontSize: 10),
-                ),
-                const SizedBox(height: 6),
-                Container(
-                  height: dias[i] == 0 ? 2 : math.max(4, 115 * dias[i] / maior),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(5),
-                    gradient: const LinearGradient(
-                      begin: Alignment.centerLeft,
-                      end: Alignment.centerRight,
-                      colors: [
-                        Color(0xFF11874C),
-                        StriderUI.activeText,
-                        Color(0xFF109858),
-                      ],
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: StriderUI.activeText.withValues(alpha: .16),
-                        blurRadius: 8,
-                        offset: const Offset(2, 3),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  mes
-                      ? '${i + 1}'
-                      : ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'][i],
-                  style: const TextStyle(fontSize: 11),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
     return Scaffold(
-      appBar: AppBar(title: Text(mes ? 'Seu mês' : 'Sua semana')),
+      appBar: AppBar(title: TextoStrider(mes ? 'Seu mês' : 'Sua semana')),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -155,8 +110,14 @@ class _DetalhesSemanaState extends State<DetalhesSemana> {
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: BotaoRelevo(
                       ativo: mes == item.$1,
-                      onTap: () => setState(() => mes = item.$1),
-                      child: Text(item.$2, textAlign: TextAlign.center),
+                      onTap: () {
+                        if (mes == item.$1) return;
+                        setState(() {
+                          mes = item.$1;
+                          faixaSelecionada = null;
+                        });
+                      },
+                      child: TextoStrider(item.$2, textAlign: TextAlign.center),
                     ),
                   ),
                 ),
@@ -222,41 +183,32 @@ class _DetalhesSemanaState extends State<DetalhesSemana> {
             ),
           ),
           const SizedBox(height: 16),
-          PremiumCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  mes ? 'Evolução do mês' : 'Evolução da semana',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  height: 175,
-                  child: mes
-                      ? SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: SizedBox(
-                            width: dias.length * 36.0,
-                            child: bars(),
-                          ),
-                        )
-                      : bars(),
-                ),
-              ],
-            ),
+          GraficoEvolucaoCorridas(
+            faixas: faixas,
+            mensal: mes,
+            hoje: now,
+            metrica: metrica,
+            selecao: selecao != null && selecao < faixas.length
+                ? selecao
+                : null,
+            onMetrica: (valor) => setState(() => metrica = valor),
+            onSelecionar: (valor) {
+              if (faixaSelecionada != valor) {
+                setState(() => faixaSelecionada = valor);
+              }
+            },
           ),
           const SizedBox(height: 24),
           TextoStrider(
             'Corridas realizadas',
             style: Theme.of(context).textTheme.titleLarge,
           ),
-          if (corridas.isEmpty)
+          if (corridasExibidas.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 16),
               child: TextoStrider('Nenhuma corrida neste período.'),
             ),
-          for (final r in corridas)
+          for (final r in corridasExibidas)
             Padding(
               padding: const EdgeInsets.only(top: 10),
               child: PremiumCard(

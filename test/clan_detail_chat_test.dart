@@ -112,6 +112,40 @@ class GestaoClanFake extends ChatFake {
   }
 }
 
+class MoldurasClanFake extends ChatFake {
+  num kmMolduras = 420;
+  String? moldura = 'clan_uniao';
+  final equips = <String?>[];
+
+  @override
+  Map<String, dynamic> get group => {
+    ...super.group,
+    'equipped_clan_frame': moldura,
+  };
+
+  @override
+  Future<Map<String, dynamic>> pagina(
+    String fn, [
+    Map<String, dynamic> params = const {},
+  ]) async {
+    final resposta = await super.pagina(fn, params);
+    return fn == 'strider_clan_stats'
+        ? {...resposta, 'frame_km': kmMolduras}
+        : resposta;
+  }
+
+  @override
+  Future<dynamic> chamar(
+    String fn, [
+    Map<String, dynamic> params = const {},
+  ]) async {
+    if (fn != 'strider_equip_clan_frame') return super.chamar(fn, params);
+    moldura = params['p_frame'] as String?;
+    equips.add(moldura);
+    return null;
+  }
+}
+
 void main() {
   setUpAll(() async {
     for (final family in ['BarlowCondensed', 'PlusJakartaSans']) {
@@ -189,6 +223,51 @@ void main() {
       expect(t.takeException(), isNull);
     },
   );
+  testWidgets(
+    'clã conquista, equipa e pode retirar a moldura da própria foto',
+    (t) async {
+      final service = MoldurasClanFake()..leader = true;
+      await open(t, service);
+      expect(find.text('420 / 500 km'), findsOneWidget);
+      expect(find.text('Estatísticas do Clã'), findsOneWidget);
+
+      service.kmMolduras = 500;
+      service.events.add(null);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      await t.pumpAndSettle();
+      expect(find.text('Moldura conquistada!'), findsOneWidget);
+      expect(find.text('500 / 500 km'), findsOneWidget);
+
+      await t.pump(const Duration(seconds: 5));
+      await t.pumpAndSettle();
+      expect(find.textContaining('/ 1.000 km'), findsOneWidget);
+      await t.tap(find.text('Forja'));
+      await t.pumpAndSettle();
+      expect(find.text('Molduras do clã'), findsOneWidget);
+      expect(find.byIcon(Icons.lock_outline), findsNWidgets(3));
+      await t.tap(find.text('Equipar'));
+      await t.pumpAndSettle();
+      expect(service.equips, ['clan_pulso']);
+      await t.tap(find.text('Remover moldura'));
+      await t.pumpAndSettle();
+      expect(service.equips, ['clan_pulso', null]);
+    },
+  );
+
+  testWidgets('membro pode ver as molduras e a liderança controla o visual', (
+    t,
+  ) async {
+    final service = MoldurasClanFake();
+    await open(t, service);
+    await t.tap(find.text('Pulso'));
+    await t.pumpAndSettle();
+    expect(find.text('Molduras do clã'), findsOneWidget);
+    expect(find.text('Equipar'), findsNothing);
+    expect(find.text('Remover moldura'), findsNothing);
+    expect(service.equips, isEmpty);
+  });
+
   testWidgets(
     'placar colore o pódio e deixa corredor sem distância fora dele',
     (t) async {

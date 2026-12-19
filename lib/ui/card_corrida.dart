@@ -4,6 +4,8 @@ import 'previa_comentario.dart';
 import '../telas/detalhes_corrida.dart';
 import 'dart:math' as math;
 import 'midias_atividade.dart';
+import 'mapa_publicacao_feed.dart';
+import '../mapa/mapa_corrida_mapbox.dart' show coordenadasRotaMapbox;
 import 'package:flutter/material.dart';
 import '../servico_social.dart';
 import 'strider_ui.dart';
@@ -291,6 +293,12 @@ class _CardCorridaState extends State<CardCorrida> {
     final resumir = widget.resumoNoFeed && p['post_type'] != 'social';
     final media = p['media'] as List? ?? const [];
     final fotoLegada = p['photo_path'] as String?;
+    final pontos = p['route'] as List? ?? const [];
+    final rotaFeed = resumir ? coordenadasRotaMapbox(p['feed_map']) : null;
+    final temMapa = rotaFeed != null && rotaFeed.length >= 2;
+    final abrirMapa = widget.onAbrirAnexo == null
+        ? _abrir
+        : () => widget.onAbrirAnexo!(-1);
     final bucket = p['media_bucket'] as String? ?? 'strider-activities';
     final conteudo = InkWell(
       borderRadius: BorderRadius.circular(24),
@@ -374,18 +382,26 @@ class _CardCorridaState extends State<CardCorrida> {
                   if (resumir) ...[
                     const SizedBox(height: 14),
                     _resumoCorrida(p),
-                    if (media.isNotEmpty || fotoLegada != null) ...[
+                    if (temMapa) ...[
                       const SizedBox(height: 14),
+                      MapaPublicacaoFeed(
+                        rota: rotaFeed,
+                        onAbrir: abrirMapa,
+                        fallback: pontos.length >= 2
+                            ? MiniRotaFeed(points: pontos)
+                            : null,
+                      ),
+                    ],
+                    if (media.isNotEmpty || fotoLegada != null) ...[
+                      SizedBox(height: temMapa ? 8 : 14),
                       Row(
                         children: [
-                          if ((p['route'] as List? ?? []).length >= 2) ...[
+                          if (!temMapa && pontos.length >= 2) ...[
                             Expanded(
                               child: InkWell(
-                                onTap: widget.onAbrirAnexo == null
-                                    ? _abrir
-                                    : () => widget.onAbrirAnexo!(-1),
+                                onTap: abrirMapa,
                                 child: MiniRotaFeed(
-                                  points: p['route'],
+                                  points: pontos,
                                   showLabel: false,
                                 ),
                               ),

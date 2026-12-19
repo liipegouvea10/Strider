@@ -2,7 +2,10 @@ export type NativeAccess = {plan:'basic'} | {
   plan:'pro1'|'pro2'|'pro3';provider:'apple'|'googleplay';environment:'PRODUCTION'|'SANDBOX';starts_at:string;expires_at:string;
 };
 export type ProductMap = Record<'pro1'|'pro2', Record<'app_store'|'play_store',string[]>> & Partial<Record<'pro3',Record<'app_store'|'play_store',string[]>>>;
-export type NativeConfig = {pro1:string;pro2:string;pro3?:string;products:ProductMap;allowSandbox:boolean};
+export type NativeConfig = {
+  pro1:string;pro2:string;pro3?:string;products:ProductMap;allowSandbox:boolean;
+  sandboxAppleProducts?: Partial<Record<'pro1'|'pro2'|'pro3',string>>;
+};
 type Json = Record<string, any>;
 const object = (value:unknown):value is Json => !!value && typeof value==='object' && !Array.isArray(value);
 export const validUser = (value:unknown):value is string => typeof value==='string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
@@ -18,7 +21,9 @@ export function resolveAccess(data:unknown, config:NativeConfig, now=Date.now())
     if (!object(sub) || !['app_store','play_store'].includes(sub.store) || typeof sub.is_sandbox!=='boolean' || sub.refunded_at) continue;
     if (sub.is_sandbox && !config.allowSandbox) continue;
     const allowed = config.products[plan]?.[sub.store as 'app_store'|'play_store'];
-    if (!Array.isArray(allowed) || !allowed.includes(entitlement.product_identifier)) continue;
+    const sandboxAppleProduct = sub.store === 'app_store' && sub.is_sandbox
+      && config.sandboxAppleProducts?.[plan] === entitlement.product_identifier;
+    if (!sandboxAppleProduct && (!Array.isArray(allowed) || !allowed.includes(entitlement.product_identifier))) continue;
     const start = date(entitlement.purchase_date), end = date(entitlement.expires_date);
     if (!Number.isFinite(start) || !Number.isFinite(end) || end<=start || start>now+300000) continue;
     const grace = [end,date(entitlement.grace_period_expires_date),date(sub.grace_period_expires_date)].filter(Number.isFinite);

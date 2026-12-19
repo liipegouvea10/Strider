@@ -445,6 +445,7 @@ class EmblemaStrider extends StatelessWidget {
 class PremiumCard extends StatelessWidget {
   final Widget child;
   final Color accent;
+  final Color? borderColor;
   final EdgeInsetsGeometry padding;
   final List<Color>? gradientColors;
   final bool corredor;
@@ -452,6 +453,7 @@ class PremiumCard extends StatelessWidget {
     super.key,
     required this.child,
     this.accent = StriderUI.primary,
+    this.borderColor,
     this.padding = const EdgeInsets.all(20),
     this.gradientColors,
     this.corredor = false,
@@ -469,12 +471,14 @@ class PremiumCard extends StatelessWidget {
               colors: gradientColors!,
             ),
       border: Border.all(
-        color: StriderUI.contorno(
-          context,
-          accent == StriderUI.primary
-              ? StriderUI.divider
-              : Color.lerp(StriderUI.divider, accent, .12)!,
-        ),
+        color:
+            borderColor ??
+            StriderUI.contorno(
+              context,
+              accent == StriderUI.primary
+                  ? StriderUI.divider
+                  : Color.lerp(StriderUI.divider, accent, .12)!,
+            ),
         width: StriderUI.espessuraContorno(context),
       ),
     ),
@@ -522,6 +526,8 @@ class StriderAvatar extends StatelessWidget {
   final bool story;
   final Color frame;
   final String? frameId;
+  final EstiloMoldura? estiloMoldura;
+  final bool animarMoldura;
   final int prestigio;
   final bool seloPrestigio3D;
   final bool aroPerfil;
@@ -532,6 +538,8 @@ class StriderAvatar extends StatelessWidget {
     this.story = false,
     this.frame = StriderUI.primary,
     this.frameId,
+    this.estiloMoldura,
+    this.animarMoldura = true,
     this.prestigio = 0,
     this.seloPrestigio3D = false,
     this.aroPerfil = false,
@@ -539,7 +547,9 @@ class StriderAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mostrarAro =
-        aroPerfil && !story && EstiloMoldura.obter(frameId).id == 'Padrao';
+        aroPerfil &&
+        !story &&
+        (estiloMoldura ?? EstiloMoldura.obter(frameId)).id == 'Padrao';
     final fallback = DecoratedBox(
       decoration: BoxDecoration(
         color: StriderUI.bg,
@@ -574,6 +584,8 @@ class StriderAvatar extends StatelessWidget {
     final portrait = MolduraPremium(
       radius: radius,
       id: frameId,
+      estiloPersonalizado: estiloMoldura,
+      animada: animarMoldura,
       story: story,
       corPadrao: frame,
       child: SizedBox.square(
@@ -683,10 +695,15 @@ class BotaoRelevo extends StatelessWidget {
   final bool compacto;
   final bool visualPerfil;
   final bool contorno;
+
+  static Duration duracaoSelecao(BuildContext context) =>
+      reduzirAnimacoes(context)
+      ? Duration.zero
+      : const Duration(milliseconds: 160);
   @override
   Widget build(BuildContext context) => AnimatedContainer(
     clipBehavior: Clip.antiAlias,
-    duration: const Duration(milliseconds: 160),
+    duration: duracaoSelecao(context),
     decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(16),
       color: ativo
@@ -793,61 +810,96 @@ class ProgressoRelevo extends StatelessWidget {
   );
 }
 
-class AbasPerfil3D extends StatelessWidget {
+class AbasPerfil3D extends StatefulWidget {
   const AbasPerfil3D({
     super.key,
     required this.selecionada,
     required this.onSelecionar,
     this.visualPerfil = false,
+    this.onAbrirAtividades,
   });
   final String selecionada;
   final ValueChanged<String> onSelecionar;
   final bool visualPerfil;
+  final Future<void> Function()? onAbrirAtividades;
+
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      for (final (index, tab) in [
-        ('Progresso', Icons.assignment_outlined),
-        ('Atividades', Icons.show_chart),
-        ('Troféus', Icons.emoji_events_outlined),
-      ].indexed) ...[
-        if (visualPerfil && index > 0) const SizedBox(width: 8),
-        Expanded(
-          child: Padding(
-            padding: visualPerfil
-                ? EdgeInsets.zero
-                : const EdgeInsets.symmetric(horizontal: 3),
-            child: BotaoRelevo(
-              visualPerfil: visualPerfil,
-              ativo: selecionada == tab.$1,
-              onTap: () => onSelecionar(tab.$1),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (visualPerfil)
-                    IconePerfil3D(tab.$2, ativo: selecionada == tab.$1)
-                  else
-                    Icon(tab.$2, size: 22),
-                  const SizedBox(height: 4),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: TextoStrider(
-                      tab.$1,
-                      maxLines: 1,
-                      style: const TextStyle(
-                        fontFamily: StriderUI.font,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
+  State<AbasPerfil3D> createState() => _AbasPerfil3DState();
+}
+
+class _AbasPerfil3DState extends State<AbasPerfil3D> {
+  bool _abrindoAtividades = false;
+
+  Future<void> _selecionar(String aba) async {
+    if (_abrindoAtividades) return;
+    final abrir = widget.onAbrirAtividades;
+    if (aba != 'Atividades' || abrir == null) {
+      widget.onSelecionar(aba);
+      return;
+    }
+    setState(() => _abrindoAtividades = true);
+    try {
+      final duracao = BotaoRelevo.duracaoSelecao(context);
+      if (duracao > Duration.zero) await Future<void>.delayed(duracao);
+      if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
+      await abrir();
+    } finally {
+      if (mounted) setState(() => _abrindoAtividades = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selecionada = _abrindoAtividades ? 'Atividades' : widget.selecionada;
+    final visualPerfil = widget.visualPerfil;
+    return Row(
+      children: [
+        for (final (index, tab) in [
+          ('Progresso', Icons.assignment_outlined),
+          ('Atividades', Icons.show_chart),
+          ('Troféus', Icons.emoji_events_outlined),
+        ].indexed) ...[
+          if (visualPerfil && index > 0) const SizedBox(width: 8),
+          Expanded(
+            child: Padding(
+              padding: visualPerfil
+                  ? EdgeInsets.zero
+                  : const EdgeInsets.symmetric(horizontal: 3),
+              child: Semantics(
+                selected: selecionada == tab.$1,
+                child: BotaoRelevo(
+                  visualPerfil: visualPerfil,
+                  ativo: selecionada == tab.$1,
+                  onTap: _abrindoAtividades ? null : () => _selecionar(tab.$1),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (visualPerfil)
+                        IconePerfil3D(tab.$2, ativo: selecionada == tab.$1)
+                      else
+                        Icon(tab.$2, size: 22),
+                      const SizedBox(height: 4),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: TextoStrider(
+                          tab.$1,
+                          maxLines: 1,
+                          style: const TextStyle(
+                            fontFamily: StriderUI.font,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
+        ],
       ],
-    ],
-  );
+    );
+  }
 }

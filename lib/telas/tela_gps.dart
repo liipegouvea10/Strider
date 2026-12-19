@@ -255,6 +255,10 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
   bool _emCorrida = false;
   bool _metricasAmpliadas = false;
   bool _pausado = false;
+  bool _reconectandoGps = false;
+  String? _avisoRastreamento;
+  int _geracaoRastreamento = 0;
+  Future<void>? _encerrandoRastreamento;
   bool _salvando = false;
   final String _contaDaAtividade = ServicoArmazenamento.contaAtual;
   PlanoStrider _plano = const PlanoStrider();
@@ -316,7 +320,7 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
     AcompanhamentoCorrida.retorno.removeListener(_retornarAoTreino);
     _timer?.cancel();
     _movimento?.cancel();
-    _positionStream?.cancel();
+    unawaited(_cancelarRastreamento());
     _cronometro.stop();
     _coach?.cancelar();
     unawaited(AcompanhamentoCorrida.encerrar());
@@ -438,8 +442,9 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
   void _iniciarCorrida() {
     if (!_gpsPronto || _emCorrida) return;
     _timer?.cancel();
+    _timer = null;
     _movimento?.cancel();
-    _positionStream?.cancel();
+    unawaited(_cancelarRastreamento());
     _antiCheat = AntiCheatCorrida();
     _ultimoFix = null;
     _ultimoGpsConfiavel = null;
@@ -462,6 +467,7 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
     setState(() {
       _emCorrida = true;
       _pausado = false;
+      _avisoRastreamento = null;
       _segundosTotais = 0;
       _distanciaKm = 0.0;
       _parciais = ParciaisCorrida();
@@ -501,7 +507,7 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
 
   void _ativarRastreamento() {
     unawaited(_iniciarMovimento());
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+    _timer ??= Timer.periodic(const Duration(seconds: 1), (timer) {
       if (mounted && !_pausado) {
         setState(() {
           _segundosTotais = _tempoAtivoMs ~/ 1000;
@@ -543,110 +549,174 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
             distanceFilter: 5,
           );
 
-    _positionStream =
-        Geolocator.getPositionStream(locationSettings: locationSettings).listen(
-          (Position position) {
-            if (mounted &&
-                !_pausado &&
-                _emCorrida &&
-                _filtroGps.utilizavel(position)) {
-              var novoPonto = LatLng(position.latitude, position.longitude);
+    final geracao = ++_geracaoRastreamento;
+    try {
+      _positionStream =
+          Geolocator.getPositionStream(
+            locationSettings: locationSettings,
+          ).listen(
+            (Position position) {
+              if (mounted &&
+                  geracao == _geracaoRastreamento &&
+                  !_pausado &&
+                  _emCorrida &&
+                  _filtroGps.utilizavel(position)) {
+                var novoPonto = LatLng(position.latitude, position.longitude);
 
-              if (_ultimoPonto != null && _ultimoFix != null) {
-                final dt =
-                    position.timestamp.difference(_ultimoFix!).inMilliseconds /
-                    1000;
-                final meters = Geolocator.distanceBetween(
-                  _ultimoPonto!.latitude,
-                  _ultimoPonto!.longitude,
-                  novoPonto.latitude,
-                  novoPonto.longitude,
-                );
-                final fresh =
-                    _movimentoEm != null &&
-                    DateTime.now().difference(_movimentoEm!).inSeconds <= 30;
-                if (!_antiCheat.segmento(
-                  meters,
-                  dt,
-                  veiculo: _veiculo && fresh,
-                )) {
-                  _publicarAcompanhamento();
-                  return;
-                }
-              }
-              if (_ultimoGpsConfiavel != null &&
-                  !_filtroGps.deslocamento(
-                    _ultimoGpsConfiavel!,
-                    position,
-                    paradoConfirmado:
-                        _paradoConfirmado &&
-                        _movimentoEm != null &&
-                        DateTime.now().difference(_movimentoEm!).inSeconds <=
-                            30,
-                  )) {
-                _publicarAcompanhamento();
-                return;
-              }
-              _ultimoGpsConfiavel = position;
-              _ultimoFix = position.timestamp;
-              setState(() {
-                if (_ultimoPonto != null) {
-                  double distanciaMetros = Geolocator.distanceBetween(
+                if (_ultimoPonto != null && _ultimoFix != null) {
+                  final dt =
+                      position.timestamp
+                          .difference(_ultimoFix!)
+                          .inMilliseconds /
+                      1000;
+                  final meters = Geolocator.distanceBetween(
                     _ultimoPonto!.latitude,
                     _ultimoPonto!.longitude,
                     novoPonto.latitude,
                     novoPonto.longitude,
                   );
-                  _parciais.registrar(
-                    distanciaMetros,
-                    _tempoAtivoMs,
-                    position.altitudeAccuracy > 0 ? position.altitude : null,
-                  );
-                  _distanciaKm += distanciaMetros / 1000;
+                  final fresh =
+                      _movimentoEm != null &&
+                      DateTime.now().difference(_movimentoEm!).inSeconds <= 30;
+                  if (!_antiCheat.segmento(
+                    meters,
+                    dt,
+                    veiculo: _veiculo && fresh,
+                  )) {
+                    _publicarAcompanhamento();
+                    return;
+                  }
                 }
-                if (_ultimoPonto == null) {
-                  _parciais.referencia(
-                    position.altitudeAccuracy > 0 ? position.altitude : null,
-                  );
+                if (_ultimoGpsConfiavel != null &&
+                    !_filtroGps.deslocamento(
+                      _ultimoGpsConfiavel!,
+                      position,
+                      paradoConfirmado:
+                          _paradoConfirmado &&
+                          _movimentoEm != null &&
+                          DateTime.now().difference(_movimentoEm!).inSeconds <=
+                              30,
+                    )) {
+                  _publicarAcompanhamento();
+                  return;
                 }
-                _posicaoAtual = novoPonto;
-                _ultimoPonto = novoPonto;
-                _rotaPontos.add(novoPonto);
-              });
-              _coach?.atualizar(_distanciaKm, _tempoAtivoMs ~/ 1000);
-              _checkpoint();
-            }
-            // Core Location callbacks can arrive while UI timers are suspended.
-            _publicarAcompanhamento();
-          },
-          onError: (Object erro) {
-            if (!mounted) return;
-            _pausarCorrida();
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: TextoStrider(
-                  'Sinal GPS interrompido. Treino pausado; verifique a localização.',
-                ),
-              ),
-            );
-          },
-        );
+                _ultimoGpsConfiavel = position;
+                _ultimoFix = position.timestamp;
+                setState(() {
+                  if (_ultimoPonto != null) {
+                    double distanciaMetros = Geolocator.distanceBetween(
+                      _ultimoPonto!.latitude,
+                      _ultimoPonto!.longitude,
+                      novoPonto.latitude,
+                      novoPonto.longitude,
+                    );
+                    _parciais.registrar(
+                      distanciaMetros,
+                      _tempoAtivoMs,
+                      position.altitudeAccuracy > 0 ? position.altitude : null,
+                    );
+                    _distanciaKm += distanciaMetros / 1000;
+                  }
+                  if (_ultimoPonto == null) {
+                    _parciais.referencia(
+                      position.altitudeAccuracy > 0 ? position.altitude : null,
+                    );
+                  }
+                  _posicaoAtual = novoPonto;
+                  _ultimoPonto = novoPonto;
+                  _rotaPontos.add(novoPonto);
+                });
+                _coach?.atualizar(_distanciaKm, _tempoAtivoMs ~/ 1000);
+                _checkpoint();
+              }
+              // Core Location callbacks can arrive while UI timers are suspended.
+              _publicarAcompanhamento();
+            },
+            onError: (Object erro) => _interromperRastreamento(geracao),
+            onDone: () => _interromperRastreamento(geracao),
+            cancelOnError: true,
+          );
+    } catch (_) {
+      _interromperRastreamento(geracao);
+    }
+  }
+
+  Future<void> _cancelarRastreamento() async {
+    _geracaoRastreamento++;
+    final stream = _positionStream;
+    _positionStream = null;
+    try {
+      await stream?.cancel();
+    } catch (_) {
+      // A atividade pode ser salva ou descartada mesmo sem o GPS.
+    }
+  }
+
+  void _interromperRastreamento(int geracao) {
+    if (!mounted || !_emCorrida || geracao != _geracaoRastreamento) return;
+    _encerrandoRastreamento = _cancelarRastreamento();
+    setState(() {
+      _avisoRastreamento =
+          'Sinal GPS interrompido. Verifique a localização e toque em Retomar.';
+    });
+    if (!_pausado) _pausarCorrida();
   }
 
   void _pausarCorrida() {
     _coach?.pausar();
-    _atualizarEnergia();
     _cronometro.stop();
+    _atualizarEnergia();
     _ultimoPonto = null;
     _ultimoGpsConfiavel = null;
     setState(() {
+      _segundosTotais = _tempoAtivoMs ~/ 1000;
       _pausado = true;
     });
     _publicarAcompanhamento();
     _checkpoint();
   }
 
-  void _retomarCorrida() {
+  Future<void> _retomarCorrida() async {
+    if (!_pausado || _salvando || _reconectandoGps) return;
+    if (_positionStream == null) {
+      setState(() => _reconectandoGps = true);
+      final geracao = _geracaoRastreamento;
+      var disponivel = false;
+      try {
+        await _encerrandoRastreamento;
+        _encerrandoRastreamento = null;
+        final ligado = await Geolocator.isLocationServiceEnabled().timeout(
+          const Duration(seconds: 5),
+        );
+        final permissao = await Geolocator.checkPermission().timeout(
+          const Duration(seconds: 5),
+        );
+        disponivel =
+            ligado &&
+            (permissao == LocationPermission.always ||
+                permissao == LocationPermission.whileInUse);
+      } catch (_) {
+        // Uma falha no serviço de localização mantém a corrida pausada.
+      }
+      if (!mounted) return;
+      setState(() => _reconectandoGps = false);
+      if (!_emCorrida ||
+          !_pausado ||
+          _salvando ||
+          geracao != _geracaoRastreamento ||
+          ServicoArmazenamento.contaAtual != _contaDaAtividade) {
+        return;
+      }
+      if (!disponivel) {
+        setState(
+          () => _avisoRastreamento =
+              'Ative a localização do aparelho e permita o acesso para retomar.',
+        );
+        return;
+      }
+      _ativarRastreamento();
+      if (_positionStream == null) return;
+    }
     _concluidaEm = null;
     _coach?.retomar();
     if (_guiado?.etapa != null) _anunciarEtapa();
@@ -656,8 +726,8 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
     _ultimoGpsConfiavel = null;
     setState(() {
       _pausado = false;
+      _avisoRastreamento = null;
     });
-    if (_positionStream == null) _ativarRastreamento();
     _publicarAcompanhamento();
     _checkpoint();
   }
@@ -734,12 +804,7 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
 
     _coach?.finalizar(kmRegistrado, _segundosTotais);
     // Primeiro garante a gravação local; a rede nunca é requisito para salvar.
-    try {
-      await _positionStream?.cancel();
-    } catch (_) {
-      /* Activity is already safely persisted. */
-    }
-    _positionStream = null;
+    await _cancelarRastreamento();
     await AcompanhamentoCorrida.encerrar();
     _timer?.cancel();
     unawaited(_observarClima('end'));
@@ -791,10 +856,7 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
     _coach?.cancelar();
     _cronometro.stop();
     _timer?.cancel();
-    try {
-      await _positionStream?.cancel();
-    } catch (_) {}
-    _positionStream = null;
+    await _cancelarRastreamento();
     await AcompanhamentoCorrida.encerrar();
     if (!mounted) return;
     setState(() => _emCorrida = false);
@@ -805,9 +867,11 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
   }
 
   Future<void> _finalizarCorrida() async {
+    if (!_pausado || _salvando || ModalRoute.isCurrentOf(context) == false) {
+      return;
+    }
     _concluidaEm ??= DateTime.now();
-    _pausarCorrida();
-    _segundosTotais = _tempoAtivoMs ~/ 1000;
+    _checkpoint();
     final result = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
@@ -826,7 +890,7 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
     );
     if (mounted && _emCorrida && result != true) {
       _concluidaEm = null;
-      _retomarCorrida();
+      _checkpoint();
     }
   }
 
@@ -857,6 +921,9 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
       ritmo: _calcularPace(),
       kcal: _kcalTexto,
       ampliadas: _metricasAmpliadas,
+      compactas: !_metricasAmpliadas,
+      pausada: _pausado,
+      titulo: _pausado ? 'Corrida pausada' : 'Corrida',
       onAlternar: () =>
           setState(() => _metricasAmpliadas = !_metricasAmpliadas),
     );
@@ -868,241 +935,52 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
       },
       child: Scaffold(
         body: Stack(
+          fit: StackFit.expand,
           children: [
-            if (!_metricasAmpliadas)
-              MapaCorridaMapbox(
-                ornamentsAtBottom: true,
-                posicao: _posicaoAtual,
-                rota: List.unmodifiable(_rotaPontos),
-              ),
-            SafeArea(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  16,
-                  16,
-                  _metricasAmpliadas ? (_emCorrida ? 118 : 82) : 16,
+            Column(
+              children: [
+                SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                    child: Column(children: _cabecalhoGps()),
+                  ),
                 ),
-                child: Column(
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        IconButton(
-                          icon: const Icon(
-                            Icons.arrow_back,
-                            color: Colors.white,
-                          ),
-                          onPressed: _confirmarSaida,
+                Expanded(
+                  child: _metricasAmpliadas
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: metricas,
+                        )
+                      : MapaCorridaMapbox(
+                          ornamentsAtBottom: true,
+                          posicaoConfirmada: _gpsPronto,
+                          gpsInterrompido: _avisoRastreamento != null,
+                          posicao: _posicaoAtual,
+                          rota: List.unmodifiable(_rotaPontos),
                         ),
-                        const Flexible(
-                          child: Text(
-                            'STRIDER LIVE GPS',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Colors.white70,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 1.5,
-                            ),
-                          ),
-                        ),
-                        const BotaoCoachVoz(),
-                        IconButton(
-                          tooltip: mensagemStrider(context, 'Acompanhamento'),
-                          onPressed: () => _emCorrida
-                              ? _avisos.currentState?.configurar()
-                              : _avisos.currentState?.preparar(),
-                          icon: const Icon(Icons.tune, color: Colors.white70),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    AvisosCorrida(
-                      key: _avisos,
-                      usarPainel: true,
-                      onLocalizacao: (ready) {
-                        if (!mounted) return;
-                        if (!ready) {
-                          _consultaGps++;
-                          setState(() {
-                            _gpsPronto = false;
-                            _buscandoGps = false;
-                            _erroGps = null;
-                          });
-                        } else if (!_emCorrida) {
-                          _verificarPermissoesGPS();
-                        }
-                      },
-                    ),
-                    if (_erroCheckpoint != null)
-                      Text(
-                        _erroCheckpoint!,
-                        style: const TextStyle(color: Colors.white),
-                      ),
-                    if (_treinoRecuperado && _pausado)
-                      const TextoStrider(
-                        'Treino recuperado deste aparelho. Retome ou finalize.',
-                      ),
-                    if (_buscandoGps)
-                      const TextoStrider(
-                        'Buscando posição pelo GPS…',
-                        style: TextStyle(color: Colors.white70),
-                      ),
-                    if (_erroGps != null)
-                      TextButton(
-                        onPressed: _verificarPermissoesGPS,
-                        child: Text('$_erroGps Tentar novamente.'),
-                      ),
-                    if (!_emCorrida &&
-                        _plano.pro &&
-                        _plano.limiteBoost > 0) ...[
-                      FilterChip(
-                        selected: _usarBoost,
-                        onSelected: _plano.boostRestante > 0
-                            ? (v) => setState(() => _usarBoost = v)
-                            : null,
-                        avatar: const Icon(Icons.bolt, size: 18),
-                        label: Text(
-                          'Boost ${_plano.multiplicador}x · ${_plano.boostRestante}/${_plano.limiteBoost} nesta semana',
-                        ),
-                      ),
-                      const TextoStrider(
-                        'O bônus é confirmado ao sincronizar o treino.',
-                        style: TextStyle(color: Colors.white54, fontSize: 10),
-                      ),
-                    ],
-                    if (!_emCorrida &&
-                        _plano.id == 'pro2' &&
-                        _plano.limiteBoost > 0)
-                      const Text(
-                        'Pro 2 · ATIVE UMA FICHA PARA RECEBER 2x',
-                        style: TextStyle(
-                          color: Color(0xFFE4E4E4),
-                          fontWeight: FontWeight.w700,
-                          fontSize: 11,
-                        ),
-                      ),
-                    if ((_guiado?.treino ?? widget.treino)
-                        case final TreinoPlanilha plano)
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF181818),
-                          border: Border.all(color: const Color(0xFF464646)),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.timer_outlined,
-                              color: Color(0xFFEFEFEF),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: TextoStrider(
-                                _guiado == null
-                                    ? plano.tipo
-                                    : _guiado!.etapa?.nome ??
-                                          'Etapas concluídas',
-                              ),
-                            ),
-                            if (_guiado case final guia?)
-                              Text(
-                                guia.etapa == null
-                                    ? '✓'
-                                    : '${guia.concluidas + 1}/${plano.etapas.length} · ${_restantePlanilha(guia)}',
-                              ),
+                ),
+                Material(
+                  color: const Color(0xFF101010),
+                  child: SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (!_metricasAmpliadas) ...[
+                            metricas,
+                            const SizedBox(height: 12),
                           ],
-                        ),
+                          _acoesCorrida(),
+                        ],
                       ),
-                    if (_metricasAmpliadas)
-                      Expanded(child: metricas)
-                    else
-                      metricas,
-                  ],
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            Positioned(
-              bottom: 30,
-              left: 20,
-              right: 20,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (!_emCorrida) ...[
-                    Expanded(
-                      child: SizedBox(
-                        height: 60,
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: verdeStrider,
-                            foregroundColor: const Color(0xFF000000),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                          ),
-                          onPressed:
-                              !_buscandoGps &&
-                                  !_preparandoCorrida &&
-                                  !_carregandoTreino
-                              ? _prepararCorrida
-                              : null,
-                          child: const TextoStrider(
-                            'INICIAR CORRIDA',
-                            style: TextStyle(
-                              fontFamily: 'PlusJakartaSans',
-                              fontFeatures: [FontFeature.tabularFigures()],
-                              fontWeight: FontWeight.w800,
-                              fontSize: 16,
-                              letterSpacing: 1,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ] else ...[
-                    if (_pausado) ...[
-                      FloatingActionButton.large(
-                        heroTag: 'retomar',
-                        backgroundColor: verdeStrider,
-                        onPressed: _retomarCorrida,
-                        child: const Icon(
-                          Icons.play_arrow,
-                          color: Colors.black,
-                          size: 36,
-                        ),
-                      ),
-                    ] else ...[
-                      FloatingActionButton.large(
-                        heroTag: 'pausar',
-                        backgroundColor: const Color(0xFFD0D0D0),
-                        onPressed: _pausarCorrida,
-                        child: const Icon(
-                          Icons.pause,
-                          color: Colors.black,
-                          size: 36,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(width: 24),
-                    FloatingActionButton.large(
-                      heroTag: 'parar',
-                      backgroundColor: Colors.redAccent,
-                      onPressed: _finalizarCorrida,
-                      child: const Icon(
-                        Icons.stop,
-                        color: Colors.white,
-                        size: 36,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+              ],
             ),
             Positioned.fill(
               child: CelebracaoQuilometros(
@@ -1117,6 +995,219 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
           ],
         ),
       ),
+    );
+  }
+
+  List<Widget> _cabecalhoGps() => [
+    Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        IconButton(
+          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          onPressed: _confirmarSaida,
+        ),
+        const Flexible(
+          child: Text(
+            'STRIDER LIVE GPS',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Colors.white70,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 1.5,
+            ),
+          ),
+        ),
+        const BotaoCoachVoz(),
+        IconButton(
+          tooltip: mensagemStrider(context, 'Acompanhamento'),
+          onPressed: () => _emCorrida
+              ? _avisos.currentState?.configurar()
+              : _avisos.currentState?.preparar(),
+          icon: const Icon(Icons.tune, color: Colors.white70),
+        ),
+      ],
+    ),
+    const SizedBox(height: 12),
+    AvisosCorrida(
+      key: _avisos,
+      usarPainel: true,
+      onLocalizacao: (ready) {
+        if (!mounted) return;
+        if (!ready) {
+          _consultaGps++;
+          setState(() {
+            _gpsPronto = false;
+            _buscandoGps = false;
+            _erroGps = null;
+          });
+        } else if (!_emCorrida) {
+          _verificarPermissoesGPS();
+        }
+      },
+    ),
+    if (_erroCheckpoint != null)
+      Text(_erroCheckpoint!, style: const TextStyle(color: Colors.white)),
+    if (_avisoRastreamento case final aviso?)
+      Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: TextoStrider(
+          aviso,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.amberAccent),
+        ),
+      )
+    else if (_treinoRecuperado && _pausado)
+      const TextoStrider(
+        'Treino recuperado deste aparelho. Retome ou finalize.',
+      ),
+    if (_buscandoGps)
+      const TextoStrider(
+        'Buscando posição pelo GPS…',
+        style: TextStyle(color: Colors.white70),
+      ),
+    if (_erroGps != null)
+      TextButton(
+        onPressed: _verificarPermissoesGPS,
+        child: Text('$_erroGps Tentar novamente.'),
+      ),
+    if (!_emCorrida && _plano.pro && _plano.limiteBoost > 0) ...[
+      FilterChip(
+        selected: _usarBoost,
+        onSelected: _plano.boostRestante > 0
+            ? (v) => setState(() => _usarBoost = v)
+            : null,
+        avatar: const Icon(Icons.bolt, size: 18),
+        label: Text(
+          'Boost ${_plano.multiplicador}x · ${_plano.boostRestante}/${_plano.limiteBoost} nesta semana',
+        ),
+      ),
+      const TextoStrider(
+        'O bônus é confirmado ao sincronizar o treino.',
+        style: TextStyle(color: Colors.white54, fontSize: 10),
+      ),
+    ],
+    if (!_emCorrida && _plano.id == 'pro2' && _plano.limiteBoost > 0)
+      const Text(
+        'Pro 2 · ATIVE UMA FICHA PARA RECEBER 2x',
+        style: TextStyle(
+          color: Color(0xFFE4E4E4),
+          fontWeight: FontWeight.w700,
+          fontSize: 11,
+        ),
+      ),
+    if ((_guiado?.treino ?? widget.treino) case final TreinoPlanilha plano)
+      Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: const Color(0xFF181818),
+          border: Border.all(color: const Color(0xFF464646)),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.timer_outlined, color: Color(0xFFEFEFEF)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextoStrider(
+                _guiado == null
+                    ? plano.tipo
+                    : _guiado!.etapa?.nome ?? 'Etapas concluídas',
+              ),
+            ),
+            if (_guiado case final guia?)
+              Text(
+                guia.etapa == null
+                    ? '✓'
+                    : '${guia.concluidas + 1}/${plano.etapas.length} · ${_restantePlanilha(guia)}',
+              ),
+          ],
+        ),
+      ),
+  ];
+
+  Widget _acoesCorrida() {
+    if (!_emCorrida) {
+      return _acaoCorrida(
+        'INICIAR CORRIDA',
+        onPressed: !_buscandoGps && !_preparandoCorrida && !_carregandoTreino
+            ? _prepararCorrida
+            : null,
+      );
+    }
+    if (!_pausado) {
+      return _acaoCorrida(
+        'Pausar',
+        icone: Icons.pause_rounded,
+        onPressed: _pausarCorrida,
+      );
+    }
+    return Row(
+      children: [
+        Expanded(
+          child: _acaoCorrida(
+            'Retomar',
+            icone: Icons.play_arrow,
+            onPressed: _reconectandoGps ? null : _retomarCorrida,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _acaoCorrida(
+            'Encerrar',
+            icone: Icons.outlined_flag,
+            primaria: false,
+            onPressed: _reconectandoGps ? null : _finalizarCorrida,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _acaoCorrida(
+    String rotulo, {
+    required VoidCallback? onPressed,
+    IconData? icone,
+    bool primaria = true,
+  }) {
+    final conteudo = FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icone != null) ...[
+            Icon(icone, size: 22),
+            const SizedBox(width: 6),
+          ],
+          TextoStrider(rotulo),
+        ],
+      ),
+    );
+    const tamanho = Size(0, 56);
+    const padding = EdgeInsets.symmetric(horizontal: 10, vertical: 12);
+    const texto = TextStyle(fontWeight: FontWeight.w800, fontSize: 16);
+    if (!primaria) {
+      return OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          minimumSize: tamanho,
+          padding: padding,
+          foregroundColor: Colors.white,
+          textStyle: texto,
+        ),
+        child: conteudo,
+      );
+    }
+    return FilledButton(
+      onPressed: onPressed,
+      style: FilledButton.styleFrom(
+        minimumSize: tamanho,
+        padding: padding,
+        backgroundColor: verdeStrider,
+        foregroundColor: Colors.black,
+        textStyle: texto,
+      ),
+      child: conteudo,
     );
   }
 

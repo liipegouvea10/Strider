@@ -156,6 +156,8 @@ class MolduraPremium extends StatelessWidget {
     required this.child,
     required this.radius,
     this.id = 'Padrao',
+    this.estiloPersonalizado,
+    this.animada = true,
     this.story = false,
     this.corPadrao = Colors.grey,
   });
@@ -163,16 +165,18 @@ class MolduraPremium extends StatelessWidget {
   final Widget child;
   final double radius;
   final String? id;
-  final bool story;
+  final EstiloMoldura? estiloPersonalizado;
+  final bool animada, story;
   final Color corPadrao;
 
   @override
   Widget build(BuildContext context) {
-    final estilo = EstiloMoldura.obter(id);
+    final estilo = estiloPersonalizado ?? EstiloMoldura.obter(id);
     final lado = radius * 2;
     final temMoldura = estilo.id != 'Padrao';
     final relogio =
         temMoldura &&
+            animada &&
             ModalRoute.isCurrentOf(context) != false &&
             TickerMode.valuesOf(context).enabled &&
             !reduzirAnimacoes(context)

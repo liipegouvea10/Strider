@@ -155,19 +155,36 @@ class ConviteProStrider extends StatelessWidget {
     required this.nome,
     required this.temPlanilhas,
     required this.onAbrir,
-  });
+  }) : _molduras = false,
+       onPlanos = null;
+
+  const ConviteProStrider.molduras({
+    super.key,
+    required this.nome,
+    required this.onAbrir,
+    required this.onPlanos,
+  }) : _molduras = true,
+       temPlanilhas = false;
+
   final String nome;
-  final bool temPlanilhas;
+  final bool temPlanilhas, _molduras;
   final VoidCallback onAbrir;
+  final VoidCallback? onPlanos;
 
   @override
   Widget build(BuildContext context) {
     final primeiroNome = nome.trim().split(RegExp(r'\s+')).first;
-    final titulo = primeiroNome.isEmpty
-        ? mensagemStrider(context, 'Seja Strider PRO')
-        : mensagemStrider(context, '{name}, seja Strider PRO', {
-            'name': primeiroNome,
-          });
+    final titulo = mensagemStrider(
+      context,
+      _molduras
+          ? (primeiroNome.isEmpty
+                ? 'Explore as molduras exclusivas'
+                : '{name}, explore as molduras exclusivas')
+          : (primeiroNome.isEmpty
+                ? 'Seja Strider PRO'
+                : '{name}, seja Strider PRO'),
+      {'name': primeiroNome},
+    );
     const corBotao = Color(0xFF55E59B);
     const corTextoBotao = Color(0xFF092116);
     const estiloBeneficios = TextStyle(
@@ -202,15 +219,17 @@ class ConviteProStrider extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 7),
-                const TextoStrider(
-                  'Mais duelos e molduras exclusivas.',
-                  style: estiloBeneficios,
-                ),
-                if (!temPlanilhas)
+                if (!_molduras) ...[
                   const TextoStrider(
-                    'Planilhas Strider no PRO 2.',
+                    'Mais duelos e molduras exclusivas.',
                     style: estiloBeneficios,
                   ),
+                  if (!temPlanilhas)
+                    const TextoStrider(
+                      'Planilhas Strider no PRO 2.',
+                      style: estiloBeneficios,
+                    ),
+                ],
                 const SizedBox(height: 13),
                 FilledButton(
                   onPressed: onAbrir,
@@ -235,30 +254,46 @@ class ConviteProStrider extends StatelessWidget {
                         backgroundBuilder: (context, states, child) =>
                             child ?? const SizedBox.shrink(),
                       ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Flexible(child: TextoStrider('Ver planos')),
-                      SizedBox(width: 8),
-                      Icon(Icons.arrow_forward_rounded, size: 15),
+                      Flexible(
+                        child: TextoStrider(
+                          _molduras ? 'Ver molduras' : 'Ver planos',
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Icon(Icons.arrow_forward_rounded, size: 15),
                     ],
                   ),
                 ),
+                if (onPlanos != null)
+                  TextButton(
+                    onPressed: onPlanos,
+                    style: TextButton.styleFrom(
+                      foregroundColor: corBotao,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    child: const TextoStrider('Ver planos PRO'),
+                  ),
               ],
             ),
           ),
-          const SizedBox(
-            width: 69,
-            height: 80,
+          SizedBox(
+            width: _molduras ? 50 : 69,
+            height: _molduras ? 58 : 80,
             child: DecoratedBox(
-              decoration: BoxDecoration(
+              decoration: const BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [Color(0x26FFDA87), Color(0x00FFDA87)],
                 ),
               ),
               child: Center(
-                child: CustomPaint(size: Size(49, 38), painter: _CoroaPro()),
+                child: CustomPaint(
+                  size: _molduras ? const Size(34, 27) : const Size(49, 38),
+                  painter: const _CoroaPro(),
+                ),
               ),
             ),
           ),

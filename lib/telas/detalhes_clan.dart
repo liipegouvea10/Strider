@@ -11,6 +11,8 @@ import '../servico_social.dart';
 import '../social/desafiar_corredor.dart';
 import '../ui/strider_ui.dart';
 import '../ui/lotacao_clan.dart';
+import '../ui/molduras_clan.dart';
+import '../ui/moldura_premium.dart';
 import '../ui/feedback_strider.dart';
 import 'tela_amigos.dart';
 import 'telas_social.dart';
@@ -44,7 +46,8 @@ class _DetalhesClanState extends State<DetalhesClan> {
   late final AppLifecycleListener _cicloChat;
   String get _chaveLeitura => 'strider.clan_chat_read.${rede.owner}.$id';
   Timer? debounce;
-  Timer? storyClock;
+  Timer? storyClock, _avisoMoldura;
+  EstiloMoldura? _molduraConquistada;
   StreamSubscription<void>? events;
   String get id => widget.clan['id'] as String;
   bool get joined => widget.clan['joined'] == true;
@@ -74,6 +77,7 @@ class _DetalhesClanState extends State<DetalhesClan> {
     events?.cancel();
     debounce?.cancel();
     storyClock?.cancel();
+    _avisoMoldura?.cancel();
     _cicloChat.dispose();
     super.dispose();
   }
@@ -104,6 +108,7 @@ class _DetalhesClanState extends State<DetalhesClan> {
           ? await rede.pagina('strider_clan_center', {'p_clan': id})
           : <String, dynamic>{};
       if (mounted && version == generation && rede.owner == account) {
+        _avisarConquistaMoldura(s['frame_km']);
         setState(() {
           widget.clan.addAll(c);
           ranking = r;
@@ -121,6 +126,47 @@ class _DetalhesClanState extends State<DetalhesClan> {
       }
     } finally {
       if (mounted && version == generation) setState(() => loading = false);
+    }
+  }
+
+  void _avisarConquistaMoldura(Object? total) {
+    final anterior = stats['frame_km'];
+    if (anterior is! num || total is! num) return;
+    final conquista = moldurasClan
+        .where((m) => anterior < m.km! && total >= m.km!)
+        .lastOrNull;
+    if (conquista == null) return;
+    _avisoMoldura?.cancel();
+    _molduraConquistada = conquista;
+    _avisoMoldura = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _molduraConquistada = null);
+    });
+  }
+
+  Future<void> _abrirMolduras(num km) async {
+    final podeEquipar = manager && checked;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => ColecaoMoldurasClan(
+        clan: widget.clan,
+        km: km,
+        onEquipar: podeEquipar ? _equiparMoldura : null,
+      ),
+    );
+  }
+
+  Future<void> _equiparMoldura(String? frameId) async {
+    await rede.chamar('strider_equip_clan_frame', {
+      'p_clan': id,
+      'p_frame': frameId,
+    });
+    if (mounted) {
+      // Ignore a snapshot that began before the write finished.
+      setState(() => widget.clan['equipped_clan_frame'] = frameId);
+      unawaited(load());
     }
   }
 
@@ -756,22 +802,28 @@ class _DetalhesClanState extends State<DetalhesClan> {
                   PremiumCard(
                     child: Row(
                       children: [
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: const Color(0xFFBBBBBB)),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(3),
-                            child: StriderAvatar(
-                              avatar: c['photo_path'] == null
-                                  ? '⚡'
-                                  : 'photo:${c['photo_path']}',
+                        if (molduraEquipadaClan(c) != null)
+                          Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: AvatarClan(
+                              clan: c,
                               radius: 34,
-                              frame: StriderUI.primary,
+                              animada: true,
+                            ),
+                          )
+                        else
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: const Color(0xFFBBBBBB),
+                              ),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(3),
+                              child: AvatarClan(clan: c, radius: 34),
                             ),
                           ),
-                        ),
                         const SizedBox(width: 16),
                         Expanded(
                           child: Column(
@@ -831,6 +883,15 @@ class _DetalhesClanState extends State<DetalhesClan> {
                       ],
                     ),
                   ),
+                  if (stats['frame_km'] case final num km) ...[
+                    const SizedBox(height: 16),
+                    ProgressoMoldurasClan(
+                      clan: c,
+                      km: km,
+                      conquistada: _molduraConquistada,
+                      onAbrir: () => _abrirMolduras(km),
+                    ),
+                  ],
                   if (full) const AvisoClanLotado(),
                   if (!joined) ...[
                     const SizedBox(height: 12),

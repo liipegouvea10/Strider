@@ -32,6 +32,7 @@ class _TelaSalvarAtividadeState extends State<TelaSalvarAtividade> {
   final titulo = TextEditingController(text: 'Minha conquista de hoje');
   String visibilidade = 'public';
   bool busy = false;
+  bool compartilharMapa = false;
   String? erro;
   bool committed = false;
   Future<void> apagar(String path) async {
@@ -127,6 +128,7 @@ class _TelaSalvarAtividadeState extends State<TelaSalvarAtividade> {
         'effort': 'Moderado',
         'visibility': visibilidade,
         'muted': visibilidade == 'private',
+        if (compartilharMapa && visibilidade != 'private') 'share_map': true,
         'media': midias,
       });
     } catch (e) {
@@ -200,7 +202,7 @@ class _TelaSalvarAtividadeState extends State<TelaSalvarAtividade> {
       appBar: AppBar(
         title: const TextoStrider('Salvar atividade'),
         leading: IconButton(
-          tooltip: 'Retomar corrida',
+          tooltip: mensagemStrider(context, 'Voltar para a corrida'),
           onPressed: busy ? null : () => Navigator.pop(context, false),
           icon: const Icon(Icons.arrow_back),
         ),
@@ -292,6 +294,19 @@ class _TelaSalvarAtividadeState extends State<TelaSalvarAtividade> {
                   : const Center(child: TextoStrider('Percurso indisponível')),
             ),
           ),
+          if (visibilidade != 'private' && widget.rota.length >= 4)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: compartilharMapa,
+              onChanged: busy
+                  ? null
+                  : (v) => setState(() => compartilharMapa = v ?? false),
+              title: const TextoStrider('Mostrar o mapa da corrida no Feed'),
+              subtitle: const TextoStrider(
+                'Inclui o mapa das ruas e o percurso GPS. O início e o fim da rota ficam ocultos.',
+              ),
+              controlAffinity: ListTileControlAffinity.leading,
+            ),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -311,7 +326,10 @@ class _TelaSalvarAtividadeState extends State<TelaSalvarAtividade> {
                 enabled: !busy,
                 tooltip: 'Visibilidade da atividade',
                 initialValue: visibilidade,
-                onSelected: (v) => setState(() => visibilidade = v),
+                onSelected: (v) => setState(() {
+                  visibilidade = v;
+                  if (v == 'private') compartilharMapa = false;
+                }),
                 itemBuilder: (_) => const [
                   PopupMenuItem(
                     value: 'private',

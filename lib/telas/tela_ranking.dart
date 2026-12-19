@@ -1,5 +1,7 @@
 import 'package:strider/l10n/texto_strider.dart';
 import 'tela_amigos.dart';
+import 'telas_social.dart' show TelaClan;
+import '../ui/molduras_clan.dart';
 import '../servico_feed.dart';
 import 'package:flutter/material.dart';
 import '../servico_competicao.dart';
@@ -18,8 +20,10 @@ class TelaRanking extends StatefulWidget {
 class _TelaRankingState extends State<TelaRanking> {
   late final _service = widget.service ?? ServicoCompeticao();
   String _scope = 'global', _period = 'month', _metric = 'distance';
-  String? _clan, _error;
-  bool _loading = false;
+  String? _error, _moreError;
+  bool _loading = false, _loadingMore = false;
+  int? _nextOffset;
+  bool get _isClanRanking => _scope == 'clan';
   int _version = 0;
   Map<String, dynamic>? _data;
   @override
@@ -30,21 +34,31 @@ class _TelaRankingState extends State<TelaRanking> {
 
   Future<void> _load() async {
     final version = ++_version;
+    final isClanRanking = _isClanRanking;
     setState(() {
       _loading = true;
-      _error = null;
+      _loadingMore = false;
+      _error = _moreError = null;
+      _nextOffset = null;
     });
     try {
-      final page = await _service.ler('strider_ranking', {
-        'p_scope': _scope,
-        'p_period': _period,
-        'p_metric': _metric,
-        'p_clan': _clan,
-      });
+      final page = isClanRanking
+          ? await _service.ler('strider_clans_ranking', {
+              'p_period': _period,
+              'p_metric': _metric,
+              'p_offset': 0,
+            })
+          : await _service.ler('strider_ranking', {
+              'p_scope': _scope,
+              'p_period': _period,
+              'p_metric': _metric,
+            });
       if (mounted && version == _version) {
         setState(() {
           _data = page;
-          _clan = page['clan_id'] as String?;
+          _nextOffset = isClanRanking
+              ? (page['next_offset'] as num?)?.toInt()
+              : null;
         });
       }
     } catch (e) {
@@ -56,9 +70,47 @@ class _TelaRankingState extends State<TelaRanking> {
     }
   }
 
+  Future<void> _loadMoreClans() async {
+    final offset = _nextOffset;
+    if (!_isClanRanking || offset == null || _loading || _loadingMore) return;
+    final version = _version;
+    setState(() {
+      _loadingMore = true;
+      _moreError = null;
+    });
+    try {
+      final page = await _service.ler('strider_clans_ranking', {
+        'p_period': _period,
+        'p_metric': _metric,
+        'p_offset': offset,
+      });
+      if (!mounted || version != _version) return;
+      final atuais = (_data?['items'] as List? ?? []).cast<Map>();
+      final ids = atuais.map((c) => c['id']).toSet();
+      setState(() {
+        _data = {
+          'items': [
+            ...atuais,
+            for (final c in (page['items'] as List? ?? []).cast<Map>())
+              if (ids.add(c['id'])) c,
+          ],
+        };
+        _nextOffset = (page['next_offset'] as num?)?.toInt();
+      });
+    } catch (e) {
+      if (mounted && version == _version) {
+        setState(() => _moreError = ServicoSocial.erro(e));
+      }
+    } finally {
+      if (mounted && version == _version) {
+        setState(() => _loadingMore = false);
+      }
+    }
+  }
+
   static const scopes = {
     'following': 'Seguindo',
-    'clan': 'Clã',
+    'clan': 'Clãs',
     'global': 'Global',
     'pro': 'Exclusivo PRO',
   };
@@ -169,8 +221,8 @@ class _TelaRankingState extends State<TelaRanking> {
         ? MaterialLocalizations.of(context).formatMonthYear(agoraEmBrasilia)
         : null;
     final items = (_data?['items'] as List? ?? []).cast<Map>();
-    final me = _data?['me'] as Map?;
-    final clans = (_data?['clans'] as List? ?? []).cast<Map>();
+    final me = _isClanRanking ? null : _data?['me'] as Map?;
+    final canLoadMore = _isClanRanking && _nextOffset != null;
     return DefaultTabController(
       length: scopes.length,
       initialIndex: scopes.keys.toList().indexOf(_scope),
@@ -243,34 +295,6 @@ class _TelaRankingState extends State<TelaRanking> {
                 ],
               ),
             ),
-            if (_scope == 'clan' && clans.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 8,
-                ),
-                child: DropdownButtonFormField<String>(
-                  key: ValueKey(_clan),
-                  initialValue: _clan,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Seu clã'),
-                  items: clans
-                      .map(
-                        (c) => DropdownMenuItem(
-                          value: c['id'] as String,
-                          child: Text(
-                            c['name'] as String,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (v) {
-                    setState(() => _clan = v);
-                    _load();
-                  },
-                ),
-              ),
             if (_loading) const LinearProgressIndicator(),
             if (_error != null)
               TextButton(
@@ -281,19 +305,23 @@ class _TelaRankingState extends State<TelaRanking> {
               child: RefreshIndicator(
                 onRefresh: _load,
                 child: ListView.builder(
+                  key: ValueKey((_scope, _period, _metric)),
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(18, 12, 18, 56),
                   itemCount: _loading || _error != null
                       ? 0
                       : items.isEmpty
                       ? 1
-                      : items.length + 1,
+                      : items.length + (canLoadMore ? 2 : 1),
                   itemBuilder: (context, index) {
                     if (items.isEmpty) {
                       return PremiumCard(
                         child: Text(
-                          _scope == 'clan' && clans.isEmpty
-                              ? 'Entre em um clã para disputar este ranking.'
+                          _isClanRanking
+                              ? mensagemStrider(
+                                  context,
+                                  'Ainda não há clãs no ranking.',
+                                )
                               : _scope == 'pro'
                               ? 'Os atletas com assinatura PRO ativa aparecem aqui após registrar corridas.'
                               : 'Ainda não há corridas neste período. Seja o primeiro!',
@@ -301,7 +329,22 @@ class _TelaRankingState extends State<TelaRanking> {
                         ),
                       );
                     }
-                    if (index == items.length) {
+                    if (index == items.length && canLoadMore) {
+                      return Column(
+                        children: [
+                          if (_moreError != null) Text(_moreError!),
+                          TextButton(
+                            onPressed: _loadingMore ? null : _loadMoreClans,
+                            child: TextoStrider(
+                              _loadingMore
+                                  ? 'Carregando…'
+                                  : 'Carregar mais clãs',
+                            ),
+                          ),
+                        ],
+                      );
+                    }
+                    if (index >= items.length) {
                       return const TextoStrider(
                         'Períodos no horário de Brasília. Apenas corridas sincronizadas.',
                         style: TextStyle(color: Colors.white38, fontSize: 10),
@@ -341,7 +384,8 @@ class _TelaRankingState extends State<TelaRanking> {
       _ => "${(p['km'] as num).toStringAsFixed(2)} km",
     };
     final nome = p['name'] as String;
-    final id = p['user_id'] as String?;
+    final id = p[_isClanRanking ? 'id' : 'user_id'] as String?;
+    final clan = _isClanRanking ? Map<String, dynamic>.from(p) : null;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -355,8 +399,9 @@ class _TelaRankingState extends State<TelaRanking> {
               : () => Navigator.push(
                   context,
                   MaterialPageRoute<void>(
-                    builder: (_) =>
-                        PerfilCorredor(id: id, service: ServicoFeed()),
+                    builder: (_) => clan == null
+                        ? PerfilCorredor(id: id, service: ServicoFeed())
+                        : TelaClan(clan: clan),
                   ),
                 ),
           child: Padding(
@@ -390,12 +435,19 @@ class _TelaRankingState extends State<TelaRanking> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                StriderAvatar(
-                  avatar: p['avatar'] as String? ?? '🏃',
-                  prestigio: (p['prestige'] as num?)?.toInt() ?? 0,
-                  frameId: p['frame'] as String?,
-                  radius: 18,
-                ),
+                if (clan != null)
+                  AvatarClan(
+                    clan: clan,
+                    radius: 18,
+                    cor: StriderUI.corMoldura(p['frame'] as String?),
+                  )
+                else
+                  StriderAvatar(
+                    avatar: p['avatar'] as String? ?? '🏃',
+                    prestigio: (p['prestige'] as num?)?.toInt() ?? 0,
+                    frameId: p['frame'] as String?,
+                    radius: 18,
+                  ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(

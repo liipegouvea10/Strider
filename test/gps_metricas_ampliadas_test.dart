@@ -1,13 +1,16 @@
+import 'dart:async';
 import 'package:strider/planilhas/modelo_planilha.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:strider/mapa/mapa_corrida_mapbox.dart';
 import 'package:strider/telas/tela_gps.dart';
+import 'package:strider/telas/tela_salvar_atividade.dart';
 import 'package:strider/modelos/parciais_corrida.dart';
 import 'package:strider/servico_armazenamento.dart';
 import 'package:strider/ui/metricas_corrida.dart';
@@ -59,6 +62,15 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
 
+    final plataformaOriginal = GeolocatorPlatform.instance;
+    final rastreamento = _GpsSimulado();
+    addTearDown(() async {
+      GeolocatorPlatform.instance = plataformaOriginal;
+      for (final stream in rastreamento.streams) {
+        if (!stream.isClosed) await stream.close();
+      }
+    });
+
     final app = MaterialApp(
       theme: StriderUI.theme,
       builder: (context, child) => MediaQuery.withClampedTextScaling(
@@ -82,6 +94,15 @@ void main() {
     );
     final alturaComMapa = tester.getSize(painel).height;
     expect(mapa, findsOneWidget);
+    expect(find.text('KCAL QUEIMADAS'), findsNothing);
+    expect(
+      tester.getBottomLeft(mapa).dy,
+      lessThanOrEqualTo(tester.getTopLeft(painel).dy),
+    );
+    expect(
+      tester.getBottomLeft(painel).dy,
+      lessThan(tester.getTopLeft(find.text('INICIAR CORRIDA')).dy),
+    );
     await tester.tap(find.byTooltip('Ampliar métricas'));
     await tester.pumpAndSettle();
 
@@ -149,15 +170,109 @@ void main() {
     expect(mapa, findsNothing);
     expect(find.text('2.00'), findsOneWidget);
     expect(find.text('12:00'), findsOneWidget);
-    expect(find.byIcon(Icons.play_arrow).hitTestable(), findsOneWidget);
-    expect(find.byIcon(Icons.stop).hitTestable(), findsOneWidget);
+    expect(find.text('Corrida pausada'), findsOneWidget);
+    expect(find.text('Retomar').hitTestable(), findsOneWidget);
+    expect(find.text('Encerrar').hitTestable(), findsOneWidget);
+    expect(
+      find.ancestor(
+        of: find.text('Encerrar'),
+        matching: find.byType(OutlinedButton),
+      ),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byTooltip('Mostrar mapa'));
     await tester.pumpAndSettle();
     expect(tester.widget<MapaCorridaMapbox>(mapa).rota, hasLength(2));
     expect(find.text('2.00'), findsOneWidget);
     expect(find.text('12:00'), findsOneWidget);
+    await tester.tap(find.text('Encerrar'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TelaSalvarAtividade), findsOneWidget);
+    await tester.tap(find.byTooltip('Voltar para a corrida'));
+    await tester.pumpAndSettle();
+    expect(find.text('Corrida pausada'), findsOneWidget);
+    expect(find.text('12:00'), findsOneWidget);
+
+    GeolocatorPlatform.instance = rastreamento;
+    await tester.tap(find.text('Retomar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pausar').hitTestable(), findsOneWidget);
+    expect(find.text('Encerrar'), findsNothing);
+    expect(find.text('Retomar'), findsNothing);
+    expect(rastreamento.streams, hasLength(1));
+    await tester.runAsync(() async {
+      rastreamento.streams.single.addError(StateError('GPS indisponível'));
+      await ServicoArmazenamento.carregarTreinoEmAndamento('visitante');
+    });
+    await tester.pumpAndSettle();
+    final aviso = find.textContaining('Sinal GPS interrompido');
+    expect(aviso, findsOneWidget);
+    expect(
+      tester.getBottomLeft(aviso).dy,
+      lessThan(tester.getTopLeft(mapa).dy),
+    );
+    expect(find.text('Retomar').hitTestable(), findsOneWidget);
+    expect(find.text('Encerrar').hitTestable(), findsOneWidget);
+
+    rastreamento.ligado = false;
+    await tester.tap(find.text('Retomar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Corrida pausada'), findsOneWidget);
+    expect(rastreamento.streams, hasLength(1));
+
+    rastreamento.ligado = true;
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Retomar'));
+      await ServicoArmazenamento.carregarTreinoEmAndamento('visitante');
+    });
+    await tester.pumpAndSettle();
+    expect(rastreamento.streams, hasLength(2));
+    expect(find.text('Pausar').hitTestable(), findsOneWidget);
+    expect(aviso, findsNothing);
+
+    await tester.runAsync(() async {
+      await rastreamento.streams.last.close();
+      await ServicoArmazenamento.carregarTreinoEmAndamento('visitante');
+    });
+    await tester.pumpAndSettle();
+    expect(aviso, findsOneWidget);
+    expect(find.text('Corrida pausada'), findsOneWidget);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Retomar'));
+      await ServicoArmazenamento.carregarTreinoEmAndamento('visitante');
+    });
+    await tester.pumpAndSettle();
+    expect(rastreamento.streams, hasLength(3));
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Pausar'));
+      await ServicoArmazenamento.carregarTreinoEmAndamento('visitante');
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Corrida pausada'), findsOneWidget);
+    expect(find.text('Retomar').hitTestable(), findsOneWidget);
+    expect(find.text('Encerrar').hitTestable(), findsOneWidget);
+    expect(find.text('Pausar'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+}
+
+class _GpsSimulado extends GeolocatorPlatform {
+  final streams = <StreamController<Position>>[];
+  bool ligado = true;
+
+  @override
+  Future<bool> isLocationServiceEnabled() async => ligado;
+
+  @override
+  Future<LocationPermission> checkPermission() async =>
+      LocationPermission.whileInUse;
+
+  @override
+  Stream<Position> getPositionStream({LocationSettings? locationSettings}) {
+    final controller = StreamController<Position>.broadcast();
+    streams.add(controller);
+    return controller.stream;
+  }
 }

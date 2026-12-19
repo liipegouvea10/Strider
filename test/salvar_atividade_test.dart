@@ -134,7 +134,7 @@ void main() {
     await tester.tap(find.text('Abrir'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    await tester.tap(find.byTooltip('Retomar corrida'));
+    await tester.tap(find.byTooltip('Voltar para a corrida'));
     await tester.pumpAndSettle();
     expect(calls, 0);
     expect(find.text('Abrir'), findsOneWidget);

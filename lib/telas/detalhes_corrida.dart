@@ -123,7 +123,59 @@ class DetalhesCorrida extends StatelessWidget {
           ),
     ];
     final temPercurso = rota.isNotEmpty || tracado.isNotEmpty;
+    final somentePercurso = arquivos.isEmpty && temPercurso;
+    final abrirNoMapa =
+        somentePercurso && paginaInicial < 0 && mapaComReproducao;
+    final mapaAvulso = somentePercurso
+        ? PremiumCard(
+            padding: EdgeInsets.zero,
+            accent: const Color(0xFF696969),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!mapaComReproducao)
+                    const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: _Legenda('TRAÇADO APROXIMADO'),
+                    ),
+                  if (mapaComReproducao)
+                    MapaCorridaMapbox(
+                      posicao: rota.first,
+                      rota: rota,
+                      preview: true,
+                      inclinacaoPrevia: mapaEmPerspectiva ? 45 : 0,
+                      tituloReproducao: 'PERCURSO · MAPBOX',
+                      fallbackPrevia: mapaEmPerspectiva && tracado.length >= 2
+                          ? MiniRotaFeed(points: tracado)
+                          : null,
+                    )
+                  else if (rota.isNotEmpty &&
+                      (!mapaEmPerspectiva ||
+                          ConfiguracaoMapbox.configurado ||
+                          tracado.length < 2))
+                    SizedBox(
+                      height: 200,
+                      child: MapaCorridaMapbox(
+                        posicao: rota.first,
+                        rota: rota,
+                        preview: true,
+                        inclinacaoPrevia: mapaEmPerspectiva ? 45 : 0,
+                        fallbackPrevia: mapaEmPerspectiva && tracado.length >= 2
+                            ? MiniRotaFeed(points: tracado)
+                            : null,
+                      ),
+                    )
+                  else
+                    MiniRotaFeed(points: tracado, showLabel: false),
+                ],
+              ),
+            ),
+          )
+        : null;
     final detalhes = <Widget>[
+      if (abrirNoMapa) ...[mapaAvulso!, const SizedBox(height: 18)],
       if (r['name'] case final String nome when nome.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
@@ -207,54 +259,9 @@ class DetalhesCorrida extends StatelessWidget {
           onExibidas: onConquistasExibidas,
         ),
       if (conquistas.isNotEmpty) DestaquesConquistas(items: conquistas),
-      if (arquivos.isEmpty && temPercurso) ...[
+      if (somentePercurso && !abrirNoMapa) ...[
         const SizedBox(height: 16),
-        PremiumCard(
-          padding: EdgeInsets.zero,
-          accent: const Color(0xFF696969),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (!mapaComReproducao)
-                  const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: _Legenda('TRAÇADO APROXIMADO'),
-                  ),
-                if (mapaComReproducao)
-                  MapaCorridaMapbox(
-                    posicao: rota.first,
-                    rota: rota,
-                    preview: true,
-                    inclinacaoPrevia: mapaEmPerspectiva ? 45 : 0,
-                    tituloReproducao: 'PERCURSO · MAPBOX',
-                    fallbackPrevia: mapaEmPerspectiva && tracado.length >= 2
-                        ? MiniRotaFeed(points: tracado)
-                        : null,
-                  )
-                else if (rota.isNotEmpty &&
-                    (!mapaEmPerspectiva ||
-                        ConfiguracaoMapbox.configurado ||
-                        tracado.length < 2))
-                  SizedBox(
-                    height: 200,
-                    child: MapaCorridaMapbox(
-                      posicao: rota.first,
-                      rota: rota,
-                      preview: true,
-                      inclinacaoPrevia: mapaEmPerspectiva ? 45 : 0,
-                      fallbackPrevia: mapaEmPerspectiva && tracado.length >= 2
-                          ? MiniRotaFeed(points: tracado)
-                          : null,
-                    ),
-                  )
-                else
-                  MiniRotaFeed(points: tracado, showLabel: false),
-              ],
-            ),
-          ),
-        ),
+        mapaAvulso!,
       ] else if (!temPercurso && mapaEmPerspectiva) ...[
         const SizedBox(height: 16),
         const TextoStrider(
@@ -391,7 +398,7 @@ class DetalhesCorrida extends StatelessWidget {
         actions: [
           if (onPublicar != null)
             IconButton(
-              tooltip: 'Publicar no Feed',
+              tooltip: mensagemStrider(context, 'Publicação no Feed'),
               onPressed: onPublicar,
               icon: const Icon(Icons.post_add),
             ),

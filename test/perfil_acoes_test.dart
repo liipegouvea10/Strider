@@ -6,11 +6,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strider/ui/acoes_perfil_corredor.dart';
 import 'package:strider/ui/strider_ui.dart';
+import 'package:strider/social/grupos_perfil.dart';
+import 'package:strider/telas/telas_social.dart';
 import 'package:strider/telas/historico_duelos.dart';
 import 'package:strider/telas/tela_amigos.dart';
 import 'package:strider/telas/tela_estante_trofeus.dart';
 import 'package:strider/ui/atalho_perfil_quadrado.dart';
 import 'feed_amigos_test.dart' show FakeFeed;
+import 'clans_publicos_clock_test.dart' show GrupoFake;
 
 class PerfilFake extends FakeFeed {
   String? historyUser;
@@ -113,6 +116,90 @@ void main() {
       },
     );
   }
+  testWidgets('Atividades e Clã animam a seleção antes de abrir', (t) async {
+    final grupos = GrupoFake();
+    addTearDown(grupos.events.close);
+    t.binding.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures();
+    addTearDown(
+      t.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+    );
+
+    await t.pumpWidget(
+      MaterialApp(
+        theme: StriderUI.theme,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Column(
+              children: [
+                AbasPerfil3D(
+                  selecionada: 'Progresso',
+                  visualPerfil: true,
+                  onSelecionar: (_) {},
+                  onAbrirAtividades: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          const Scaffold(body: Text('Histórico de atividades')),
+                    ),
+                  ),
+                ),
+                GruposPerfil(
+                  user: 'me',
+                  service: grupos,
+                  compacto: true,
+                  visualPerfil: true,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+
+    Finder botao(String titulo) => find.ancestor(
+      of: find.text(titulo),
+      matching: find.byType(BotaoRelevo),
+    );
+
+    Color? fundo(Finder alvo) {
+      final superficie = find
+          .descendant(of: alvo, matching: find.byType(Container))
+          .first;
+      return (t.widget<Container>(superficie).decoration as BoxDecoration)
+          .color;
+    }
+
+    final progresso = botao('Progresso');
+    final destinos = [
+      ('Atividades', find.text('Histórico de atividades')),
+      ('Clã', find.byType(TelaClan)),
+    ];
+    for (final (titulo, destino) in destinos) {
+      final alvo = botao(titulo);
+      expect(t.widget<BotaoRelevo>(alvo).ativo, isFalse);
+      final inicial = fundo(alvo);
+      await t.tap(find.text(titulo));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 80));
+
+      expect(destino, findsNothing);
+      expect(t.widget<BotaoRelevo>(alvo).ativo, isTrue);
+      expect(fundo(alvo), isNot(inicial));
+      expect(fundo(alvo), isNot(StriderUI.selectedSurface));
+      if (titulo == 'Atividades') {
+        expect(t.widget<BotaoRelevo>(progresso).ativo, isFalse);
+      }
+
+      await t.pumpAndSettle();
+      expect(destino, findsOneWidget);
+      Navigator.of(t.element(destino)).pop();
+      await t.pumpAndSettle();
+      expect(t.widget<BotaoRelevo>(alvo).ativo, isFalse);
+      expect(t.widget<BotaoRelevo>(progresso).ativo, isTrue);
+    }
+  });
+
   testWidgets(
     'public profile preserves content, follow state and duel invitation flow',
     (t) async {

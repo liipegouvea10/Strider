@@ -12,6 +12,7 @@ import 'package:strider/servico_feed.dart';
 import 'package:strider/telas/tela_amigos.dart';
 import 'package:strider/telas/tela_feed.dart';
 import 'package:strider/ui/card_corrida.dart';
+import 'package:strider/ui/mapa_publicacao_feed.dart';
 import 'package:strider/ui/strider_ui.dart';
 
 Map<String, dynamic> post({String name = 'Corredora da comunidade'}) => {
@@ -245,6 +246,48 @@ void main() {
       expect(find.text('3 curtidas'), findsOneWidget);
     },
   );
+
+  testWidgets('mapa ocupa a largura do post sem foto e abre o percurso', (
+    tester,
+  ) async {
+    final dados = post()
+      ..['feed_map'] = [
+        {'lat': -22.91, 'lng': -43.17},
+        {'lat': -22.90, 'lng': -43.18},
+      ];
+    int? pagina;
+    Future<void> mostrar() => tester.pumpWidget(
+      MaterialApp(
+        theme: StriderUI.theme,
+        home: Scaffold(
+          body: SizedBox(
+            width: 380,
+            child: SingleChildScrollView(
+              child: CardCorrida(
+                post: dados,
+                resumoNoFeed: true,
+                onAbrirAnexo: (i) => pagina = i,
+                onCurtir: (_) async => {},
+                onComentarios: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await mostrar();
+    final mapa = find.byType(MapaPublicacaoFeed);
+    expect(mapa, findsOneWidget);
+    expect(tester.getSize(mapa).width, greaterThan(330));
+    await tester.tap(mapa);
+    expect(pagina, -1);
+
+    dados.remove('feed_map');
+    await mostrar();
+    expect(mapa, findsNothing);
+    expect(find.byType(MiniRotaFeed), findsNothing);
+  });
 
   testWidgets('feed muda filtro e abre comentários com envio funcional', (
     tester,

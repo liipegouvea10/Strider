@@ -1,6 +1,7 @@
 import '../ui/cores_strider.dart';
 import 'package:strider/l10n/texto_strider.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 import '../servico_assinatura.dart';
@@ -26,6 +27,8 @@ class _TelaPlanosState extends State<TelaPlanos> with WidgetsBindingObserver {
   late final _gateway = widget.gateway ?? GatewayRevenueCat.instance;
   late final _service = widget.service ?? ServicoCompeticao();
   PlanoStrider _plan = const PlanoStrider();
+  SituacaoAssinatura? _situacao;
+  int _consulta = 0;
   List<ProdutoAssinatura> _produtos = [];
   bool _busy = false;
   bool _planoConsultado = false;
@@ -49,26 +52,37 @@ class _TelaPlanosState extends State<TelaPlanos> with WidgetsBindingObserver {
   }
 
   Future<void> _load() async {
+    final consulta = ++_consulta;
     try {
       final plan = await _service.plano();
-      if (mounted) {
-        setState(() {
-          _plan = plan;
-          _planoConsultado = true;
-        });
-      }
+      if (!mounted || consulta != _consulta) return;
+      setState(() {
+        _plan = plan;
+        _planoConsultado = true;
+        _situacao = null;
+      });
     } catch (_) {
-      /* Nunca concede PRO a partir do cache de compras. */
+      // O servidor continua sendo a fonte do plano ativo.
     }
     try {
       final products = await _gateway.produtos();
-      if (mounted) setState(() => _produtos = products);
+      if (!mounted || consulta != _consulta) return;
+      setState(() => _produtos = products);
     } catch (_) {
-      if (mounted) {
-        setState(
-          () => _message =
-              'Não foi possível consultar os planos na loja. Tente novamente.',
-        );
+      if (!mounted || consulta != _consulta) return;
+      setState(
+        () => _message =
+            'Não foi possível consultar os planos na loja. Tente novamente.',
+      );
+    }
+    if (_plan.pro) {
+      try {
+        final situacao = await _gateway.situacao(_plan.id);
+        if (mounted && consulta == _consulta) {
+          setState(() => _situacao = situacao);
+        }
+      } catch (_) {
+        // O acesso confirmado permanece visível se a loja não responder.
       }
     }
   }
@@ -96,13 +110,17 @@ class _TelaPlanosState extends State<TelaPlanos> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _checkout(String id) async {
+  Future<void> _checkout(String id, {bool upgrade = false}) async {
     if (_busy) return;
     await Navigator.push(
       context,
       MaterialPageRoute<void>(
-        builder: (_) =>
-            TelaCheckout(plan: id, gateway: _gateway, service: _service),
+        builder: (_) => TelaCheckout(
+          plan: id,
+          gateway: _gateway,
+          service: _service,
+          upgrade: upgrade,
+        ),
       ),
     );
     if (mounted) await _load();
@@ -112,6 +130,18 @@ class _TelaPlanosState extends State<TelaPlanos> with WidgetsBindingObserver {
     final matching = _produtos.where((p) => p.plano == id);
     final product = matching.isEmpty ? null : matching.first;
     final temPlanilhas = id == 'pro2';
+    final atual = _plan.id == id;
+    final upgrade =
+        _plan.id == 'pro1' &&
+        id == 'pro2' &&
+        _situacao?.podeMudarParaPro2 == true;
+    final renovacaoDesativada = atual && _situacao?.renovacaoDesativada == true;
+    final venceEm = renovacaoDesativada ? _situacao?.venceEm : null;
+    final rotuloAtivo = venceEm == null
+        ? mensagemStrider(context, 'Plano ativo')
+        : mensagemStrider(context, 'Ativo até {date}', {
+            'date': DateFormat('dd/MM/yyyy').format(venceEm.toLocal()),
+          });
     final benefits = [
       id == 'pro1'
           ? '3 duelos aceitos por semana'
@@ -123,7 +153,8 @@ class _TelaPlanosState extends State<TelaPlanos> with WidgetsBindingObserver {
     return SizedBox(
       width: double.infinity,
       child: PremiumCard(
-        accent: temPlanilhas ? verdeStrider : StriderUI.divider,
+        accent: atual || temPlanilhas ? verdeStrider : StriderUI.divider,
+        borderColor: atual ? verdeStrider : null,
         padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -144,6 +175,38 @@ class _TelaPlanosState extends State<TelaPlanos> with WidgetsBindingObserver {
                 ),
               ],
             ),
+            if (atual) ...[
+              const SizedBox(height: 10),
+              BadgeRelevo(
+                color: verdeStrider,
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  children: [
+                    const Icon(
+                      Icons.check_circle,
+                      size: 16,
+                      color: verdeStrider,
+                    ),
+                    Text(
+                      rotuloAtivo,
+                      style: const TextStyle(
+                        color: verdeStrider,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (renovacaoDesativada)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: TextoStrider(
+                    'Renovação desativada',
+                    style: TextStyle(color: Colors.white70),
+                  ),
+                ),
+            ],
             const SizedBox(height: 12),
             Text(
               product?.preco ?? precoReferencia(id),
@@ -189,34 +252,27 @@ class _TelaPlanosState extends State<TelaPlanos> with WidgetsBindingObserver {
                 ),
               ),
             ),
-            const SizedBox(height: 6),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                style: temPlanilhas
-                    ? FilledButton.styleFrom(
-                        backgroundColor: verdeStrider,
-                        foregroundColor: Colors.black,
-                      )
-                    : null,
-                onPressed: _busy
-                    ? null
-                    : () => _plan.pro
-                          ? _acao(
-                              _gateway.gerenciar,
-                              'Consulte sua assinatura na loja.',
-                            )
-                          : _checkout(id),
-                child: Text(
-                  _plan.id == id
-                      ? 'PLANO ATUAL'
-                      : _plan.pro
-                      ? 'GERENCIAR'
-                      : 'ASSINAR',
-                  style: const TextStyle(fontSize: 11),
+            if (!_plan.pro || upgrade) ...[
+              const SizedBox(height: 6),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  style: temPlanilhas
+                      ? FilledButton.styleFrom(
+                          backgroundColor: verdeStrider,
+                          foregroundColor: Colors.black,
+                        )
+                      : null,
+                  onPressed: _busy
+                      ? null
+                      : () => _checkout(id, upgrade: upgrade),
+                  child: TextoStrider(
+                    upgrade ? 'Mudar para PRO 2' : 'ASSINAR',
+                    style: const TextStyle(fontSize: 11),
+                  ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -313,8 +369,10 @@ class TelaCheckout extends StatefulWidget {
     required this.plan,
     this.gateway,
     this.service,
+    this.upgrade = false,
   });
   final String plan;
+  final bool upgrade;
   final GatewayAssinatura? gateway;
   final ServicoCompeticao? service;
   @override
@@ -325,6 +383,7 @@ class _TelaCheckoutState extends State<TelaCheckout> {
   late final _gateway = widget.gateway ?? GatewayRevenueCat.instance;
   ProdutoAssinatura? _product;
   bool _busy = false;
+  bool _aguardandoCompra = false;
   String? _message;
   @override
   void initState() {
@@ -347,7 +406,7 @@ class _TelaCheckoutState extends State<TelaCheckout> {
   }
 
   Future<void> _comprar() async {
-    if (_busy) return;
+    if (_busy || _aguardandoCompra) return;
     setState(() {
       _busy = true;
       _message = null;
@@ -364,9 +423,13 @@ class _TelaCheckoutState extends State<TelaCheckout> {
           return;
         }
       }
-      final result = await _gateway.comprar(widget.plan);
+      final result = await _gateway.comprar(
+        widget.plan,
+        upgrade: widget.upgrade,
+      );
       if (!mounted) return;
       if (result == ResultadoCompra.cancelada) return;
+      if (widget.upgrade) setState(() => _aguardandoCompra = true);
       if (result == ResultadoCompra.pendente) {
         setState(
           () => _message =
@@ -383,7 +446,7 @@ class _TelaCheckoutState extends State<TelaCheckout> {
         final confirmed = await (widget.service ?? ServicoCompeticao()).plano();
         if (mounted) {
           setState(
-            () => _message = confirmed.pro
+            () => _message = confirmed.id == widget.plan
                 ? 'Plano confirmado: ${confirmed.nome}.'
                 : 'A loja registrou sua compra. Aguardando confirmação dos benefícios; use Atualizar status em Planos.',
           );
@@ -410,7 +473,11 @@ class _TelaCheckoutState extends State<TelaCheckout> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const TextoStrider('Assinatura na loja')),
+    appBar: AppBar(
+      title: TextoStrider(
+        widget.upgrade ? 'Mudar para PRO 2' : 'Assinatura na loja',
+      ),
+    ),
     body: ListView(
       padding: const EdgeInsets.all(22),
       children: [
@@ -444,9 +511,11 @@ class _TelaCheckoutState extends State<TelaCheckout> {
             style: TextStyle(fontSize: 12, color: Colors.white60),
           ),
         const SizedBox(height: 24),
-        const PremiumCard(
+        PremiumCard(
           child: TextoStrider(
-            'A confirmação e o pagamento acontecem no Google Play ou na App Store. As formas de pagamento disponíveis são definidas pela sua loja.',
+            widget.upgrade
+                ? 'A Google Play mostra a diferença proporcional antes de confirmar. O PRO 2 substitui o PRO 1 para o restante do período.'
+                : 'A confirmação e o pagamento acontecem no Google Play ou na App Store. As formas de pagamento disponíveis são definidas pela sua loja.',
           ),
         ),
         const SizedBox(height: 24),
@@ -463,8 +532,14 @@ class _TelaCheckoutState extends State<TelaCheckout> {
             ),
           ),
         FilledButton(
-          onPressed: _busy ? null : _comprar,
-          child: Text(_busy ? 'CONFIRMANDO…' : 'ASSINAR PELA LOJA'),
+          onPressed: _busy || _aguardandoCompra ? null : _comprar,
+          child: TextoStrider(
+            _busy
+                ? 'CONFIRMANDO…'
+                : widget.upgrade
+                ? 'MUDAR PELA GOOGLE PLAY'
+                : 'ASSINAR PELA LOJA',
+          ),
         ),
         const SizedBox(height: 24),
         const _CondicoesAssinatura(),

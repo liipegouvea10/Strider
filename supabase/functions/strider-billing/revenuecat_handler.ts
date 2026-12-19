@@ -17,15 +17,21 @@ const handled=new Set(['INITIAL_PURCHASE','RENEWAL','CANCELLATION','UNCANCELLATI
 export async function handler(req:Request):Promise<Response> {
   if(req.method==='OPTIONS') return new Response(null,{headers:cors});
   if(req.method!=='POST') return reply({error:'Method not allowed'},405);
-  const webhook=new URL(req.url).pathname.endsWith('/webhook');
+  const path = new URL(req.url).pathname;
+  const webhook = path.endsWith('/webhook');
+  const iosSandboxWebhook = path.endsWith('/ios-sandbox/webhook');
   let event:Json|undefined;
   if(webhook) {
-    const expected=Deno.env.get('REVENUECAT_WEBHOOK_AUTH')??'';
+    const expected = Deno.env.get(iosSandboxWebhook
+      ? 'REVENUECAT_IOS_SANDBOX_WEBHOOK_AUTH'
+      : 'REVENUECAT_WEBHOOK_AUTH') ?? '';
     if(expected.length<32) return reply({error:'Webhook is not configured'},503);
     if(!await authorized(req.headers.get('authorization')??'',expected)) return reply({error:'Invalid authorization'},401);
     const raw=await req.text();
     if(raw.length>65536) return reply({error:'Payload too large'},413);
-    const signing=Deno.env.get('REVENUECAT_WEBHOOK_SIGNING_SECRET');
+    const signing = Deno.env.get(iosSandboxWebhook
+      ? 'REVENUECAT_IOS_SANDBOX_WEBHOOK_SIGNING_SECRET'
+      : 'REVENUECAT_WEBHOOK_SIGNING_SECRET');
     if(signing && !await verifyHmac(raw,req.headers.get('x-revenuecat-webhook-signature')??'',signing)) return reply({error:'Invalid signature'},401);
     try {
       const parsed=JSON.parse(raw);
@@ -33,10 +39,22 @@ export async function handler(req:Request):Promise<Response> {
       if(parsed.api_version!=='1.0' || !event || typeof event.id!=='string' || !event.id.length || event.id.length>200 || typeof event.type!=='string') return reply({error:'Invalid event'},400);
       if(event.type==='TEST') return reply({received:true,test:true});
       if(!handled.has(event.type)) return reply({received:true,ignored:true});
-      const apps=JSON.parse(Deno.env.get('REVENUECAT_ALLOWED_APP_IDS')??'[]');
-      if(!Array.isArray(apps) || !apps.length) return reply({error:'App configuration missing'},503);
-      if(!apps.includes(event.app_id)) return reply({error:'Unexpected app'},400);
       if(event.type!=='TRANSFER' && !['PRODUCTION','SANDBOX'].includes(event.environment)) return reply({error:'Invalid environment'},400);
+      if (iosSandboxWebhook) {
+        const appId = Deno.env.get('REVENUECAT_IOS_SANDBOX_APP_ID');
+        if (!appId) return reply({error:'iOS sandbox app configuration missing'},503);
+        if (event.app_id !== appId) return reply({error:'Unexpected app'},400);
+        // RevenueCat may omit the environment for transfers. The account
+        // allowlist is still enforced before reconciling either identity.
+        const sandboxTransfer = event.type === 'TRANSFER' && event.environment == null;
+        if (event.environment !== 'SANDBOX' && !sandboxTransfer) {
+          return reply({error:'Invalid iOS sandbox environment'},400);
+        }
+      } else {
+        const apps = JSON.parse(Deno.env.get('REVENUECAT_ALLOWED_APP_IDS') ?? '[]');
+        if (!Array.isArray(apps) || !apps.length) return reply({error:'App configuration missing'},503);
+        if (!apps.includes(event.app_id)) return reply({error:'Unexpected app'},400);
+      }
     } catch { return reply({error:'Invalid event'},400); }
   }
   const admin=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -54,26 +72,34 @@ export async function handler(req:Request):Promise<Response> {
   }
   const {data:settings,error}=await admin.from('strider_rc_settings').select('enabled,allow_sandbox,testers_only').eq('id',true).single();
   if(error || !settings?.enabled) return reply({error:'Native billing is not configured'},503);
-  if(event?.environment==='SANDBOX' && !settings.allow_sandbox) return reply({received:true,ignored:true});
+  const sandboxEvent = iosSandboxWebhook || event?.environment === 'SANDBOX';
+  if (sandboxEvent && !settings.allow_sandbox) return reply({received:true,ignored:true});
   const apiKey=Deno.env.get('REVENUECAT_API_KEY');
   if(!apiKey) return reply({error:'RevenueCat is not configured'},503);
   let config:NativeConfig;
   try {
     config={pro1:Deno.env.get('REVENUECAT_PRO1_ENTITLEMENT')??'strider_pro1',pro2:Deno.env.get('REVENUECAT_PRO2_ENTITLEMENT')??'strider_pro2',
       pro3:Deno.env.get('REVENUECAT_LEGEND_ENTITLEMENT')??'strider_legend',
-      products:JSON.parse(Deno.env.get('REVENUECAT_PRODUCTS_JSON')??''),allowSandbox:settings.allow_sandbox===true};
+      products:JSON.parse(Deno.env.get('REVENUECAT_PRODUCTS_JSON')??''),allowSandbox:false,
+      sandboxAppleProducts: {
+        pro1: Deno.env.get('REVENUECAT_IOS_SANDBOX_PRO1_PRODUCT_ID'),
+        pro2: Deno.env.get('REVENUECAT_IOS_SANDBOX_PRO2_PRODUCT_ID'),
+      },
+    };
     if(config.pro1===config.pro2 || !config.products?.pro1 || !config.products?.pro2) throw new Error('Missing products');
   } catch { return reply({error:'Product configuration missing'},503); }
   const users=event ? eventUsers(event) : [user!];
   if(users.length>20) return reply({error:'Too many identities'},400);
   for(const id of users) {
-    if (settings.testers_only) {
+    let allowSandbox = false;
+    if (settings.testers_only || settings.allow_sandbox) {
       const tester = await admin.from('strider_billing_testers').select('user_id').eq('user_id',id).maybeSingle();
       if (tester.error) return reply({error:'Tester lookup unavailable'},503);
-      if (!tester.data) {
+      if (!tester.data && (settings.testers_only || sandboxEvent)) {
         if (!webhook) return reply({error:'Closed billing test'},403);
         continue;
       }
+      allowSandbox = settings.allow_sandbox === true && !!tester.data;
     }
     const lease=crypto.randomUUID(),eventId=event?.id??`refresh:${crypto.randomUUID()}`;
     let claimed=false;
@@ -87,9 +113,9 @@ export async function handler(req:Request):Promise<Response> {
         headers:{Authorization:`Bearer ${apiKey}`,Accept:'application/json'},signal:AbortSignal.timeout(10000)});
       if(!response.ok) throw new Error('Provider unavailable');
       const snapshot=await response.json();
-      const {access,snapshotMs}=resolveAccess(snapshot,config);
-      const framePack=permanentPurchase(snapshot,'strider_frame_pack','strider_frames_pack',config.allowSandbox);
-      const trainingPack=permanentPurchase(snapshot,'strider_training_pack','strider_training_pack',config.allowSandbox);
+      const {access,snapshotMs}=resolveAccess(snapshot,{...config,allowSandbox});
+      const framePack=permanentPurchase(snapshot,'strider_frame_pack','strider_frames_pack',allowSandbox);
+      const trainingPack=permanentPurchase(snapshot,'strider_training_pack','strider_training_pack',allowSandbox);
       const entitlement = access.plan==='basic' ? null : snapshot.subscriber.entitlements[config[access.plan]!];
       const subscription = entitlement ? snapshot.subscriber.subscriptions[entitlement.product_identifier] : null;
       const paidSubscription = !!subscription && !['trial','intro'].includes(String(subscription.period_type).toLowerCase());

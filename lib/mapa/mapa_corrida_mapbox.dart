@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart' as mb;
 
 import '../compartilhamento/cartao_atividade.dart' show TracadoAdesivo;
@@ -14,8 +15,25 @@ import 'percurso_reproduzivel.dart';
 
 const _fonteReproducao = 'strider-route-replay';
 const _camadaRota = 'strider-route-line';
+const _contornoRota = 'strider-route-outline';
+const _preferenciaMapa = 'strider_live_map_style';
 const _realceReproducao = corPercurso;
 const _quadroVazio = '{"type":"FeatureCollection","features":[]}';
+
+enum _EstiloMapa {
+  original('Mapa original', Icons.map_outlined, mb.MapboxStyles.STANDARD),
+  ruas('Ruas', Icons.signpost_outlined, 'mapbox://styles/mapbox/dark-v11'),
+  hibrido(
+    'Satélite híbrido',
+    Icons.satellite_alt_outlined,
+    mb.MapboxStyles.STANDARD_SATELLITE,
+  );
+
+  const _EstiloMapa(this.rotulo, this.icone, this.uri);
+  final String rotulo;
+  final IconData icone;
+  final String uri;
+}
 
 /// Map rendering only: Geolocator remains the source of recording and metrics.
 class MapaCorridaMapbox extends StatefulWidget {
@@ -27,14 +45,17 @@ class MapaCorridaMapbox extends StatefulWidget {
     this.inclinacaoPrevia = 0,
     this.fallbackPrevia,
     this.ornamentsAtBottom = false,
+    this.gpsInterrompido = false,
     this.tituloReproducao,
     this.preencherAltura = false,
+    this.posicaoConfirmada = true,
   });
-  final bool preview, preencherAltura;
+  final bool preview, preencherAltura, posicaoConfirmada;
   final double inclinacaoPrevia;
   final Widget? fallbackPrevia;
   final String? tituloReproducao;
   final bool ornamentsAtBottom;
+  final bool gpsInterrompido;
   final LatLng posicao;
   final List<LatLng> rota;
   @override
@@ -96,6 +117,19 @@ Map<String, dynamic> _pontoMapbox(
 class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
     with WidgetsBindingObserver {
   mb.MapboxMap? _map;
+  final _gestos = <StreamSubscription<mb.MapContentGestureContext>>[];
+  late mb.CameraViewportState _viewport;
+  _EstiloMapa _estilo = _EstiloMapa.original;
+  late bool _inclinada;
+  bool _seguirPosicao = true;
+  bool _preservarCamera = false;
+  bool _mudandoVista = false;
+  bool get _aoVivo => widget.ornamentsAtBottom && !widget.preview;
+  bool get _exibirControles => _aoVivo || widget.tituloReproducao != null;
+  double get _pitch => _inclinada ? 45 : 0;
+  bool get _contornarRota => _estilo == _EstiloMapa.hibrido;
+  bool get _temPosicao => widget.posicaoConfirmada || widget.rota.isNotEmpty;
+
   bool _ready = false, _updating = false, _dirty = false;
   bool _configurandoEstilo = false;
   bool _mapaCarregado = false, _falhaNosBlocos = false;
@@ -115,13 +149,19 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
   @override
   void initState() {
     super.initState();
-    if (ConfiguracaoMapbox.configurado) _aguardarMapa();
+    _inclinada = !widget.preview || widget.inclinacaoPrevia > 0;
+    _viewport = _cameraInicial();
+    if (ConfiguracaoMapbox.configurado) {
+      _aguardarMapa();
+      if (_aoVivo) unawaited(_restaurarVista());
+    }
     WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void dispose() {
     _tempoDeCarregamento?.cancel();
+    _cancelarGestos();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -136,6 +176,133 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
     if (state != AppLifecycleState.resumed && _reproduzindo) {
       _interromperReproducao = true;
     }
+  }
+
+  mb.CameraViewportState _cameraInicial() =>
+      mb.CameraViewportState(center: _center, zoom: 16.5, pitch: _pitch);
+
+  Future<void> _restaurarVista() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final vista = prefs.getStringList(_preferenciaMapa);
+      if (!mounted || _generation != 0 || _mudandoVista || vista?.length != 2) {
+        return;
+      }
+      final estilo = _EstiloMapa.values.asNameMap()[vista!.first];
+      if (estilo != null) {
+        await _mudarVista(estilo, vista.last == '3D', salvar: false);
+      }
+    } catch (_) {
+      debugPrint('Strider: preferência de mapa indisponível.');
+    }
+  }
+
+  Future<void> _mudarVista(
+    _EstiloMapa estilo,
+    bool inclinada, {
+    bool salvar = true,
+  }) async {
+    if (_mudandoVista || (estilo == _estilo && inclinada == _inclinada)) return;
+    _mudandoVista = true;
+    final generation = _generation;
+    try {
+      mb.CameraState? camera;
+      if (_map case final map?) {
+        try {
+          camera = await map.getCameraState();
+        } catch (_) {
+          // Sem câmera nativa, use a posição atual ou enquadre a rota novamente.
+        }
+      }
+      if (!mounted || generation != _generation) return;
+      _estilo = estilo;
+      _inclinada = inclinada;
+      _repetir(camera);
+      if (_aoVivo && salvar) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setStringList(_preferenciaMapa, [
+          estilo.name,
+          inclinada ? '3D' : '2D',
+        ]);
+      }
+    } catch (_) {
+      debugPrint('Strider: não foi possível salvar a preferência de mapa.');
+    } finally {
+      _mudandoVista = false;
+    }
+  }
+
+  void _cancelarGestos() {
+    for (final gesto in _gestos) {
+      unawaited(gesto.cancel());
+    }
+    _gestos.clear();
+  }
+
+  void _observarGestos(mb.MapboxMap map) {
+    _cancelarGestos();
+    for (final gesto in [
+      map.gestures.pan,
+      map.gestures.zoom,
+      map.gestures.rotate,
+      map.gestures.pitch,
+    ]) {
+      _gestos.add(
+        gesto.gestureEvents.listen((evento) {
+          if (mounted &&
+              identical(_map, map) &&
+              evento.gestureState == mb.GestureState.started) {
+            _soltarCamera();
+          }
+        }),
+      );
+    }
+  }
+
+  void _soltarCamera() {
+    if (!_seguirPosicao || !_ready) return;
+    setState(() => _seguirPosicao = false);
+  }
+
+  void _recentralizar() {
+    if (!_ready || !_temPosicao) return;
+    setState(() {
+      _seguirPosicao = true;
+      _preservarCamera = false;
+    });
+    _atualizar();
+  }
+
+  Future<void> _selecionarEstilo() async {
+    final selecionado = await showModalBottomSheet<_EstiloMapa>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (context) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.paddingOf(context).bottom + 12,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(title: TextoStrider('Tipo de mapa')),
+            for (final estilo in _EstiloMapa.values)
+              ListTile(
+                leading: Icon(estilo.icone),
+                title: TextoStrider(estilo.rotulo),
+                selected: estilo == _estilo,
+                selectedColor: corPercurso,
+                trailing: estilo == _estilo
+                    ? const Icon(Icons.check_rounded)
+                    : null,
+                onTap: () => Navigator.pop(context, estilo),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || selecionado == null || selecionado == _estilo) return;
+    await _mudarVista(selecionado, selecionado == _EstiloMapa.original);
   }
 
   void _aguardarMapa() {
@@ -156,6 +323,7 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
   void didUpdateWidget(covariant MapaCorridaMapbox oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.posicao != widget.posicao ||
+        oldWidget.posicaoConfirmada != widget.posicaoConfirmada ||
         oldWidget.rota.length != widget.rota.length ||
         (widget.rota.isNotEmpty &&
             (oldWidget.rota.first != widget.rota.first ||
@@ -180,13 +348,21 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
         await map.setStyleImportConfigProperty(
           'basemap',
           'lightPreset',
-          'night',
+          _estilo == _EstiloMapa.hibrido ? 'day' : 'night',
         );
-        await map.setStyleImportConfigProperty(
-          'basemap',
-          'theme',
-          'monochrome',
-        );
+        if (_estilo == _EstiloMapa.original) {
+          await map.setStyleImportConfigProperty(
+            'basemap',
+            'theme',
+            'monochrome',
+          );
+        } else if (_estilo == _EstiloMapa.ruas) {
+          await map.setStyleImportConfigProperty(
+            'basemap',
+            'show3dObjects',
+            _inclinada,
+          );
+        }
       } catch (_) {
         debugPrint('Strider: tema do mapa indisponível.');
       }
@@ -197,13 +373,26 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
           lineMetrics: widget.tituloReproducao == null ? null : true,
         ),
       );
+      if (_contornarRota) {
+        await map.addLayer(
+          mb.LineLayer(
+            id: _contornoRota,
+            sourceId: 'strider-route',
+            slot: 'top',
+            lineColor: 0xFF111414,
+            lineWidth: 7,
+            lineCap: mb.LineCap.ROUND,
+            lineJoin: mb.LineJoin.ROUND,
+          ),
+        );
+      }
       await map.addLayer(
         mb.LineLayer(
           id: _camadaRota,
           sourceId: 'strider-route',
           slot: 'top',
           lineColor: corPercurso.toARGB32(),
-          lineWidth: 2.4,
+          lineWidth: _contornarRota ? 4 : 2.4,
           lineCap: mb.LineCap.ROUND,
           lineJoin: mb.LineJoin.ROUND,
           lineEmissiveStrength: .65,
@@ -276,12 +465,10 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
     }
     try {
       // A régua fica no topo e os créditos do mapa ficam nos cantos inferiores.
-      final top = widget.preview
+      final top = widget.preview || _aoVivo
           ? 12.0
-          : MediaQuery.paddingOf(context).top + 210;
-      final bottom = widget.ornamentsAtBottom
-          ? MediaQuery.paddingOf(context).bottom + 110
-          : 12.0;
+          : MediaQuery.paddingOf(context).top + 74;
+      const bottom = 12.0;
       await map.scaleBar.updateSettings(
         mb.ScaleBarSettings(
           position: mb.OrnamentPosition.TOP_LEFT,
@@ -317,7 +504,9 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
 
   Map<String, dynamic> _dadosMarcadores() => widget.preview
       ? extremosRotaMapbox(widget.rota)
-      : _pontoMapbox(widget.posicao);
+      : _temPosicao
+      ? _pontoMapbox(widget.posicao)
+      : const {'type': 'FeatureCollection', 'features': []};
 
   void _atualizar() {
     _dirty = true;
@@ -357,17 +546,19 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
                 // Reserva espaço para a régua, os créditos e os rótulos das bandeiras.
                 mb.MbxEdgeInsets(top: 40, left: 36, bottom: 62, right: 36),
                 0,
-                widget.inclinacaoPrevia,
+                _pitch,
               )
-            : mb.CameraOptions(
-                center: _center,
-                zoom: 16.5,
-                pitch: widget.preview ? widget.inclinacaoPrevia : 45,
-              );
-        await map.easeTo(
-          camera,
-          mb.MapAnimationOptions(duration: 800, startDelay: 0),
-        );
+            : mb.CameraOptions(center: _center, pitch: _pitch);
+        if (!mounted || generation != _generation) return;
+        if (!_preservarCamera &&
+            (widget.preview || (_seguirPosicao && _temPosicao))) {
+          await map.easeTo(
+            camera,
+            mb.MapAnimationOptions(duration: 800, startDelay: 0),
+          );
+        }
+        if (!mounted || generation != _generation) return;
+        _preservarCamera = false;
         if (mounted && generation == _generation && _reproducaoConfigurada) {
           setState(() {
             _cameraPercurso = camera;
@@ -427,6 +618,18 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
     );
   }
 
+  Future<void> _recortarRota(mb.MapboxMap map, double progresso) async {
+    final recorte = progresso < 1 ? [progresso, 1.0] : [0.0, 0.0];
+    await map.setStyleLayerProperty(_camadaRota, 'line-trim-offset', recorte);
+    if (_contornarRota && mounted && identical(_map, map)) {
+      await map.setStyleLayerProperty(
+        _contornoRota,
+        'line-trim-offset',
+        recorte,
+      );
+    }
+  }
+
   Future<void> _reproduzir() async {
     final map = _map;
     final camera = _cameraPercurso;
@@ -462,11 +665,7 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
         }
         final progresso = (tempo / duracao).clamp(0.0, 1.0);
         if (progresso != anterior) {
-          await map.setStyleLayerProperty(
-            _camadaRota,
-            'line-trim-offset',
-            progresso < 1 ? [progresso, 1.0] : [0.0, 0.0],
-          );
+          await _recortarRota(map, progresso);
           anterior = progresso;
         }
         if (!valido() || _interromperReproducao) break;
@@ -508,10 +707,7 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
     } finally {
       if (valido()) {
         try {
-          await map.setStyleLayerProperty(_camadaRota, 'line-trim-offset', [
-            0.0,
-            0.0,
-          ]);
+          await _recortarRota(map, 1);
           if (valido()) {
             await map.setStyleSourceProperty(
               _fonteReproducao,
@@ -596,8 +792,37 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
     );
   }
 
-  void _repetir() {
+  Widget _controle(
+    String rotulo,
+    Widget icone,
+    VoidCallback? onPressed, {
+    bool ativo = false,
+  }) => IconButton(
+    tooltip: mensagemStrider(context, rotulo),
+    icon: icone,
+    onPressed: onPressed,
+    style: IconButton.styleFrom(
+      minimumSize: const Size.square(46),
+      backgroundColor: const Color(0xED151817),
+      foregroundColor: ativo ? corPercurso : Colors.white,
+      disabledBackgroundColor: const Color(0xED151817),
+      disabledForegroundColor: Colors.white38,
+      side: const BorderSide(color: Colors.white24),
+    ),
+  );
+
+  void _repetir([mb.CameraState? camera]) {
+    _cancelarGestos();
     setState(() {
+      _preservarCamera = camera != null;
+      _viewport = camera == null
+          ? _cameraInicial()
+          : mb.CameraViewportState(
+              center: camera.center,
+              zoom: camera.zoom,
+              pitch: _pitch,
+              bearing: camera.bearing,
+            );
       _generation++;
       _ready = false;
       _configurandoEstilo = false;
@@ -629,8 +854,9 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
         );
       }
       return _EstadoMapa(
-        texto:
-            'Mapa ainda não disponível.\nO GPS continua disponível para registrar seu treino.',
+        texto: widget.gpsInterrompido
+            ? 'Mapa ainda não disponível.'
+            : 'Mapa ainda não disponível.\nO GPS continua disponível para registrar seu treino.',
         rota: widget.ornamentsAtBottom ? widget.rota : const [],
       );
     }
@@ -640,14 +866,12 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
       children: [
         mb.MapWidget(
           key: ValueKey('strider-mapbox-$generation'),
-          styleUri: mb.MapboxStyles.STANDARD,
-          viewport: mb.CameraViewportState(
-            center: _center,
-            zoom: 16.5,
-            pitch: 45,
-          ),
+          styleUri: _estilo.uri,
+          viewport: _viewport,
           onMapCreated: (map) {
-            if (mounted && generation == _generation) _map = map;
+            if (!mounted || generation != _generation) return;
+            _map = map;
+            if (_aoVivo) _observarGestos(map);
           },
           onStyleLoadedListener: (_) => unawaited(_estiloPronto(generation)),
           onMapLoadedListener: (_) {
@@ -716,6 +940,55 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
               label: const TextoStrider('Recarregar mapa'),
             ),
           ),
+        if (_exibirControles && (_ready || _erro != null))
+          Positioned(
+            right: 16,
+            top: _aoVivo || _erro != null ? null : 12,
+            bottom: _aoVivo
+                ? 54
+                : _erro != null
+                ? 12
+                : null,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _controle(
+                  'Tipo de mapa',
+                  const Icon(Icons.layers_outlined, size: 21),
+                  _reproduzindo ? null : _selecionarEstilo,
+                ),
+                const SizedBox(height: 8),
+                _controle(
+                  _inclinada ? 'Ver em 2D' : 'Ver em 3D',
+                  Text(
+                    _inclinada ? '3D' : '2D',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  _reproduzindo || !_ready
+                      ? null
+                      : () => _mudarVista(_estilo, !_inclinada),
+                  ativo: _inclinada,
+                ),
+                if (_aoVivo) ...[
+                  const SizedBox(height: 8),
+                  _controle(
+                    'Centralizar minha posição',
+                    Icon(
+                      _seguirPosicao
+                          ? Icons.my_location
+                          : Icons.location_searching,
+                      size: 20,
+                    ),
+                    _ready && _temPosicao ? _recentralizar : null,
+                    ativo: _seguirPosicao && _temPosicao,
+                  ),
+                ],
+              ],
+            ),
+          ),
       ],
     );
     final titulo = widget.tituloReproducao;
@@ -748,7 +1021,7 @@ class _EstadoMapa extends StatelessWidget {
       ),
     ),
     child: Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: SizedBox(
           width: 280,

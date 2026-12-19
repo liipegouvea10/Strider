@@ -14,11 +14,23 @@ class ProdutoAssinatura {
   final String plano, preco, id;
 }
 
+class SituacaoAssinatura {
+  const SituacaoAssinatura({
+    required this.renovacaoDesativada,
+    required this.venceEm,
+    required this.podeMudarParaPro2,
+  });
+
+  final bool renovacaoDesativada, podeMudarParaPro2;
+  final DateTime? venceEm;
+}
+
 enum ResultadoCompra { confirmadaNaLoja, cancelada, pendente }
 
 abstract interface class GatewayAssinatura {
   Future<List<ProdutoAssinatura>> produtos();
-  Future<ResultadoCompra> comprar(String plano);
+  Future<ResultadoCompra> comprar(String plano, {bool upgrade = false});
+  Future<SituacaoAssinatura?> situacao(String plano);
   Future<void> restaurar();
   Future<void> atualizar();
   Future<void> gerenciar();
@@ -181,7 +193,34 @@ class GatewayRevenueCat implements GatewayAssinatura {
         .toList();
   });
   @override
-  Future<ResultadoCompra> comprar(String plano) => _serial(() async {
+  Future<SituacaoAssinatura?> situacao(String plano) => _serial(() async {
+    final user = _client.auth.currentUser?.id;
+    if (!configurado || user == null) return null;
+    await _identificar(user);
+    await Purchases.invalidateCustomerInfoCache();
+    final info = await Purchases.getCustomerInfo();
+    _mesmaConta(user);
+    final entitlement = _assinaturaAtiva(info, plano);
+    if (entitlement == null) return null;
+    final pro1 = _catalogUser == user ? _packages['pro1'] : null;
+    return SituacaoAssinatura(
+      renovacaoDesativada:
+          !entitlement.willRenew && entitlement.unsubscribeDetectedAt != null,
+      venceEm: DateTime.tryParse(entitlement.expirationDate ?? ''),
+      podeMudarParaPro2:
+          plano == 'pro1' &&
+          defaultTargetPlatform == TargetPlatform.android &&
+          pro1 != null &&
+          _packages.containsKey('pro2') &&
+          mudancaAndroidParaPro2(info, pro1.storeProduct.identifier) != null,
+    );
+  });
+
+  @override
+  Future<ResultadoCompra> comprar(
+    String plano, {
+    bool upgrade = false,
+  }) => _serial(() async {
     if (plano != 'pro1' && plano != 'pro2') {
       throw StateError('Plano indisponível para novas assinaturas.');
     }
@@ -200,23 +239,40 @@ class GatewayRevenueCat implements GatewayAssinatura {
       throw StateError('As assinaturas estão temporariamente indisponíveis.');
     }
     await _identificar(user);
+    if (upgrade) await Purchases.invalidateCustomerInfoCache();
     // Evita abrir uma segunda assinatura enquanto o webhook da primeira chega.
     final current = await Purchases.getCustomerInfo();
     _mesmaConta(user);
-    if (current.activeSubscriptions.isNotEmpty) {
+    if (!upgrade && current.activeSubscriptions.isNotEmpty) {
       throw StateError(
         'Você já possui uma assinatura. Atualize o status ou gerencie pela loja.',
       );
     }
-    if (_catalogUser != user || !_packages.containsKey(plano)) {
+    if (upgrade || _catalogUser != user || !_packages.containsKey(plano)) {
       await _catalogo(user);
     }
     final package = _packages[plano];
     if (package == null) {
       throw StateError('Este plano não está disponível na loja.');
     }
+    StoreProductChangeInfo? mudanca;
+    if (upgrade) {
+      final pro1 = _packages['pro1'];
+      if (plano == 'pro2' &&
+          defaultTargetPlatform == TargetPlatform.android &&
+          pro1 != null) {
+        mudanca = mudancaAndroidParaPro2(current, pro1.storeProduct.identifier);
+      }
+      if (mudanca == null) {
+        throw StateError(
+          'A loja não confirmou um PRO 1 elegível para a troca.',
+        );
+      }
+    }
     try {
-      await Purchases.purchase(PurchaseParams.package(package));
+      await Purchases.purchase(
+        PurchaseParams.package(package, productChangeInfo: mudanca),
+      );
       _mesmaConta(user);
       return ResultadoCompra.confirmadaNaLoja;
     } on PlatformException catch (e) {
@@ -327,6 +383,40 @@ class GatewayRevenueCat implements GatewayAssinatura {
       throw StateError('Não foi possível abrir as assinaturas da loja.');
     }
   });
+}
+
+EntitlementInfo? _assinaturaAtiva(CustomerInfo info, String plano) {
+  final id = switch (plano) {
+    'pro1' => 'strider_pro1',
+    'pro2' => 'strider_pro2',
+    'pro3' => 'strider_legend',
+    _ => null,
+  };
+  final entitlement = info.entitlements.active[id];
+  return entitlement?.isActive == true ? entitlement : null;
+}
+
+/// Para trocar produtos no Google Play, usa o SKU da assinatura atual.
+StoreProductChangeInfo? mudancaAndroidParaPro2(CustomerInfo info, String pro1) {
+  final atual = _assinaturaAtiva(info, 'pro1');
+  if (atual == null ||
+      atual.store != Store.playStore ||
+      atual.ownershipType == OwnershipType.familyShared ||
+      _assinaturaAtiva(info, 'pro2') != null ||
+      _assinaturaAtiva(info, 'pro3') != null ||
+      info.activeSubscriptions.length != 1) {
+    return null;
+  }
+  final ativo = info.activeSubscriptions.single;
+  final sku = ativo.split(':').first;
+  if (sku != pro1.split(':').first ||
+      sku != atual.productIdentifier.split(':').first) {
+    return null;
+  }
+  return StoreProductChangeInfo(
+    sku,
+    replacementMode: StoreReplacementMode.chargeProratedPrice,
+  );
 }
 
 /// Somente gerenciamento nas lojas; checkout externo não é aceito.

@@ -11,10 +11,14 @@ class MetricasCorrida extends StatelessWidget {
     required this.ritmo,
     required this.kcal,
     this.ampliadas = false,
+    this.compactas = false,
+    this.pausada = false,
+    this.titulo,
     this.onAlternar,
   });
   final String distancia, tempo, ritmo, kcal;
-  final bool ampliadas;
+  final bool ampliadas, compactas, pausada;
+  final String? titulo;
   final VoidCallback? onAlternar;
   @override
   Widget build(BuildContext context) => Container(
@@ -25,37 +29,59 @@ class MetricasCorrida extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
       border: Border.all(color: StriderUI.divider),
     ),
-    child: Stack(
+    child: Column(
+      mainAxisSize: ampliadas ? MainAxisSize.max : MainAxisSize.min,
       children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            onAlternar == null ? 16 : 34,
-            16,
-            16,
-          ),
-          child: _grade(),
-        ),
-        if (onAlternar != null)
-          Positioned(
-            top: 0,
-            right: 0,
-            child: IconButton(
-              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-              iconSize: 20,
-              isSelected: ampliadas,
-              tooltip: mensagemStrider(
-                context,
-                ampliadas ? 'Mostrar mapa' : 'Ampliar métricas',
-              ),
-              onPressed: onAlternar,
-              icon: const Icon(Icons.fullscreen_rounded),
-              selectedIcon: const Icon(Icons.fullscreen_exit_rounded),
-              color: ampliadas ? verdeStrider : Colors.white,
+        if (titulo != null || onAlternar != null)
+          ColoredBox(
+            color: pausada ? const Color(0xFF312415) : Colors.transparent,
+            child: Row(
+              children: [
+                if (titulo case final titulo?)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 16),
+                      child: TextoStrider(
+                        titulo,
+                        style: TextStyle(
+                          color: pausada
+                              ? const Color(0xFFFFCA7B)
+                              : Colors.white70,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  const Spacer(),
+                if (onAlternar != null)
+                  IconButton(
+                    constraints: const BoxConstraints.tightFor(
+                      width: 44,
+                      height: 44,
+                    ),
+                    iconSize: 20,
+                    isSelected: ampliadas,
+                    tooltip: mensagemStrider(
+                      context,
+                      ampliadas ? 'Mostrar mapa' : 'Ampliar métricas',
+                    ),
+                    onPressed: onAlternar,
+                    icon: const Icon(Icons.fullscreen_rounded),
+                    selectedIcon: const Icon(Icons.fullscreen_exit_rounded),
+                    color: ampliadas ? verdeStrider : Colors.white,
+                  ),
+              ],
             ),
           ),
+        if (ampliadas) Expanded(child: _conteudo()) else _conteudo(),
       ],
     ),
+  );
+
+  Widget _conteudo() => Padding(
+    padding: EdgeInsets.fromLTRB(12, titulo == null ? 16 : 4, 12, 12),
+    child: _grade(),
   );
 
   Widget _grade() => LayoutBuilder(
@@ -105,6 +131,22 @@ class MetricasCorrida extends StatelessWidget {
                 ),
               ),
             ],
+          ],
+        );
+      }
+      if (compactas) {
+        return Row(
+          children: [
+            for (final indice in [1, 2, 0])
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: metricas[indice],
+                  ),
+                ),
+              ),
           ],
         );
       }

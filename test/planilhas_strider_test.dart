@@ -112,10 +112,16 @@ void main() {
     await t.ensureVisible(limpar);
     await t.tap(limpar);
     await t.pumpAndSettle();
+    await t.scrollUntilVisible(
+      find.widgetWithText(ListTile, 'Fartlek'),
+      120,
+      maxScrolls: 12,
+    );
     expect(find.widgetWithText(ListTile, 'Fartlek'), findsOneWidget);
 
     final historico = find.widgetWithText(ListTile, 'Histórico');
-    await t.ensureVisible(historico);
+    await t.scrollUntilVisible(historico, -140);
+    await t.pumpAndSettle();
     await t.tap(historico);
     await t.pumpAndSettle();
     await t.tap(find.text('Primeiros 10 km'));

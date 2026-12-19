@@ -2,7 +2,7 @@ import 'package:strider/l10n/texto_strider.dart';
 import 'package:flutter/material.dart';
 import '../ui/feedback_strider.dart';
 import '../ui/strider_ui.dart';
-import '../ui/trofeu_premium.dart';
+import '../ui/arte_trofeu.dart';
 
 enum NivelEstante {
   comum('Comuns', Color(0xFFCDCDCD)),
@@ -425,7 +425,12 @@ class _PecaNaEstante extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(3, 5, 3, 0),
         child: Column(
           children: [
-            _ArteTrofeu(item: item, altura: 77),
+            ArteTrofeu(
+              id: item.id,
+              conquistado: item.conquistado,
+              corAlternativa: item.nivel.cor,
+              altura: 77,
+            ),
             Container(
               width: double.infinity,
               alignment: Alignment.center,
@@ -467,78 +472,6 @@ class _PecaNaEstante extends StatelessWidget {
   );
 }
 
-class _ArteTrofeu extends StatelessWidget {
-  const _ArteTrofeu({required this.item, required this.altura});
-  final ItemEstante item;
-  final double altura;
-
-  @override
-  Widget build(BuildContext context) {
-    final imagem = Image.asset(
-      'assets/trofeus/${item.id}.png',
-      fit: BoxFit.contain,
-      cacheWidth: (altura * MediaQuery.devicePixelRatioOf(context)).ceil(),
-      excludeFromSemantics: true,
-      errorBuilder: (_, _, _) =>
-          TrofeuPremium(unlocked: true, color: item.nivel.cor, size: altura),
-    );
-    return SizedBox(
-      height: altura,
-      width: altura * 1.16,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (item.conquistado)
-            imagem
-          else
-            ColorFiltered(
-              colorFilter: const ColorFilter.matrix([
-                .17,
-                .29,
-                .05,
-                0,
-                5,
-                .17,
-                .29,
-                .05,
-                0,
-                7,
-                .17,
-                .29,
-                .05,
-                0,
-                8,
-                0,
-                0,
-                0,
-                1,
-                0,
-              ]),
-              child: imagem,
-            ),
-          if (!item.conquistado)
-            Align(
-              alignment: Alignment.bottomRight,
-              child: Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: StriderUI.surface,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: StriderUI.outlineSuave, width: .65),
-                ),
-                child: Icon(
-                  Icons.lock_outline,
-                  color: Colors.white70,
-                  size: altura >= 120 ? 21 : 13,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 class _FichaTrofeu extends StatelessWidget {
   const _FichaTrofeu(this.item);
   final ItemEstante item;
@@ -561,7 +494,12 @@ class _FichaTrofeu extends StatelessWidget {
                 icon: const Icon(Icons.close),
               ),
             ),
-            _ArteTrofeu(item: item, altura: 150),
+            ArteTrofeu(
+              id: item.id,
+              conquistado: item.conquistado,
+              corAlternativa: item.nivel.cor,
+              altura: 150,
+            ),
             const SizedBox(height: 10),
             Text(
               item.titulo,

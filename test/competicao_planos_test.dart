@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:purchases_flutter/purchases_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:strider/servico_assinatura.dart';
@@ -7,12 +8,14 @@ import 'package:strider/servico_competicao.dart';
 import 'package:strider/telas/tela_planos.dart';
 import 'package:strider/telas/tela_ranking.dart';
 import 'package:strider/ui/strider_ui.dart';
+import 'package:strider/ui/molduras_clan.dart';
 
 class FakeCompetition extends ServicoCompeticao {
   Map<String, dynamic> last = {};
   List<Map<String, dynamic>> items = [];
+  PlanoStrider planoAtual = const PlanoStrider();
   @override
-  Future<PlanoStrider> plano() async => const PlanoStrider();
+  Future<PlanoStrider> plano() async => planoAtual;
   @override
   Future<Map<String, dynamic>> ler(
     String rpc, [
@@ -35,10 +38,55 @@ class FakeCompetition extends ServicoCompeticao {
   }
 }
 
+class FakeClansRanking extends FakeCompetition {
+  String? rpcRanking;
+  final offsets = <int>[];
+
+  @override
+  Future<Map<String, dynamic>> ler(
+    String rpc, [
+    Map<String, dynamic> params = const {},
+  ]) async {
+    rpcRanking = rpc;
+    if (rpc != 'strider_clans_ranking') return super.ler(rpc, params);
+    last = params;
+    final offset = params['p_offset'] as int;
+    offsets.add(offset);
+    return {
+      'items': [
+        if (offset == 0)
+          {
+            'id': 'coletivo',
+            'name': 'Coletivo da Serra',
+            'position': 1,
+            'km': 42.5,
+            'seconds': 12300,
+            'runs': 8,
+            'equipped_clan_frame': 'clan_pulso',
+            'joined': false,
+          }
+        else
+          {
+            'id': 'litoral',
+            'name': 'Equipe do Litoral',
+            'position': 26,
+            'km': 0,
+            'seconds': 0,
+            'runs': 0,
+            'joined': false,
+          },
+      ],
+      'next_offset': offset == 0 ? 25 : null,
+    };
+  }
+}
+
 class FakeGateway implements GatewayAssinatura {
   int calls = 0;
   int restores = 0, refreshes = 0;
   bool available = false;
+  SituacaoAssinatura? assinatura;
+  final compras = <(String, bool)>[];
   Completer<ResultadoCompra>? purchase;
   @override
   Future<List<ProdutoAssinatura>> produtos() async => available
@@ -68,8 +116,12 @@ class FakeGateway implements GatewayAssinatura {
   @override
   Future<void> gerenciar() async {}
   @override
-  Future<ResultadoCompra> comprar(String plano) async {
+  Future<SituacaoAssinatura?> situacao(String plano) async => assinatura;
+
+  @override
+  Future<ResultadoCompra> comprar(String plano, {bool upgrade = false}) async {
     calls++;
+    compras.add((plano, upgrade));
     return purchase?.future ?? ResultadoCompra.confirmadaNaLoja;
   }
 }
@@ -108,6 +160,60 @@ void main() {
       expect(find.text('Diário • Maior Distância'), findsOneWidget);
     },
   );
+  testWidgets('Clãs lista equipes de todo o Strider e carrega mais equipes', (
+    t,
+  ) async {
+    final service = FakeClansRanking();
+    await t.pumpWidget(
+      MaterialApp(
+        theme: StriderUI.theme,
+        home: TelaRanking(service: service),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('Clãs'));
+    await t.pumpAndSettle();
+    expect(service.rpcRanking, 'strider_clans_ranking');
+    expect(service.last, {
+      'p_period': 'month',
+      'p_metric': 'distance',
+      'p_offset': 0,
+    });
+    expect(find.text('Seu clã'), findsNothing);
+    expect(find.text('Você · Corredor'), findsNothing);
+    expect(find.text('Coletivo da Serra'), findsOneWidget);
+    expect(find.text('42.50 km'), findsOneWidget);
+    expect(find.byType(AvatarClan), findsOneWidget);
+    expect(find.text('#1'), findsOneWidget);
+
+    await t.tap(find.text('Carregar mais clãs'));
+    await t.pumpAndSettle();
+    expect(service.offsets, [0, 25]);
+    expect(find.text('Coletivo da Serra'), findsOneWidget);
+    expect(find.text('Equipe do Litoral'), findsOneWidget);
+    expect(find.text('0.00 km'), findsOneWidget);
+    expect(find.text('#26'), findsOneWidget);
+
+    await t.tap(find.text('Filtrar'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Semanal'));
+    await t.tap(find.text('Corridas'));
+    await t.tap(find.text('Aplicar Filtros'));
+    await t.pumpAndSettle();
+    expect(service.last, {
+      'p_period': 'week',
+      'p_metric': 'runs',
+      'p_offset': 0,
+    });
+    expect(find.text('8 corridas'), findsOneWidget);
+    expect(find.text('Equipe do Litoral'), findsNothing);
+
+    await t.tap(find.text('Global'));
+    await t.pumpAndSettle();
+    expect(service.rpcRanking, 'strider_ranking');
+    expect(find.text('Você · Corredor'), findsOneWidget);
+  });
+
   testWidgets('pódio e mês aparecem no ranking em tela estreita', (
     tester,
   ) async {
@@ -250,6 +356,119 @@ void main() {
       expect(find.textContaining('Plano confirmado:'), findsNothing);
     },
   );
+  test(
+    'troca Android só substitui o PRO 1 ativo com cobrança proporcional',
+    () {
+      CustomerInfo conta(Store loja, List<String> ativos) {
+        final pro1 = EntitlementInfo(
+          'strider_pro1',
+          true,
+          false,
+          '2026-12-18',
+          '2026-12-18',
+          'strider_pro1:monthly',
+          true,
+          store: loja,
+          unsubscribeDetectedAt: '2026-12-19',
+        );
+        return CustomerInfo(
+          EntitlementInfos({'strider_pro1': pro1}, {'strider_pro1': pro1}),
+          const {},
+          ativos,
+          const [],
+          const [],
+          '',
+          'corredor',
+          const {},
+          '',
+        );
+      }
+
+      final pro1 = conta(Store.playStore, ['strider_pro1:monthly']);
+      final troca = mudancaAndroidParaPro2(pro1, 'strider_pro1:monthly');
+      expect(troca?.oldProductIdentifier, 'strider_pro1');
+      expect(troca?.replacementMode, StoreReplacementMode.chargeProratedPrice);
+      expect(mudancaAndroidParaPro2(pro1, 'outro'), isNull);
+      expect(
+        mudancaAndroidParaPro2(conta(Store.playStore, []), 'strider_pro1'),
+        isNull,
+      );
+      expect(
+        mudancaAndroidParaPro2(
+          conta(Store.playStore, ['strider_pro1', 'strider_pro2']),
+          'strider_pro1',
+        ),
+        isNull,
+      );
+      expect(
+        mudancaAndroidParaPro2(
+          conta(Store.appStore, ['strider_pro1']),
+          'strider_pro1',
+        ),
+        isNull,
+      );
+    },
+  );
+
+  testWidgets(
+    'PRO 1 sem renovação exibe aviso e abre troca em vez de nova assinatura',
+    (tester) async {
+      final gateway = FakeGateway()
+        ..available = true
+        ..assinatura = SituacaoAssinatura(
+          renovacaoDesativada: true,
+          venceEm: DateTime(2026, 12, 22),
+          podeMudarParaPro2: true,
+        );
+      final servico = FakeCompetition()
+        ..planoAtual = const PlanoStrider(id: 'pro1');
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: StriderUI.theme,
+          home: TelaPlanos(gateway: gateway, service: servico),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Renovação desativada'), findsOneWidget);
+      expect(find.text('Ativo até 22/12/2026'), findsOneWidget);
+      expect(find.text('GERENCIAR'), findsNothing);
+
+      final troca = find.text('Mudar para PRO 2');
+      await tester.scrollUntilVisible(troca.hitTestable(), 160);
+      await tester.pumpAndSettle();
+      await tester.tap(troca);
+      await tester.pumpAndSettle();
+      final confirmar = find.text('MUDAR PELA GOOGLE PLAY');
+      await tester.scrollUntilVisible(confirmar.hitTestable(), 150);
+      await tester.pumpAndSettle();
+      await tester.tap(confirmar);
+      await tester.pumpAndSettle();
+      expect(gateway.compras, [('pro2', true)]);
+      expect(gateway.refreshes, 1);
+      expect(
+        find.textContaining('Aguardando confirmação dos benefícios'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Plano confirmado: Pro 1'), findsNothing);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'MUDAR PELA GOOGLE PLAY'),
+            )
+            .onPressed,
+        isNull,
+      );
+
+      servico.planoAtual = const PlanoStrider(id: 'pro2');
+      gateway.assinatura = null;
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Plano Pro 2 (Atual)'), -150);
+      expect(find.text('Plano Pro 2 (Atual)'), findsOneWidget);
+      expect(find.text('Mudar para PRO 2'), findsNothing);
+    },
+  );
+
   testWidgets('restauração explícita consulta servidor', (tester) async {
     final gateway = FakeGateway();
     await tester.pumpWidget(

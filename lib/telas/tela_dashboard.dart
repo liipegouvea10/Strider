@@ -19,6 +19,7 @@ import '../ui/atalho_estante_trofeus.dart';
 import '../watch/receptor_strider_watch.dart';
 import '../ui/emblema_boas_vindas.dart';
 import '../ui/lotacao_clan.dart';
+import '../ui/molduras_clan.dart';
 import '../ui/avatar_ampliado.dart';
 import 'historico_duelos.dart';
 import '../social/tela_notificacoes.dart';
@@ -1791,11 +1792,9 @@ class _TelaDashboardState extends State<TelaDashboard>
             children: [
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: StriderAvatar(
-                  avatar: c['photo_path'] == null
-                      ? '⚡'
-                      : 'photo:${c['photo_path']}',
-                  frame: StriderUI.corMoldura(c['frame'] as String?),
+                leading: AvatarClan(
+                  clan: c,
+                  cor: StriderUI.corMoldura(c['frame'] as String?),
                 ),
                 title: Text(
                   c['name'] as String,
@@ -2113,13 +2112,8 @@ class _TelaDashboardState extends State<TelaDashboard>
     AbasPerfil3D(
       selecionada: _secaoPerfil,
       visualPerfil: true,
-      onSelecionar: (tab) {
-        if (tab == 'Atividades') {
-          unawaited(_minhasAtividades());
-          return;
-        }
-        setState(() => _secaoPerfil = tab);
-      },
+      onSelecionar: (tab) => setState(() => _secaoPerfil = tab),
+      onAbrirAtividades: _minhasAtividades,
     ),
     if (_secaoPerfil == 'Progresso') ...[
       const SizedBox(height: 18),

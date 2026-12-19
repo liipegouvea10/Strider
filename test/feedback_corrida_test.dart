@@ -5,9 +5,66 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:strider/l10n/texto_strider.dart';
 import 'package:strider/ui/feedback_strider.dart';
 import 'package:strider/ui/celebracao_trofeus.dart';
+import 'package:strider/ui/arte_trofeu.dart';
 import 'package:strider/ui/motivacao_corrida.dart';
 
 void main() {
+  testWidgets(
+    'troféu brilha uma vez na celebração e respeita redução de movimento',
+    (t) async {
+      final acesso = t.platformDispatcher.accessibilityFeatures;
+      t.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: false);
+      addTearDown(
+        () => t.platformDispatcher.accessibilityFeaturesTestValue = acesso,
+      );
+      Future<void> mostrar(Widget arte, {bool semMovimento = false}) =>
+          t.pumpWidget(
+            MaterialApp(
+              home: MediaQuery(
+                data: MediaQueryData(disableAnimations: semMovimento),
+                child: Scaffold(body: Center(child: arte)),
+              ),
+            ),
+          );
+
+      const desbloqueado = ArteTrofeu(id: 'd1', altura: 77, conquistado: true);
+      await mostrar(desbloqueado);
+      expect(find.byType(ShaderMask), findsNothing);
+      expect(find.byIcon(Icons.lock_outline), findsNothing);
+
+      await mostrar(
+        const ArteTrofeu(
+          id: 'd2',
+          altura: 77,
+          conquistado: false,
+          celebrar: true,
+        ),
+      );
+      expect(find.byType(ShaderMask), findsNothing);
+      expect(find.byIcon(Icons.lock_outline), findsOneWidget);
+
+      const celebracao = ArteTrofeu(
+        id: 'd1',
+        altura: 100,
+        conquistado: true,
+        celebrar: true,
+      );
+      await mostrar(celebracao);
+      await t.pump(const Duration(milliseconds: 350));
+      expect(find.byType(ShaderMask), findsOneWidget);
+      await t.pumpAndSettle();
+      expect(find.byType(ShaderMask), findsNothing);
+      await t.pump(const Duration(seconds: 2));
+      expect(find.byType(ShaderMask), findsNothing);
+
+      await mostrar(const SizedBox.shrink());
+      await mostrar(celebracao, semMovimento: true);
+      expect(find.byType(ShaderMask), findsNothing);
+      expect(t.takeException(), isNull);
+    },
+  );
+
   testWidgets('motiva após salvar com a contagem local em três idiomas', (
     t,
   ) async {

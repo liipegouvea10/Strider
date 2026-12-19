@@ -233,9 +233,15 @@ class RepositorioSupabase implements RepositorioSincronizacao {
       }
     }
     if (usuarioAtual != usuario) throw StateError('A conta mudou.');
+    final compartilharMapa = corrida != null && dados['share_map'] == true;
+    final publicar = corrida == null
+        ? 'strider_publish_social'
+        : compartilharMapa
+        ? 'strider_publish_post_with_map'
+        : 'strider_publish_post';
     await cliente
         .rpc(
-          corrida == null ? 'strider_publish_social' : 'strider_publish_post',
+          publicar,
           params: {
             'p_expected_user': usuario,
             'p_id': id,
@@ -255,6 +261,7 @@ class RepositorioSupabase implements RepositorioSincronizacao {
               'p_visibility': dados['visibility'],
               'p_region': dados['region'],
               'p_share_route': dados['share_route'],
+              if (compartilharMapa) 'p_share_map': true,
             },
           },
         )

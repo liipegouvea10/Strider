@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../conquistas_recentes.dart';
 import 'feedback_strider.dart';
 import 'strider_ui.dart';
-import 'trofeu_premium.dart';
+import 'arte_trofeu.dart';
 import 'moldura_premium.dart';
 
 class CelebracaoTrofeus extends StatefulWidget {
@@ -37,7 +37,12 @@ class _CelebracaoTrofeusState extends State<CelebracaoTrofeus> {
                       radius: 50,
                       child: const Icon(Icons.directions_run, size: 33),
                     )
-                  : const TrofeuPremium(unlocked: true, size: 100),
+                  : ArteTrofeu(
+                      id: item['id'] is String ? item['id'] as String : null,
+                      altura: 100,
+                      conquistado: true,
+                      celebrar: true,
+                    ),
             ),
             const SizedBox(height: 16),
             Text(

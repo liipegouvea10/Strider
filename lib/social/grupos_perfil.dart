@@ -6,6 +6,7 @@ import '../servico_social.dart';
 import '../ui/strider_ui.dart';
 import '../ui/atalho_perfil_quadrado.dart';
 import '../ui/lotacao_clan.dart';
+import '../ui/molduras_clan.dart';
 import '../telas/telas_social.dart';
 
 class GruposPerfil extends StatefulWidget {
@@ -29,6 +30,7 @@ class _GruposPerfilState extends State<GruposPerfil> {
   List<Map<String, dynamic>> groups = [];
   String? error;
   bool carregado = false;
+  bool _selecionandoClan = false;
   StreamSubscription<void>? sub;
   Timer? debounce;
   int generation = 0;
@@ -74,7 +76,7 @@ class _GruposPerfilState extends State<GruposPerfil> {
     }
   }
 
-  void _abrir(Map<String, dynamic> grupo) => Navigator.push(
+  Future<void> _abrir(Map<String, dynamic> grupo) => Navigator.push(
     context,
     MaterialPageRoute<void>(
       builder: (_) => TelaClan(clan: grupo, service: service),
@@ -82,29 +84,42 @@ class _GruposPerfilState extends State<GruposPerfil> {
   );
 
   Future<void> _selecionarClan() async {
-    if (groups.length == 1) {
-      _abrir(groups.single);
-      return;
-    }
-    final selecionado = await showModalBottomSheet<Map<String, dynamic>>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheet) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            for (final grupo in groups)
-              ListTile(
-                leading: const Icon(Icons.shield_outlined),
-                title: Text(grupo['name'] as String),
-                subtitle: LotacaoClanTexto(clan: grupo, compacto: true),
-                onTap: () => Navigator.pop(sheet, grupo),
-              ),
-          ],
+    if (_selecionandoClan) return;
+    setState(() => _selecionandoClan = true);
+    try {
+      final duracao = BotaoRelevo.duracaoSelecao(context);
+      if (duracao > Duration.zero) await Future<void>.delayed(duracao);
+      if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
+      final grupos = List.of(groups);
+      if (grupos.isEmpty) return;
+      if (grupos.length == 1) {
+        await _abrir(grupos.single);
+        return;
+      }
+      final selecionado = await showModalBottomSheet<Map<String, dynamic>>(
+        context: context,
+        showDragHandle: true,
+        builder: (sheet) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final grupo in grupos)
+                ListTile(
+                  leading: molduraEquipadaClan(grupo) == null
+                      ? const Icon(Icons.shield_outlined)
+                      : AvatarClan(clan: grupo, radius: 17),
+                  title: Text(grupo['name'] as String),
+                  subtitle: LotacaoClanTexto(clan: grupo, compacto: true),
+                  onTap: () => Navigator.pop(sheet, grupo),
+                ),
+            ],
+          ),
         ),
-      ),
-    );
-    if (mounted && selecionado != null) _abrir(selecionado);
+      );
+      if (mounted && selecionado != null) await _abrir(selecionado);
+    } finally {
+      if (mounted) setState(() => _selecionandoClan = false);
+    }
   }
 
   @override
@@ -115,6 +130,7 @@ class _GruposPerfilState extends State<GruposPerfil> {
         icone: Icons.shield_outlined,
         titulo: 'Clã',
         visualPerfil: widget.visualPerfil,
+        ativo: _selecionandoClan,
         cor: StriderUI.primary,
         subtitulo: primeiro != null
             ? "${primeiro['name']}\n${groups.length == 1 ? "${primeiro['members']}/20 membros" : "+${groups.length - 1} clãs"}"
@@ -123,7 +139,9 @@ class _GruposPerfilState extends State<GruposPerfil> {
             : error == null
             ? 'Sem clã'
             : 'Tentar novamente',
-        onTap: primeiro != null
+        onTap: _selecionandoClan
+            ? null
+            : primeiro != null
             ? _selecionarClan
             : error == null
             ? null
@@ -150,11 +168,14 @@ class _GruposPerfilState extends State<GruposPerfil> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(
-                          Icons.shield_outlined,
-                          color: StriderUI.emphasis,
-                          size: 21,
-                        ),
+                        if (molduraEquipadaClan(g) != null)
+                          AvatarClan(clan: g, radius: 13)
+                        else
+                          const Icon(
+                            Icons.shield_outlined,
+                            color: StriderUI.emphasis,
+                            size: 21,
+                          ),
                         const SizedBox(width: 8),
                         Flexible(
                           child: Text(
