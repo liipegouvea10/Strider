@@ -13,8 +13,17 @@ class AcessoIdioma extends StatelessWidget {
     builder: (context, idioma, _) {
       final item = ListTile(
         leading: semCartao
-            ? const Icon(Icons.language_rounded, size: 23)
-            : const BadgeRelevo(child: Icon(Icons.language_rounded)),
+            ? const Icon(
+                Icons.language_rounded,
+                size: 23,
+                color: StriderUI.activeText,
+              )
+            : const BadgeRelevo(
+                child: Icon(
+                  Icons.language_rounded,
+                  color: StriderUI.activeText,
+                ),
+              ),
         title: const TextoStrider('Idioma'),
         subtitle: idioma == IdiomaStrider.sistema
             ? const TextoStrider('Idioma do celular')

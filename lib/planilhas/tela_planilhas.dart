@@ -1,3 +1,5 @@
+import 'package:strider/modelos/modalidade_atividade.dart';
+
 import 'package:strider/l10n/texto_strider.dart';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
@@ -67,6 +69,7 @@ class _TelaPlanilhasState extends State<TelaPlanilhas> {
       _carregando = true,
       _ocupado = false,
       _abriuAviso = false;
+  bool _consultaFalhou = false;
   int _semana = 1;
   String _filtro = 'Todos';
   bool _salvandoAvisos = false;
@@ -82,10 +85,15 @@ class _TelaPlanilhasState extends State<TelaPlanilhas> {
   Future<void> _carregar() async {
     try {
       final acesso = await _servico.verificarAcesso();
+      if (acesso == null) {
+        if (mounted) setState(() => _consultaFalhou = true);
+        return;
+      }
       final planos = acesso ? await _servico.listar() : <PlanoTreino>[];
       if (!mounted) return;
       setState(() {
         final idAnterior = _selecionado?.id;
+        _consultaFalhou = false;
         _acesso = acesso;
         _planos = planos;
         final anterior = planos.where((p) => p.id == idAnterior).firstOrNull;
@@ -128,7 +136,7 @@ class _TelaPlanilhasState extends State<TelaPlanilhas> {
       }
     } catch (_) {
       if (mounted) {
-        _aviso('Não foi possível atualizar o acesso. Tente novamente.');
+        setState(() => _consultaFalhou = true);
       }
     } finally {
       if (mounted) setState(() => _carregando = false);
@@ -199,7 +207,7 @@ class _TelaPlanilhasState extends State<TelaPlanilhas> {
     final agora = DateTime.now();
     final recentes = lista.where((r) {
       final quando = DateTime.tryParse(r['data'] as String? ?? '');
-      return (r['atividade'] as Map?)?['activity_type'] != 'cycle' &&
+      return ModalidadeAtividade.doRegistro(r).pontuaCorrida &&
           quando != null &&
           quando.isAfter(agora.subtract(const Duration(days: 28)));
     });
@@ -560,6 +568,25 @@ class _TelaPlanilhasState extends State<TelaPlanilhas> {
       ),
       body: _carregando
           ? const Center(child: CircularProgressIndicator())
+          : _consultaFalhou
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const TextoStrider('Acesso à planilha indisponível'),
+                    TextButton(
+                      onPressed: () {
+                        setState(() => _carregando = true);
+                        _carregar();
+                      },
+                      child: const TextoStrider('Tentar novamente'),
+                    ),
+                  ],
+                ),
+              ),
+            )
           : RefreshIndicator(
               onRefresh: _carregar,
               child: ListView(

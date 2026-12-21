@@ -126,7 +126,7 @@ class _TelaPlanosState extends State<TelaPlanos> with WidgetsBindingObserver {
     if (mounted) await _load();
   }
 
-  Widget _card(String id) {
+  Widget _card(String id, {bool alinharAcao = false}) {
     final matching = _produtos.where((p) => p.plano == id);
     final product = matching.isEmpty ? null : matching.first;
     final temPlanilhas = id == 'pro2';
@@ -252,23 +252,35 @@ class _TelaPlanosState extends State<TelaPlanos> with WidgetsBindingObserver {
                 ),
               ),
             ),
+            if (alinharAcao) const Spacer(),
             if (!_plan.pro || upgrade) ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
-                  style: temPlanilhas
-                      ? FilledButton.styleFrom(
-                          backgroundColor: verdeStrider,
-                          foregroundColor: Colors.black,
-                        )
-                      : null,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: verdeStrider,
+                    foregroundColor: StriderUI.bg,
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 10,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    textStyle: const TextStyle(
+                      fontFamily: StriderUI.font,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                   onPressed: _busy
                       ? null
                       : () => _checkout(id, upgrade: upgrade),
                   child: TextoStrider(
-                    upgrade ? 'Mudar para PRO 2' : 'ASSINAR',
-                    style: const TextStyle(fontSize: 11),
+                    upgrade ? 'Mudar para PRO 2' : 'Assinar',
+                    textAlign: TextAlign.center,
                   ),
                 ),
               ),
@@ -295,9 +307,30 @@ class _TelaPlanosState extends State<TelaPlanos> with WidgetsBindingObserver {
           ),
         ),
         const SizedBox(height: 16),
-        _card('pro1'),
-        const SizedBox(height: 16),
-        _card('pro2'),
+        LayoutBuilder(
+          builder: (context, caixa) {
+            final larguraMinima = MediaQuery.textScalerOf(context).scale(390);
+            if (caixa.maxWidth < larguraMinima) {
+              return Column(
+                children: [
+                  _card('pro1'),
+                  const SizedBox(height: 16),
+                  _card('pro2'),
+                ],
+              );
+            }
+            return IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: _card('pro1', alinharAcao: true)),
+                  const SizedBox(width: 12),
+                  Expanded(child: _card('pro2', alinharAcao: true)),
+                ],
+              ),
+            );
+          },
+        ),
         const SizedBox(height: 18),
         const TextoStrider(
           'A cota de duelos renova toda segunda-feira, à meia-noite de Brasília. Duelos não usados não acumulam.',

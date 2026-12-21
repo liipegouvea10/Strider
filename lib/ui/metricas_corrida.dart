@@ -14,11 +14,16 @@ class MetricasCorrida extends StatelessWidget {
     this.compactas = false,
     this.pausada = false,
     this.titulo,
+    this.icone,
+    this.rotuloRitmo = 'Ritmo',
+    this.tempoMovimento,
     this.onAlternar,
   });
   final String distancia, tempo, ritmo, kcal;
   final bool ampliadas, compactas, pausada;
-  final String? titulo;
+  final String? titulo, tempoMovimento;
+  final IconData? icone;
+  final String rotuloRitmo;
   final VoidCallback? onAlternar;
   @override
   Widget build(BuildContext context) => Container(
@@ -37,6 +42,11 @@ class MetricasCorrida extends StatelessWidget {
             color: pausada ? const Color(0xFF312415) : Colors.transparent,
             child: Row(
               children: [
+                if (icone case final simbolo?)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 12),
+                    child: Icon(simbolo, color: verdeStrider, size: 19),
+                  ),
                 if (titulo case final titulo?)
                   Expanded(
                     child: Padding(
@@ -89,25 +99,28 @@ class MetricasCorrida extends StatelessWidget {
       final metricas = [
         _Metrica('Distância', distancia, 'km', ampliada: ampliadas),
         _Metrica('Tempo', tempo, '', ampliada: ampliadas),
-        _Metrica('Ritmo', ritmo, '', ampliada: ampliadas),
-        Tooltip(
-          message:
-              'Estimativa MET pelo peso, faixa etária, tempo ativo e ritmo médio. Pausas não acumulam kcal. Sem dados físicos válidos, não há estimativa.',
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _Metrica('KCAL QUEIMADAS', kcal, 'kcal', ampliada: ampliadas),
-              const SizedBox(height: 2),
-              TextoStrider(
-                'Estimativa',
-                style: TextStyle(
-                  color: Colors.white54,
-                  fontSize: ampliadas ? 12 : 10,
+        _Metrica(rotuloRitmo, ritmo, '', ampliada: ampliadas),
+        if (tempoMovimento case final emMovimento?)
+          _Metrica('Tempo em movimento', emMovimento, '', ampliada: ampliadas)
+        else
+          Tooltip(
+            message:
+                'Estimativa MET pelo peso, faixa etária, tempo ativo e ritmo médio. Pausas não acumulam kcal. Sem dados físicos válidos, não há estimativa.',
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _Metrica('KCAL QUEIMADAS', kcal, 'kcal', ampliada: ampliadas),
+                const SizedBox(height: 2),
+                TextoStrider(
+                  'Estimativa',
+                  style: TextStyle(
+                    color: Colors.white54,
+                    fontSize: ampliadas ? 12 : 10,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
       ];
       if (ampliadas) {
         return Column(

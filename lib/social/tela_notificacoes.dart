@@ -496,10 +496,10 @@ class _PreferenciaNotificacoesState extends State<PreferenciaNotificacoes> {
       children: [
         SwitchListTile(
           contentPadding: widget.contentPadding,
-          secondary: Icon(
+          secondary: const Icon(
             Icons.notifications_active_outlined,
             size: 23,
-            color: _ativo ? StriderUI.activeText : null,
+            color: StriderUI.activeText,
           ),
           title: const TextoStrider('Receber notificações no celular'),
           subtitle: TextoStrider(
@@ -519,8 +519,6 @@ class _PreferenciaNotificacoesState extends State<PreferenciaNotificacoes> {
             ),
           ),
           value: _ativo,
-          activeTrackColor: StriderUI.activeText,
-          inactiveTrackColor: const Color(0xFF343434),
           onChanged:
               _ocupado ||
                   bloqueadas ||

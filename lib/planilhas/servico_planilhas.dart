@@ -27,7 +27,7 @@ class ServicoPlanilhas {
     return atual;
   }
 
-  Future<bool> verificarAcesso() async {
+  Future<bool?> verificarAcesso() async {
     if (!_mesmaConta) return false;
     final prefs = await SharedPreferences.getInstance();
     try {
@@ -38,7 +38,8 @@ class ServicoPlanilhas {
       await prefs.setBool(_chaveAcesso, acesso == true);
       return acesso == true;
     } catch (_) {
-      return _mesmaConta && prefs.getBool(_chaveAcesso) == true;
+      if (!_mesmaConta) return false;
+      return prefs.getBool(_chaveAcesso) == true ? true : null;
     }
   }
 

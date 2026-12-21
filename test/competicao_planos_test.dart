@@ -531,8 +531,14 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final botoes = find.widgetWithText(FilledButton, 'ASSINAR');
+    final botoes = find.widgetWithText(FilledButton, 'Assinar');
     expect(botoes, findsNWidgets(2));
+    final primeiro = tester.widget<FilledButton>(botoes.first);
+    final segundo = tester.widget<FilledButton>(botoes.last);
+    expect(primeiro.style, segundo.style);
+    expect(primeiro.style?.backgroundColor?.resolve({}), StriderUI.activeText);
+    expect(tester.getSize(botoes.first), tester.getSize(botoes.last));
+
     expect(
       tester.getTopLeft(botoes.first).dx,
       closeTo(tester.getTopLeft(botoes.last).dx, .01),
@@ -543,6 +549,33 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+  testWidgets('botões dos planos ficam alinhados quando cabem lado a lado', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(460, 850);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: StriderUI.theme,
+        home: TelaPlanos(service: FakeCompetition(), gateway: FakeGateway()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final botoes = find.widgetWithText(FilledButton, 'Assinar');
+    expect(botoes, findsNWidgets(2));
+    expect(
+      tester.getTopLeft(botoes.first).dx,
+      lessThan(tester.getTopLeft(botoes.last).dx),
+    );
+    expect(
+      tester.getTopLeft(botoes.first).dy,
+      closeTo(tester.getTopLeft(botoes.last).dy, .01),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('planos cabem em 320 pixels com fonte ampliada', (tester) async {
     tester.view.physicalSize = const Size(320, 850);
     tester.view.devicePixelRatio = 1;

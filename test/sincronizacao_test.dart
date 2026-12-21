@@ -33,6 +33,8 @@ class RemotoFalso implements RepositorioSincronizacao {
   bool perderResposta = false;
   String? perderRespostaTipo;
   int envios = 0;
+  final tiposEnviados = <String>[];
+  final ocultas = <String>{};
   Future<void> Function()? antesEnviar;
   Future<void> Function()? duranteLeitura;
   @override
@@ -46,7 +48,10 @@ class RemotoFalso implements RepositorioSincronizacao {
     if (offline) throw const SocketException('offline');
     if (antesEnviar != null) await antesEnviar!();
     if (usuarioAtual != usuario) throw StateError('Conta mudou');
-    if (tipo == 'run') {
+    tiposEnviados.add(tipo);
+    if (tipo == 'hide_activity') {
+      ocultas.add(dados['id'] as String);
+    } else if (tipo == 'run') {
       final runId = dados['id'] as String;
       if (!treinos.containsKey(runId)) {
         treinos[runId] = copiar(dados);
@@ -89,7 +94,12 @@ class RemotoFalso implements RepositorioSincronizacao {
     if (offline) throw const SocketException('offline');
     final foto = SnapshotRemoto(
       copiar(perfil),
-      treinos.values.map(copiar).toList(),
+      treinos.values
+          .map(
+            (treino) =>
+                copiar(treino)..['_oculta'] = ocultas.contains(treino['id']),
+          )
+          .toList(),
     );
     if (duranteLeitura != null) await duranteLeitura!();
     return foto;
@@ -144,6 +154,62 @@ void main() {
       moldurasCompradas: frames,
     );
   }
+
+  test(
+    'ocultar offline sincroniza antes do envio e sobrevive à restauração',
+    () async {
+      await treino('oculta');
+      remoto.offline = true;
+      await ServicoArmazenamento.ocultarAtividade('oculta');
+      await ServicoArmazenamento.ocultarAtividade('oculta');
+      expect(await ServicoArmazenamento.carregarCorridas(), isEmpty);
+      await ServicoArmazenamento.sincronizar();
+      expect(await ServicoArmazenamento.operacoesPendentes(), hasLength(2));
+
+      remoto.offline = false;
+      remoto.perderRespostaTipo = 'hide_activity';
+      await ServicoArmazenamento.sincronizar();
+      expect(remoto.tiposEnviados, ['hide_activity']);
+      await ServicoArmazenamento.sincronizar();
+      expect(remoto.tiposEnviados, ['hide_activity', 'hide_activity', 'run']);
+      expect(await ServicoArmazenamento.operacoesPendentes(), isEmpty);
+      expect(await ServicoArmazenamento.carregarCorridas(), isEmpty);
+      expect(
+        (await ServicoArmazenamento.carregarCorridas(
+          incluirOcultas: true,
+        )).single['_oculta'],
+        isTrue,
+      );
+    },
+  );
+
+  test('caminhada e ciclismo são salvos sem pontuar como corrida', () async {
+    final antes = await ServicoArmazenamento.carregarDados();
+    for (final tipo in ['walk', 'cycle']) {
+      await ServicoArmazenamento.salvarCorrida(
+        id: tipo,
+        distanciaKm: 5,
+        segundosTotais: 1500,
+        paceMedio: '—',
+        rota: [],
+        usarBoost: true,
+        atividade: {'activity_type': tipo},
+      );
+    }
+    final locais = await ServicoArmazenamento.carregarCorridas();
+    final depois = await ServicoArmazenamento.carregarDados();
+    expect(
+      locais.map((item) => item['atividade']['activity_type']),
+      unorderedEquals(['walk', 'cycle']),
+    );
+    expect(locais.every((item) => item['boostSolicitado'] == null), isTrue);
+    for (final campo in ['kmTotal', 'corridas', 'xp', 'moedas']) {
+      expect(depois[campo], antes[campo]);
+    }
+    await ServicoArmazenamento.sincronizar();
+    expect(remoto.treinos, isEmpty);
+    expect(remoto.envios, 2);
+  });
 
   test(
     'checkpoint sobrevive ao reinício e sai na transação que finaliza o treino',

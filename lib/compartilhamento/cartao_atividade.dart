@@ -155,7 +155,11 @@ class CartaoAtividade extends StatelessWidget {
                                   dados.distancia,
                                   pequena: true,
                                 ),
-                                metrica('Ritmo', dados.ritmo, pequena: true),
+                                metrica(
+                                  dados.rotuloRitmo,
+                                  dados.ritmo,
+                                  pequena: true,
+                                ),
                                 metrica('Tempo', dados.tempo, pequena: true),
                               ],
                             ),
@@ -177,7 +181,7 @@ class CartaoAtividade extends StatelessWidget {
                     if (modelo == 0) marca(vertical: true),
                     if (modelo == 3) marca(somenteNome: true),
                     metrica('Distância', dados.distancia),
-                    metrica('Ritmo', dados.ritmo),
+                    metrica(dados.rotuloRitmo, dados.ritmo),
                     metrica('Tempo', dados.tempo),
                     if (modelo == 0 || modelo == 3)
                       metrica('Cal', dados.calorias),
@@ -196,7 +200,10 @@ class CartaoAtividade extends StatelessWidget {
                                 ),
                               )
                             : CustomPaint(
-                                painter: TracadoAdesivo(dados.pontos),
+                                painter: TracadoAdesivo(
+                                  dados.pontos,
+                                  inicios: dados.inicios,
+                                ),
                               ),
                       ),
                     if (modelo == 1) marca(),
@@ -209,7 +216,8 @@ class CartaoAtividade extends StatelessWidget {
 }
 
 class TracadoAdesivo extends CustomPainter {
-  TracadoAdesivo(this.pontos);
+  TracadoAdesivo(this.pontos, {this.inicios = const {}});
+  final Set<int> inicios;
   final List<Offset> pontos;
   @override
   void paint(Canvas canvas, Size size) {
@@ -226,7 +234,7 @@ class TracadoAdesivo extends CustomPainter {
     final path = Path();
     for (var i = 0; i < pontos.length; i++) {
       final p = (pontos[i] - center) * scale + size.center(Offset.zero);
-      if (i == 0) {
+      if (i == 0 || inicios.contains(i)) {
         path.moveTo(p.dx, p.dy);
       } else {
         path.lineTo(p.dx, p.dy);
@@ -251,7 +259,7 @@ class TracadoAdesivo extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant TracadoAdesivo oldDelegate) =>
-      oldDelegate.pontos != pontos;
+      oldDelegate.pontos != pontos || oldDelegate.inicios != inicios;
 }
 
 class XadrezTransparencia extends CustomPainter {

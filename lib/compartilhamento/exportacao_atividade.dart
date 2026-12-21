@@ -60,6 +60,7 @@ abstract final class ExportacaoAtividade {
     }
     return snapshotPercurso(
       dados.coordenadas,
+      inicios: dados.inicios,
       largura: 360,
       altura: 420,
       densidade: 3,

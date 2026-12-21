@@ -11,11 +11,12 @@ class TreinoConcluido extends StatelessWidget {
     required this.pace,
     this.kcal = '—',
     this.motivacao,
+    this.rotuloRitmo = 'Pace médio',
     this.onCompartilhar,
   });
 
   final num km;
-  final String tempo, pace, kcal;
+  final String tempo, pace, kcal, rotuloRitmo;
   final String? motivacao;
   final VoidCallback? onCompartilhar;
 
@@ -166,7 +167,7 @@ class TreinoConcluido extends StatelessWidget {
                   'Calorias',
                   kcal == '—' ? kcal : '$kcal kcal',
                 ),
-                (Icons.speed_rounded, 'Pace médio', _paceExibido),
+                (Icons.speed_rounded, rotuloRitmo, _paceExibido),
               ])
                 SizedBox(
                   width: largura,

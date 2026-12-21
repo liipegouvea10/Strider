@@ -1,3 +1,5 @@
+import 'package:strider/modelos/modalidade_atividade.dart';
+
 import 'package:flutter/material.dart';
 import 'package:strider/l10n/texto_strider.dart';
 
@@ -9,7 +11,7 @@ String mensagemMotivacaoCorrida(
 ) {
   const incentivo = 'Mais uma corrida concluída. Cada passo conta!';
   final corridas = historico.where(
-    (corrida) => (corrida['atividade'] as Map?)?['activity_type'] != 'cycle',
+    (corrida) => ModalidadeAtividade.doRegistro(corrida).pontuaCorrida,
   );
   final corridaSalva = corridas.where((r) => r['id'] == idSalvo).firstOrNull;
   if (corridaSalva == null) return mensagemStrider(context, incentivo);

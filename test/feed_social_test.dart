@@ -165,7 +165,7 @@ void main() {
       expect(find.text('26min 15s'), findsOneWidget);
       expect(find.text('Ver detalhes da corrida'), findsNothing);
       expect(find.text('Abrir análise completa'), findsNothing);
-      expect(find.byType(MiniRotaFeed), findsNothing);
+      expect(find.byType(MiniRotaFeed), findsOneWidget);
       expect(service.consultas, 0);
 
       await t.tap(find.text('Corredora da comunidade'));

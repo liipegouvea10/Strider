@@ -52,7 +52,7 @@ class PreferenciasMinhaConta extends StatelessWidget {
         onTap: () => _abrirPermissoes(context),
       ),
       const AcessoIdioma(semCartao: true),
-      const PreferenciaCoachVoz(),
+      const PreferenciaCoachVoz(compacta: true),
       if (conectado && onDadosFisicos != null)
         ItemMinhaConta(
           titulo: 'Meus dados físicos',
@@ -91,6 +91,7 @@ class GrupoMinhaConta extends StatelessWidget {
           ),
         ),
         PremiumCard(
+          borderColor: Colors.transparent,
           padding: EdgeInsets.zero,
           child: Column(
             children: [
@@ -132,7 +133,7 @@ class ItemMinhaConta extends StatelessWidget {
     leading: SizedBox.square(
       dimension: 30,
       child: Center(
-        child: leading ?? Icon(icone, color: Colors.white, size: 23),
+        child: leading ?? Icon(icone, color: StriderUI.activeText, size: 23),
       ),
     ),
     title: TextoStrider(
@@ -201,7 +202,6 @@ class ConviteProStrider extends StatelessWidget {
           stops: [0, .62, 1],
           colors: [Color(0xFF154E37), Color(0xFF10281E), Color(0xFF191A14)],
         ),
-        border: Border.all(color: const Color(0xFF38604D)),
       ),
       padding: const EdgeInsets.fromLTRB(17, 17, 14, 15),
       child: Row(

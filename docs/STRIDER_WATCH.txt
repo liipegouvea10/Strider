@@ -40,14 +40,15 @@ ANDROID STUDIO / WEAR OS
 7. Preencha declarações de serviço foreground health/location, permissões de saúde e Segurança dos Dados com os dados reais coletados/sincronizados. Atualize a política de privacidade antes do lançamento para incluir localização, frequência cardíaca e energia, finalidade e exclusão.
 
 MAC / XCODE / APPLE WATCH
-1. Copie o projeto completo para um Mac com Xcode que suporte o SDK necessário. Execute flutter pub get e, em ios, pod install conforme o ambiente Flutter habitual.
-2. Garanta que o Ruby usado tenha a gem xcodeproj (a mesma usada pelo CocoaPods). Faça commit/backup do projeto antes de ativar o target.
+1. Copie o projeto completo para um Mac com Xcode que suporte o SDK necessário. Execute flutter pub get na raiz do projeto.
+2. Garanta que o Ruby usado tenha a gem xcodeproj. Faça commit/backup do projeto antes de ativar o target.
 3. Dentro de ios, execute:
    ruby StriderWatch/install_target.rb
-   O script adiciona StriderWatch, fontes, recursos, entitlements, configurações, dependência do Runner, scheme compartilhado e Embed Watch Content. Não substitui o Runner nem a Live Activity existente. Se o target já existir, o script para para evitar duplicação.
+   O script adiciona StriderWatch, fontes, recursos, entitlements, configurações, dependência do Runner, scheme compartilhado e Embed Watch Content. Não substitui o Runner nem a Live Activity existente. Se o target já existir, o script encerra sem duplicá-lo.
 4. Abra Runner.xcworkspace (não apenas o xcodeproj). Selecione StriderWatch em Signing & Capabilities: mesmo Team do Runner, assinatura automática e App ID filho do ID real do iPhone. O script deriva do Runner; atualmente o repositório usa com.example.strider no iOS. Não mude o ID do app já cadastrado na App Store inadvertidamente.
+Para validar no Codemagic sem assinatura, execute ios-verificar. Para incluir o relógio no ios-testflight, cadastre com.felipegouvea.strider.watchkitapp no Apple Developer com HealthKit, adicione o perfil App Store correspondente ao Codemagic e defina STRIDER_INCLUDE_WATCH=true no grupo strider_ios. O workflow confere a presença do app do relógio no IPA antes de enviar.
 5. Revise WKCompanionAppBundleIdentifier/STRIDER_PHONE_BUNDLE_ID: deve ser exatamente o bundle ID do Runner. HealthKit deve estar habilitado no App ID/provisioning do relógio. Adicione/revise Background Modes de Workout processing e Location updates no target watchOS. O iPhone receptor não pede acesso à Saúde nem cria outro serviço de GPS.
-6. Confirme Info.plist com descrições de localização e Saúde, arquivo StriderWatch.entitlements, ícone AppIcon 1024 sem alfa e fonte Rajdhani-Bold incluída nos recursos. Watch.xcconfig inclui somente Generated.xcconfig; não herde Pods-Runner de iOS no watchOS.
+6. Confirme Info.plist com descrições de localização e Saúde, arquivo StriderWatch.entitlements, ícone AppIcon 1024 sem alfa e fontes Plus Jakarta Sans (cópias Strider Jakarta Sans com nomes PostScript distintos) e licença OFL incluídas nos recursos. Watch.xcconfig inclui somente Generated.xcconfig; não herde Pods-Runner de iOS no watchOS.
 7. Selecione o scheme StriderWatch e um Apple Watch pareado; compile, instale e aceite as permissões. Também compile Runner no iPhone. Negar leitura de Saúde não deve fabricar valores; negar gravação de treino impede iniciar a sessão HealthKit em segundo plano.
 8. Para validar compilação no Mac:
    xcodebuild -workspace Runner.xcworkspace -scheme StriderWatch -destination 'generic/platform=watchOS' CODE_SIGNING_ALLOWED=NO build

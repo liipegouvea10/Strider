@@ -2,6 +2,7 @@ import 'package:strider/l10n/texto_strider.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'coach_voz.dart';
+import '../ui/strider_ui.dart';
 
 class BotaoCoachVoz extends StatelessWidget {
   const BotaoCoachVoz({super.key});
@@ -18,9 +19,7 @@ class BotaoCoachVoz extends StatelessWidget {
         onPressed: () => unawaited(c.definirAtiva(!c.ativa)),
         icon: Icon(
           c.ativa ? Icons.volume_up_outlined : Icons.volume_off_outlined,
-          color: c.ativa
-              ? Theme.of(context).colorScheme.primary
-              : Colors.white54,
+          color: c.ativa ? StriderUI.activeText : Colors.white54,
         ),
       );
     },
@@ -28,7 +27,8 @@ class BotaoCoachVoz extends StatelessWidget {
 }
 
 class PreferenciaCoachVoz extends StatefulWidget {
-  const PreferenciaCoachVoz({super.key});
+  const PreferenciaCoachVoz({super.key, this.compacta = false});
+  final bool compacta;
   @override
   State<PreferenciaCoachVoz> createState() => _PreferenciaCoachVozState();
 }
@@ -47,7 +47,15 @@ class _PreferenciaCoachVozState extends State<PreferenciaCoachVoz> {
       final c = CoachVoz.instance;
       final idioma = IdiomaInterface.de(context).languageCode;
       return SwitchListTile(
-        secondary: const Icon(Icons.record_voice_over_outlined),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+        secondary: BadgeRelevo(
+          padding: EdgeInsets.all(widget.compacta ? 5 : 10),
+          child: Icon(
+            Icons.record_voice_over_outlined,
+            size: widget.compacta ? 20 : 24,
+            color: StriderUI.activeText,
+          ),
+        ),
         title: const TextoStrider('Coach de voz'),
         subtitle: TextoStrider(
           c.carregada && !c.disponivel

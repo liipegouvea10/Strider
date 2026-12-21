@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../mapa/configuracao_mapbox.dart';
+import '../mapa/mapa_corrida_mapbox.dart';
 import '../mapa/snapshot_percurso.dart';
+import '../mapa/trechos_percurso.dart';
 import '../l10n/texto_strider.dart';
 
 class MapaPublicacaoFeed extends StatefulWidget {
@@ -38,7 +40,13 @@ class _MapaPublicacaoFeedState extends State<MapaPublicacaoFeed> {
   @override
   void didUpdateWidget(covariant MapaPublicacaoFeed oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!listEquals(widget.rota, oldWidget.rota)) _imagem = _carregar();
+    if (!listEquals(widget.rota, oldWidget.rota) ||
+        !setEquals(
+          iniciosDosTrechos(widget.rota),
+          iniciosDosTrechos(oldWidget.rota),
+        )) {
+      _imagem = _carregar();
+    }
   }
 
   Future<Uint8List?>? _carregar() {
@@ -50,7 +58,11 @@ class _MapaPublicacaoFeedState extends State<MapaPublicacaoFeed> {
     }
 
     final rota = widget.rota;
-    final chave = rota.map((p) => '${p.latitude},${p.longitude}').join(';');
+    final inicios = iniciosDosTrechos(rota);
+    final coordenadas = rota
+        .map((p) => '${p.latitude},${p.longitude}')
+        .join(';');
+    final chave = '$coordenadas|${inicios.join(',')}';
     final existente = _cache.remove(chave);
     if (existente != null) return _cache[chave] = existente;
     if (_cache.length >= 12) _cache.remove(_cache.keys.first);
@@ -62,7 +74,9 @@ class _MapaPublicacaoFeedState extends State<MapaPublicacaoFeed> {
           largura: _largura,
           altura: _altura,
           densidade: 1.5,
-          estilo: 'mapbox://styles/mapbox/streets-v12',
+          estilo: 'mapbox://styles/mapbox/satellite-streets-v12',
+          mostrarMarcadores: true,
+          inicios: inicios,
         ).then<Uint8List?>(
           (bytes) => bytes,
           onError: (Object erro, StackTrace pilha) {
@@ -80,7 +94,7 @@ class _MapaPublicacaoFeedState extends State<MapaPublicacaoFeed> {
       aspectRatio: _largura / _altura,
       child: Semantics(
         button: true,
-        label: mensagemStrider(context, 'Abrir mapa da corrida'),
+        label: mensagemStrider(context, 'Abrir mapa da atividade'),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onAbrir,
@@ -114,20 +128,16 @@ class _MapaPublicacaoFeedState extends State<MapaPublicacaoFeed> {
                     child: Center(child: TextoStrider('Mapa indisponível')),
                   );
               if (_imagem == null) return fallback;
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  fallback,
-                  Positioned(
-                    top: 8,
-                    right: 8,
-                    child: IconButton.filledTonal(
-                      tooltip: mensagemStrider(context, 'Recarregar mapa'),
-                      onPressed: () => setState(() => _imagem = _carregar()),
-                      icon: const Icon(Icons.refresh),
-                    ),
-                  ),
-                ],
+              return IgnorePointer(
+                child: MapaCorridaMapbox(
+                  posicao: widget.rota.first,
+                  rota: widget.rota,
+                  preview: true,
+                  preencherAltura: true,
+                  fallbackPrevia: fallback,
+                  recarregarPrevia: false,
+                  trechoVisivel: true,
+                ),
               );
             },
           ),

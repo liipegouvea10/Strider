@@ -380,7 +380,6 @@ class _TelaMoldurasState extends State<TelaMolduras> {
                 return SwitchListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 6),
                   secondary: const Icon(Icons.motion_photos_on_outlined),
-                  activeThumbColor: StriderUI.activeText,
                   title: const TextoStrider('Molduras animadas'),
                   subtitle: TextoStrider(
                     reduzido

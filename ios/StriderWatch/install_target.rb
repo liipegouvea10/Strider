@@ -1,16 +1,24 @@
-# Run on macOS after `bundle exec pod install` in ios (uses CocoaPods' xcodeproj gem).
+# Run on macOS with the xcodeproj Ruby gem.
 # Idempotent: preserves Runner and the existing Live Activity target.
 require 'xcodeproj'
 require 'fileutils'
 project = Xcodeproj::Project.open(File.join(__dir__, '../Runner.xcodeproj'))
-abort 'StriderWatch already exists; use Xcode to review signing.' if project.targets.any? { |t| t.name == 'StriderWatch' }
+if project.targets.any? { |target| target.name == 'StriderWatch' }
+  puts 'StriderWatch already configured.'
+  exit
+end
 runner = project.targets.find { |t| t.name == 'Runner' } or abort 'Runner not found'
 watch = project.new_target(:application, 'StriderWatch', :watchos, '10.0')
 group = project.main_group.new_group('StriderWatch', 'StriderWatch')
 watch_config = group.new_file('Watch.xcconfig')
 Dir.glob(File.join(__dir__, '*.swift')).sort.each { |file| watch.source_build_phase.add_file_reference(group.new_file(File.basename(file))) }
 watch.resources_build_phase.add_file_reference(group.new_file('Assets.xcassets'))
-watch.resources_build_phase.add_file_reference(group.new_file('Fonts/Rajdhani-Bold.ttf'))
+%w[StriderJakartaSans-SemiBold.ttf StriderJakartaSans-Bold.ttf].each do |file|
+  watch.resources_build_phase.add_file_reference(group.new_file("Fonts/#{file}"))
+end
+watch.resources_build_phase.add_file_reference(
+  project.main_group.new_file('../assets/fonts/sport/PlusJakartaSans-OFL.txt')
+)
 group.new_file('Info.plist'); group.new_file('StriderWatch.entitlements')
 watch.build_configurations.each do |config|
   phone = runner.build_configurations.find { |c| c.name == config.name } || runner.build_configurations.first

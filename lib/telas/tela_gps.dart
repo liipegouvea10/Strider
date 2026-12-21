@@ -1,3 +1,4 @@
+import '../modelos/modalidade_atividade.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:strider/l10n/texto_strider.dart';
 import '../voz/coach_voz.dart';
@@ -17,6 +18,7 @@ import 'package:uuid/uuid.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import '../mapa/mapa_corrida_mapbox.dart';
+import '../mapa/trechos_percurso.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:geolocator/geolocator.dart';
 import '../servico_armazenamento.dart';
@@ -30,15 +32,26 @@ import '../ui/avisos_corrida.dart';
 import '../ui/celebracao_quilometros.dart';
 
 class TelaGps extends StatefulWidget {
-  const TelaGps({super.key, this.treino, this.iniciarGuiado = false});
+  const TelaGps({
+    super.key,
+    this.treino,
+    this.iniciarGuiado = false,
+    this.modalidade = ModalidadeAtividade.corrida,
+  });
   final TreinoPlanilha? treino;
   final bool iniciarGuiado;
+  final ModalidadeAtividade modalidade;
 
   @override
   State<TelaGps> createState() => _TelaGpsState();
 }
 
 class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
+  late ModalidadeAtividade _modalidade = widget.modalidade;
+  int _tempoPedalMs = 0;
+  int get _tempoParciaisMs =>
+      _modalidade.usaVelocidade ? _tempoPedalMs : _tempoAtivoMs;
+
   SessaoCoach? _coach;
   AcompanhamentoPlanilha? _guiado;
   AntiCheatCorrida _antiCheat = AntiCheatCorrida();
@@ -108,7 +121,8 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
     perfil: _fisicoCorrida,
   );
   String get _kcalTexto =>
-      (_emCorrida ? _fisicoCorrida : _fisico) == null ||
+      _modalidade.usaVelocidade ||
+          (_emCorrida ? _fisicoCorrida : _fisico) == null ||
           (_emCorrida ? _fisicoCorrida : _fisico)!.idade < 19
       ? '—'
       : _energia.kcal.toStringAsFixed(0);
@@ -139,6 +153,8 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
       'ms': _tempoAtivoMs,
       'km': _distanciaKm,
       'pace': _calcularPace(),
+      'modalidade': _modalidade.id,
+      'pedal_ms': _tempoPedalMs,
       'kcal': _energia.kcal,
       'fisico': _fisicoCorrida?.toMap(),
       'boost': _boostCorrida,
@@ -173,7 +189,11 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
 
   List<Map<String, double>> _rotaSerializada() => [
     for (final ponto in _rotaPontos)
-      {'lat': ponto.latitude, 'lng': ponto.longitude},
+      {
+        'lat': ponto.latitude,
+        'lng': ponto.longitude,
+        if (ponto is InicioTrecho) chaveInicioTrecho: 1,
+      },
   ];
 
   Future<void> _recuperarTreino() async {
@@ -182,14 +202,7 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
         _contaDaAtividade,
       );
       if (!mounted || dados == null) return;
-      final rota = (dados['rota'] as List)
-          .map(
-            (p) => LatLng(
-              (p['lat'] as num).toDouble(),
-              (p['lng'] as num).toDouble(),
-            ),
-          )
-          .toList();
+      final rota = coordenadasRotaMapbox(dados['rota']);
       final iniciada = DateTime.parse(dados['iniciada'] as String);
       final concluida = DateTime.tryParse(
         dados['concluida'] as String? ?? '',
@@ -200,6 +213,8 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
       final seguranca = dados['anticheat'] as List;
       setState(() {
         _idCorrida = dados['id'] as String;
+        _modalidade = ModalidadeAtividade.de(dados['modalidade']);
+        _tempoPedalMs = (dados['pedal_ms'] as num?)?.toInt() ?? 0;
         _iniciadaEm = iniciada;
         _concluidaEm = concluida;
         _tempoRecuperadoMs = dados['ms'] as int;
@@ -226,10 +241,12 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
         _pausado = true;
         _treinoRecuperado = true;
       });
-      _coach = CoachVoz.instance.novaSessao(
-        ultimoKmRecuperado: dados['ultimo_km'] as int,
-      );
-      AcompanhamentoCorrida.iniciar(_idCorrida!);
+      if (_modalidade.pontuaCorrida) {
+        _coach = CoachVoz.instance.novaSessao(
+          ultimoKmRecuperado: dados['ultimo_km'] as int,
+        );
+      }
+      if (_modalidade.pontuaCorrida) AcompanhamentoCorrida.iniciar(_idCorrida!);
       _publicarAcompanhamento(inicio: true);
     } catch (_) {
       if (mounted) {
@@ -303,7 +320,7 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
   }
 
   void _publicarAcompanhamento({bool inicio = false}) {
-    if (!_emCorrida) return;
+    if (!_emCorrida || !_modalidade.pontuaCorrida) return;
     unawaited(
       AcompanhamentoCorrida.atualizar(
         segundos: _tempoAtivoMs ~/ 1000,
@@ -456,11 +473,12 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
     _iniciadaEm = DateTime.now();
     _concluidaEm = null;
     unawaited(_observarClima('start'));
-    _boostCorrida = _usarBoost;
+    _boostCorrida = _modalidade.pontuaCorrida && _usarBoost;
     _fisicoCorrida = _fisico;
     _energia.reiniciar();
     _ultimoPonto = null;
     _tempoRecuperadoMs = 0;
+    _tempoPedalMs = 0;
     _cronometro
       ..reset()
       ..start();
@@ -474,12 +492,12 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
       _rotaPontos.clear();
     });
 
-    _coach = CoachVoz.instance.novaSessao();
+    if (_modalidade.pontuaCorrida) _coach = CoachVoz.instance.novaSessao();
     _guiado = widget.treino == null
         ? null
         : AcompanhamentoPlanilha(widget.treino!);
     _anunciarEtapa();
-    AcompanhamentoCorrida.iniciar(_idCorrida!);
+    if (_modalidade.pontuaCorrida) AcompanhamentoCorrida.iniciar(_idCorrida!);
     _publicarAcompanhamento(inicio: true);
     _checkpoint();
     _ativarRastreamento();
@@ -528,8 +546,8 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
         ? AndroidSettings(
             accuracy: LocationAccuracy.best,
             distanceFilter: 5,
-            foregroundNotificationConfig: const ForegroundNotificationConfig(
-              notificationTitle: 'Strider · corrida em andamento',
+            foregroundNotificationConfig: ForegroundNotificationConfig(
+              notificationTitle: 'Strider · ${_modalidade.nome} em andamento',
               notificationText:
                   'Registrando sua rota. Abra o Strider para pausar ou encerrar.',
               enableWakeLock: true,
@@ -561,7 +579,18 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
                   !_pausado &&
                   _emCorrida &&
                   _filtroGps.utilizavel(position)) {
-                var novoPonto = LatLng(position.latitude, position.longitude);
+                final novoPonto = LatLng(position.latitude, position.longitude);
+                final anterior = _ultimoFix;
+                final intervaloMs = anterior == null
+                    ? 0
+                    : position.timestamp.difference(anterior).inMilliseconds;
+                if (!_modalidade.pontuaCorrida && anterior != null) {
+                  if (intervaloMs <= 0) return;
+                  if (intervaloMs > 20000) {
+                    _ultimoPonto = null;
+                    _ultimoGpsConfiavel = null;
+                  }
+                }
 
                 if (_ultimoPonto != null && _ultimoFix != null) {
                   final dt =
@@ -578,11 +607,15 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
                   final fresh =
                       _movimentoEm != null &&
                       DateTime.now().difference(_movimentoEm!).inSeconds <= 30;
-                  if (!_antiCheat.segmento(
-                    meters,
-                    dt,
-                    veiculo: _veiculo && fresh,
-                  )) {
+                  final valido = _modalidade.pontuaCorrida
+                      ? _antiCheat.segmento(
+                          meters,
+                          dt,
+                          veiculo: _veiculo && fresh,
+                        )
+                      : dt > 0 &&
+                            meters / dt <= (_modalidade.usaVelocidade ? 45 : 5);
+                  if (!valido) {
                     _publicarAcompanhamento();
                     return;
                   }
@@ -610,21 +643,29 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
                       novoPonto.latitude,
                       novoPonto.longitude,
                     );
+                    if (_modalidade.usaVelocidade) {
+                      _tempoPedalMs += intervaloMs;
+                    }
                     _parciais.registrar(
                       distanciaMetros,
-                      _tempoAtivoMs,
+                      _tempoParciaisMs,
                       position.altitudeAccuracy > 0 ? position.altitude : null,
                     );
                     _distanciaKm += distanciaMetros / 1000;
                   }
-                  if (_ultimoPonto == null) {
+                  final inicioTrecho = _ultimoPonto == null;
+                  if (inicioTrecho) {
                     _parciais.referencia(
                       position.altitudeAccuracy > 0 ? position.altitude : null,
                     );
                   }
+                  _rotaPontos.add(
+                    inicioTrecho && _rotaPontos.isNotEmpty
+                        ? InicioTrecho(novoPonto.latitude, novoPonto.longitude)
+                        : novoPonto,
+                  );
                   _posicaoAtual = novoPonto;
                   _ultimoPonto = novoPonto;
-                  _rotaPontos.add(novoPonto);
                 });
                 _coach?.atualizar(_distanciaKm, _tempoAtivoMs ~/ 1000);
                 _checkpoint();
@@ -747,7 +788,7 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
     if (ServicoArmazenamento.contaAtual != _contaDaAtividade) {
       throw StateError('A conta mudou durante o treino.');
     }
-    final motivo = atividade['activity_type'] == 'cycle'
+    final motivo = !_modalidade.pontuaCorrida
         ? null
         : _antiCheat.motivo ??
               AntiCheatCorrida.validarMedia(_distanciaKm, _segundosTotais);
@@ -774,7 +815,9 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
 
     atividade = {
       ...atividade,
-      ..._parciais.resumo(_tempoAtivoMs),
+      ..._parciais.resumo(_tempoParciaisMs),
+      if (_modalidade.usaVelocidade && _tempoPedalMs >= 1000)
+        'moving_seconds': (_tempoPedalMs ~/ 1000).clamp(1, _segundosTotais),
       if (double.tryParse(_kcalTexto) case final double kcal) 'kcal': kcal,
     };
     final double kmRegistrado = _distanciaKm;
@@ -877,9 +920,9 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
       MaterialPageRoute(
         builder: (_) => TelaSalvarAtividade(
           descartar: _descartarAtividade,
-          rota: _rotaPontos
-              .map((p) => {'lat': p.latitude, 'lng': p.longitude})
-              .toList(),
+          modalidade: _modalidade,
+          segundosMovimento: _tempoPedalMs ~/ 1000,
+          rota: _rotaSerializada(),
           km: _distanciaKm,
           segundos: _segundosTotais,
           salvar: (details) async {
@@ -906,6 +949,9 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
   }
 
   String _calcularPace() {
+    if (_modalidade.usaVelocidade) {
+      return _modalidade.ritmoOuVelocidade(_distanciaKm, _tempoPedalMs / 1000);
+    }
     if (_distanciaKm <= 0.001 || _segundosTotais == 0) return '--:--/km';
     final paceSegundos = (_segundosTotais / _distanciaKm).round();
     int min = paceSegundos ~/ 60;
@@ -920,10 +966,17 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
       tempo: _formatarTempo(_segundosTotais),
       ritmo: _calcularPace(),
       kcal: _kcalTexto,
+      tempoMovimento: _modalidade.usaVelocidade
+          ? _formatarTempo(_tempoPedalMs ~/ 1000)
+          : null,
       ampliadas: _metricasAmpliadas,
       compactas: !_metricasAmpliadas,
       pausada: _pausado,
-      titulo: _pausado ? 'Corrida pausada' : 'Corrida',
+      titulo: _pausado
+          ? '${_modalidade.nome} pausad${_modalidade.usaVelocidade ? 'o' : 'a'}'
+          : _modalidade.nome,
+      icone: _modalidade.icone,
+      rotuloRitmo: _modalidade.usaVelocidade ? 'Velocidade média' : 'Ritmo',
       onAlternar: () =>
           setState(() => _metricasAmpliadas = !_metricasAmpliadas),
     );
@@ -1017,7 +1070,7 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
             ),
           ),
         ),
-        const BotaoCoachVoz(),
+        if (_modalidade.pontuaCorrida) const BotaoCoachVoz(),
         IconButton(
           tooltip: mensagemStrider(context, 'Acompanhamento'),
           onPressed: () => _emCorrida
@@ -1070,7 +1123,10 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
         onPressed: _verificarPermissoesGPS,
         child: Text('$_erroGps Tentar novamente.'),
       ),
-    if (!_emCorrida && _plano.pro && _plano.limiteBoost > 0) ...[
+    if (!_emCorrida &&
+        _modalidade.pontuaCorrida &&
+        _plano.pro &&
+        _plano.limiteBoost > 0) ...[
       FilterChip(
         selected: _usarBoost,
         onSelected: _plano.boostRestante > 0
@@ -1086,7 +1142,10 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
         style: TextStyle(color: Colors.white54, fontSize: 10),
       ),
     ],
-    if (!_emCorrida && _plano.id == 'pro2' && _plano.limiteBoost > 0)
+    if (!_emCorrida &&
+        _modalidade.pontuaCorrida &&
+        _plano.id == 'pro2' &&
+        _plano.limiteBoost > 0)
       const Text(
         'Pro 2 · ATIVE UMA FICHA PARA RECEBER 2x',
         style: TextStyle(
@@ -1129,7 +1188,7 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
   Widget _acoesCorrida() {
     if (!_emCorrida) {
       return _acaoCorrida(
-        'INICIAR CORRIDA',
+        _modalidade.iniciar,
         onPressed: !_buscandoGps && !_preparandoCorrida && !_carregandoTreino
             ? _prepararCorrida
             : null,

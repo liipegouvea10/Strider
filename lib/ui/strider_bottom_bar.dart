@@ -128,11 +128,9 @@ class StriderBottomBar extends StatelessWidget {
                               1,
                             ),
                             decoration: BoxDecoration(
-                              border: Border.all(
-                                color: selected
-                                    ? const Color(0x38E0E0E0)
-                                    : const Color(0x00E0E0E0),
-                              ),
+                              color: selected
+                                  ? const Color(0x0DFFFFFF)
+                                  : Colors.transparent,
                               borderRadius: BorderRadius.circular(18),
                             ),
                           ),

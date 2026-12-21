@@ -286,7 +286,15 @@ void main() {
     dados.remove('feed_map');
     await mostrar();
     expect(mapa, findsNothing);
-    expect(find.byType(MiniRotaFeed), findsNothing);
+    final tracado = find.byType(MiniRotaFeed);
+    expect(tester.getSize(tracado).width, greaterThan(330));
+    await tester.tap(tracado);
+    expect(pagina, -1);
+
+    dados.remove('route');
+    await mostrar();
+    expect(mapa, findsNothing);
+    expect(tracado, findsNothing);
   });
 
   testWidgets('feed muda filtro e abre comentários com envio funcional', (

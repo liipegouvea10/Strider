@@ -1,6 +1,7 @@
 import 'package:strider/l10n/texto_strider.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../modelos/modalidade_atividade.dart';
 import '../ui/conquistas_periodo.dart';
 import '../ui/grafico_evolucao_corridas.dart';
 import '../ui/card_corrida.dart';
@@ -20,6 +21,7 @@ List<Map<String, dynamic>> filtrarCorridasPeriodo(
   DateTime fim,
 ) =>
     corridas.where((r) {
+      if (!ModalidadeAtividade.doRegistro(r).pontuaCorrida) return false;
       final d = DateTime.tryParse('${r['data']}')?.toLocal();
       return d != null && !d.isBefore(inicio) && d.isBefore(fim);
     }).toList()..sort(
@@ -139,7 +141,7 @@ class _DetalhesSemanaState extends State<DetalhesSemana> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(s.$3, color: StriderUI.primary, size: 22),
+                              Icon(s.$3, color: StriderUI.activeText, size: 22),
                               const SizedBox(height: 8),
                               FittedBox(
                                 fit: BoxFit.scaleDown,
@@ -169,6 +171,7 @@ class _DetalhesSemanaState extends State<DetalhesSemana> {
                   child: Metrica(
                     temElev ? '${elev.round()} m' : '—',
                     'Elevação positiva · parciais',
+                    icone: Icons.landscape_outlined,
                     estiloValor: StriderUI.metricaCorrida,
                   ),
                 ),
@@ -176,6 +179,7 @@ class _DetalhesSemanaState extends State<DetalhesSemana> {
                   child: Metrica(
                     '${corridas.length}',
                     'Total de Corridas',
+                    icone: Icons.directions_run_rounded,
                     estiloValor: StriderUI.metricaCorrida,
                   ),
                 ),
@@ -215,7 +219,7 @@ class _DetalhesSemanaState extends State<DetalhesSemana> {
                 padding: const EdgeInsets.all(12),
                 child: ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.route, color: StriderUI.primary),
+                  leading: const Icon(Icons.route, color: StriderUI.activeText),
                   title: Text((r['atividade'] as Map?)?['title'] ?? 'Corrida'),
                   subtitle: Text(
                     '${(r['distanciaKm'] as num).toStringAsFixed(2)} km • ${tempoFeed(r['segundosTotais'])} • ${paceFeed(r['distanciaKm'], r['segundosTotais'])}/km',

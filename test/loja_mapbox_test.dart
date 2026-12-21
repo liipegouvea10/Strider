@@ -22,6 +22,29 @@ void main() {
     ]);
     expect(geometry['type'], 'LineString');
   });
+  test('um intervalo sem GPS quebra a linha e não entra na reprodução', () {
+    final rota = coordenadasRotaMapbox([
+      {'lat': 0, 'lng': 0},
+      {'lat': 0, 'lng': .001},
+      {'lat': 0, 'lng': .1, 'segment_start': 1},
+      {'lat': 0, 'lng': .101},
+    ]);
+    final linhas = geometriaRotaMapbox(rota)['features'] as List;
+    expect(linhas.map((linha) => linha['geometry']['coordinates']), [
+      [
+        [0, 0],
+        [.001, 0],
+      ],
+      [
+        [.1, 0],
+        [.101, 0],
+      ],
+    ]);
+    final percurso = PercursoReproduzivel(rota);
+    expect(percurso.posicaoEm(.49).longitude, closeTo(.00098, 1e-8));
+    expect(percurso.posicaoEm(.51).longitude, closeTo(.10002, 1e-8));
+  });
+
   test('configuração aceita apenas token público e recusa segredo', () {
     expect(ConfiguracaoMapbox.tokenValido(''), isFalse);
     expect(

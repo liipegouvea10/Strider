@@ -43,8 +43,18 @@ void main() {
       final theme = StriderUI.theme;
       expect(theme.colorScheme.onSurface, Colors.white);
       expect(theme.scaffoldBackgroundColor, const Color(0xFF080808));
+      final trilho = theme.switchTheme.trackColor!;
+      final controle = theme.switchTheme.thumbColor!;
+      expect(trilho.resolve({WidgetState.selected}), verdeStrider);
+      expect(trilho.resolve({}), StriderUI.surfaceRaised);
+      expect(
+        trilho.resolve({WidgetState.selected, WidgetState.disabled}),
+        StriderUI.surfaceRaised,
+      );
+      expect(controle.resolve({WidgetState.selected}), StriderUI.bg);
+      expect(controle.resolve({}), StriderUI.secondary);
+      expect(controle.resolve({WidgetState.disabled}), Colors.white38);
       for (final color in [
-        theme.switchTheme.trackColor!,
         theme.checkboxTheme.fillColor!,
         theme.radioTheme.fillColor!,
       ]) {

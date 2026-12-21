@@ -86,6 +86,19 @@ class _ConfiguracoesContaState extends State<ConfiguracoesConta> {
     }
   }
 
+  Widget _iconeExcluir() => BadgeRelevo(
+    color: Colors.redAccent,
+    child: _excluindo
+        ? const SizedBox.square(
+            dimension: 22,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: Colors.redAccent,
+            ),
+          )
+        : const Icon(Icons.delete_outline, color: Colors.redAccent, size: 22),
+  );
+
   Widget _listaCompacta(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -132,14 +145,10 @@ class _ConfiguracoesContaState extends State<ConfiguracoesConta> {
       PremiumCard(
         padding: EdgeInsets.zero,
         child: ListTile(
-          leading: _excluindo
-              ? const SizedBox.square(
-                  dimension: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.delete_outline),
+          leading: _iconeExcluir(),
           title: TextoStrider(
             _excluindo ? 'Excluindo conta…' : 'Excluir conta',
+            style: const TextStyle(color: Colors.redAccent),
           ),
           trailing: const Icon(Icons.chevron_right),
           onTap: widget.conectado && !_excluindo ? _confirmar : null,
@@ -179,7 +188,12 @@ class _ConfiguracoesContaState extends State<ConfiguracoesConta> {
               PremiumCard(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: ListTile(
-                  leading: const BadgeRelevo(child: Icon(Icons.block_outlined)),
+                  leading: const BadgeRelevo(
+                    child: Icon(
+                      Icons.block_outlined,
+                      color: StriderUI.activeText,
+                    ),
+                  ),
                   title: const TextoStrider('Contas bloqueadas'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.push(
@@ -210,7 +224,7 @@ class _ConfiguracoesContaState extends State<ConfiguracoesConta> {
                 leading: const BadgeRelevo(
                   child: FaIcon(
                     FontAwesomeIcons.shieldHalved,
-                    color: StriderUI.primary,
+                    color: StriderUI.activeText,
                     size: 22,
                   ),
                 ),
@@ -236,25 +250,9 @@ class _ConfiguracoesContaState extends State<ConfiguracoesConta> {
               onTap: () => abrirPaginaLegal(context, 'excluir-conta'),
             ),
             PremiumCard(
-              accent: Colors.redAccent,
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: ListTile(
-                leading: BadgeRelevo(
-                  color: Colors.redAccent,
-                  child: _excluindo
-                      ? const SizedBox.square(
-                          dimension: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.redAccent,
-                          ),
-                        )
-                      : const FaIcon(
-                          FontAwesomeIcons.trashCan,
-                          color: Colors.redAccent,
-                          size: 22,
-                        ),
-                ),
+                leading: _iconeExcluir(),
                 title: TextoStrider(
                   _excluindo
                       ? 'Excluindo conta…'

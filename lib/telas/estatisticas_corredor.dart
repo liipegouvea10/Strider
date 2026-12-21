@@ -1,3 +1,5 @@
+import 'package:strider/modelos/modalidade_atividade.dart';
+
 import 'package:flutter/material.dart';
 import '../l10n/texto_strider.dart';
 import '../servico_feed.dart';
@@ -29,7 +31,7 @@ List<Map<String, dynamic>> atividadesDoPeriodo(
       ? inicio.add(const Duration(days: 7))
       : DateTime(agora.year, agora.month + 1);
   return atividades.where((a) {
-    if (a['activity_type'] == 'cycle') return false;
+    if (!ModalidadeAtividade.doRegistro(a).pontuaCorrida) return false;
     if (a['km'] is! num || a['seconds'] is! num) return false;
     if (!(a['km'] as num).isFinite ||
         !(a['seconds'] as num).isFinite ||

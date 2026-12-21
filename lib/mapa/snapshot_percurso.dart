@@ -5,7 +5,11 @@ import 'dart:ui' show Offset;
 
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart' as mb;
 
-import '../ui/cores_strider.dart';
+import 'package:latlong2/latlong.dart';
+
+import 'mapa_corrida_mapbox.dart' show extremosRotaMapbox, geometriaRotaMapbox;
+import 'trechos_percurso.dart';
+import 'marcadores_percurso.dart';
 
 /// Renderiza o percurso sobre o mapa sem montar uma view nativa na tela.
 Future<Uint8List> snapshotPercurso(
@@ -14,6 +18,8 @@ Future<Uint8List> snapshotPercurso(
   required double altura,
   required double densidade,
   String estilo = 'mapbox://styles/mapbox/dark-v11',
+  bool mostrarMarcadores = false,
+  Set<int> inicios = const {},
 }) async {
   final loaded = Completer<void>();
   final snapshot = await mb.Snapshotter.create(
@@ -43,27 +49,26 @@ Future<Uint8List> snapshotPercurso(
     await snapshot.setCamera(
       await snapshot.camera(
         coordinates: coords,
-        padding: mb.MbxEdgeInsets(top: 32, left: 32, bottom: 45, right: 32),
+        padding: mostrarMarcadores
+            ? mb.MbxEdgeInsets(top: 36, left: 44, bottom: 46, right: 44)
+            : mb.MbxEdgeInsets(top: 32, left: 32, bottom: 45, right: 32),
         bearing: 0,
         pitch: 0,
       ),
     );
+    final rota = [
+      for (final (i, p) in coordenadas.indexed)
+        inicios.contains(i) ? InicioTrecho(p.dy, p.dx) : LatLng(p.dy, p.dx),
+    ];
     await snapshot.addSource(
       mb.GeoJsonSource(
         id: 'share-route',
-        data: jsonEncode({
-          'type': 'Feature',
-          'properties': <String, dynamic>{},
-          'geometry': {
-            'type': 'LineString',
-            'coordinates': coordenadas.map((p) => [p.dx, p.dy]).toList(),
-          },
-        }),
+        data: jsonEncode(geometriaRotaMapbox(rota)),
       ),
     );
     for (final layer in [
       ('outline', 8.0, 0.85, 0xFF10291C),
-      ('line', 5.0, 1.0, verdeStrider.toARGB32()),
+      ('line', 5.0, 1.0, corPercurso.toARGB32()),
     ]) {
       await snapshot.addLayer(
         mb.LineLayer(
@@ -74,6 +79,34 @@ Future<Uint8List> snapshotPercurso(
           lineOpacity: layer.$3,
           lineCap: mb.LineCap.ROUND,
           lineJoin: mb.LineJoin.ROUND,
+        ),
+      );
+    }
+    if (mostrarMarcadores) {
+      for (final tipo in MarcadorPercurso.values) {
+        await snapshot.addImage(
+          tipo.name,
+          2,
+          await imagemMarcadorPercurso(tipo, trechoVisivel: true),
+        );
+      }
+      await snapshot.addSource(
+        mb.GeoJsonSource(
+          id: 'share-route-endpoints',
+          data: jsonEncode(
+            extremosRotaMapbox([
+              for (final ponto in coordenadas) LatLng(ponto.dy, ponto.dx),
+            ]),
+          ),
+        ),
+      );
+      await snapshot.addLayer(
+        mb.SymbolLayer(
+          id: 'share-route-flags',
+          sourceId: 'share-route-endpoints',
+          iconImageExpression: ['get', 'marcador'],
+          iconAllowOverlap: true,
+          iconIgnorePlacement: true,
         ),
       );
     }

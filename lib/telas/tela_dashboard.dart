@@ -1,3 +1,4 @@
+import '../modelos/modalidade_atividade.dart';
 import '../social/desafiar_corredor.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -581,7 +582,7 @@ class _TelaDashboardState extends State<TelaDashboard>
         final local = locais.where((p) => !p.encerrado).firstOrNull;
         setState(() => _proximoTreino = local?.proximo(DateTime.now()));
       }
-      if (!await servico.verificarAcesso()) {
+      if (await servico.verificarAcesso() != true) {
         if (mounted) setState(() => _proximoTreino = null);
         return;
       }
@@ -596,11 +597,11 @@ class _TelaDashboardState extends State<TelaDashboard>
     }
   }
 
-  Future<({bool acesso, PlanoTreino? plano})> _opcoesPlanilha() async {
+  Future<({bool? acesso, PlanoTreino? plano})> _opcoesPlanilha() async {
     if (_guest) return (acesso: false, plano: null);
     final servico = ServicoPlanilhas(_conta);
     final acesso = await servico.verificarAcesso();
-    final planos = acesso ? await servico.listar() : <PlanoTreino>[];
+    final planos = acesso == true ? await servico.listar() : <PlanoTreino>[];
     return (
       acesso: acesso,
       plano: planos.where((p) => !p.encerrado).firstOrNull,
@@ -624,106 +625,139 @@ class _TelaDashboardState extends State<TelaDashboard>
         await _gps();
         return;
       }
-      final opcoes = _opcoesPlanilha();
+      var opcoes = _opcoesPlanilha();
       final escolha =
           await showModalBottomSheet<
-            ({bool planilha, TreinoPlanilha? treino, bool agenda})
+            ({
+              ModalidadeAtividade? modalidade,
+              TreinoPlanilha? treino,
+              bool agenda,
+            })
           >(
             context: context,
             showDragHandle: true,
             isScrollControlled: true,
-            builder: (sheet) => SafeArea(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 22),
-                child: FutureBuilder(
-                  future: opcoes,
-                  builder: (context, snapshot) {
-                    final agora = DateTime.now();
-                    final plano = snapshot.data?.plano;
-                    final proximo = plano?.proximo(agora);
-                    final hoje =
-                        proximo != null &&
-                        diaPlanilha(proximo.data) == diaPlanilha(agora);
-                    final carregando =
-                        snapshot.connectionState != ConnectionState.done;
-                    final titulo = hoje
-                        ? 'Treino de hoje'
-                        : proximo != null
-                        ? 'Próximo treino'
-                        : 'Treino com planilha';
-                    final detalhe = proximo == null
-                        ? snapshot.data?.acesso == true
-                              ? (plano == null
-                                    ? 'Escolher planilha'
-                                    : 'Ver agenda')
-                              : 'Ver opções de acesso'
-                        : mensagemStrider(context, proximo.tipo) +
-                              (proximo.segundosPrevistos == 0
-                                  ? ''
-                                  : ' · ${tempoFeed(proximo.segundosPrevistos)}');
-                    return Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        TextoStrider(
-                          'Escolha seu treino',
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        const SizedBox(height: 16),
-                        PremiumCard(
-                          padding: EdgeInsets.zero,
-                          borderColor: Colors.transparent,
-                          child: ListTile(
-                            leading: const Icon(
-                              Icons.directions_run_rounded,
-                              color: verdeStrider,
-                            ),
-                            title: const TextoStrider('Corrida livre'),
-                            subtitle: const TextoStrider(
-                              'Abra o GPS e corra no seu ritmo.',
-                            ),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () => Navigator.pop(sheet, (
-                              planilha: false,
-                              treino: null,
-                              agenda: false,
-                            )),
+            builder: (sheet) => StatefulBuilder(
+              builder: (context, atualizarSheet) => SafeArea(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 22),
+                  child: FutureBuilder(
+                    future: opcoes,
+                    builder: (context, snapshot) {
+                      final agora = DateTime.now();
+                      final plano = snapshot.data?.plano;
+                      final proximo = plano?.proximo(agora);
+                      final hoje =
+                          proximo != null &&
+                          diaPlanilha(proximo.data) == diaPlanilha(agora);
+                      final carregando =
+                          snapshot.connectionState != ConnectionState.done;
+                      final indisponivel =
+                          !carregando &&
+                          (snapshot.hasError || snapshot.data?.acesso == null);
+                      final titulo = indisponivel
+                          ? 'Acesso à planilha indisponível'
+                          : hoje
+                          ? 'Próximo treino'
+                          : snapshot.data?.acesso == true
+                          ? (plano == null
+                                ? 'Escolher planilha'
+                                : 'Ver planilha')
+                          : 'Conhecer a Planilha Strider';
+                      final detalhe = proximo == null
+                          ? snapshot.data?.acesso == true
+                                ? (plano == null
+                                      ? 'Escolher planilha'
+                                      : 'Ver agenda')
+                                : 'Ver opções de acesso'
+                          : mensagemStrider(context, proximo.tipo) +
+                                (proximo.segundosPrevistos == 0
+                                    ? ''
+                                    : ' · ${tempoFeed(proximo.segundosPrevistos)}');
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextoStrider(
+                            'Escolha seu treino',
+                            style: Theme.of(context).textTheme.titleLarge,
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        PremiumCard(
-                          padding: EdgeInsets.zero,
-                          borderColor: Colors.transparent,
-                          child: ListTile(
-                            leading: const Icon(
-                              Icons.calendar_month_outlined,
-                              color: verdeStrider,
-                            ),
-                            title: TextoStrider(titulo),
-                            subtitle: carregando
-                                ? const TextoStrider(
-                                    'Verificando sua planilha…',
-                                  )
-                                : proximo == null
-                                ? TextoStrider(detalhe)
-                                : Text(
-                                    hoje
-                                        ? detalhe
-                                        : '$detalhe · ${mensagemStrider(context, 'Ver agenda')}',
+                          const SizedBox(height: 16),
+                          const TextoStrider('Atividade livre'),
+                          const SizedBox(height: 8),
+                          PremiumCard(
+                            padding: EdgeInsets.zero,
+                            borderColor: Colors.transparent,
+                            child: Column(
+                              children: [
+                                for (final m in ModalidadeAtividade.values) ...[
+                                  if (m != ModalidadeAtividade.corrida)
+                                    const Divider(
+                                      height: 1,
+                                      indent: 16,
+                                      endIndent: 16,
+                                    ),
+                                  ListTile(
+                                    leading: Icon(m.icone, color: verdeStrider),
+                                    title: TextoStrider(
+                                      m == ModalidadeAtividade.corrida
+                                          ? 'Corrida livre'
+                                          : m.nome,
+                                    ),
+                                    trailing: const Icon(Icons.chevron_right),
+                                    onTap: () => Navigator.pop(sheet, (
+                                      modalidade: m,
+                                      treino: null,
+                                      agenda: false,
+                                    )),
                                   ),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: carregando
-                                ? null
-                                : () => Navigator.pop(sheet, (
-                                    planilha: true,
-                                    treino: hoje ? proximo : null,
-                                    agenda: plano != null && !hoje,
-                                  )),
+                                ],
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
-                    );
-                  },
+                          const SizedBox(height: 22),
+                          const TextoStrider('Planilha Strider'),
+                          const SizedBox(height: 8),
+                          PremiumCard(
+                            padding: EdgeInsets.zero,
+                            borderColor: Colors.transparent,
+                            child: ListTile(
+                              leading: const Icon(
+                                Icons.calendar_month_outlined,
+                                color: verdeStrider,
+                              ),
+                              title: TextoStrider(titulo),
+                              subtitle: carregando
+                                  ? const TextoStrider(
+                                      'Verificando sua planilha…',
+                                    )
+                                  : indisponivel
+                                  ? const TextoStrider('Tentar novamente')
+                                  : proximo == null
+                                  ? TextoStrider(detalhe)
+                                  : Text(
+                                      hoje
+                                          ? detalhe
+                                          : '$detalhe · ${mensagemStrider(context, 'Ver agenda')}',
+                                    ),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: carregando
+                                  ? null
+                                  : indisponivel
+                                  ? () => atualizarSheet(
+                                      () => opcoes = _opcoesPlanilha(),
+                                    )
+                                  : () => Navigator.pop(sheet, (
+                                      modalidade: null,
+                                      treino: hoje ? proximo : null,
+                                      agenda: plano != null && !hoje,
+                                    )),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
@@ -735,10 +769,10 @@ class _TelaDashboardState extends State<TelaDashboard>
       }
       if (escolha.treino case final treino?) {
         await _gps(treino: treino, iniciarGuiado: true);
-      } else if (escolha.planilha) {
-        await _abrirPlanilhas(agenda: escolha.agenda);
+      } else if (escolha.modalidade case final modalidade?) {
+        await _gps(modalidade: modalidade);
       } else {
-        await _gps();
+        await _abrirPlanilhas(agenda: escolha.agenda);
       }
     } finally {
       _escolhendoTreino = false;
@@ -762,6 +796,7 @@ class _TelaDashboardState extends State<TelaDashboard>
   }
 
   Future<void> _gps({
+    ModalidadeAtividade modalidade = ModalidadeAtividade.corrida,
     TreinoPlanilha? treino,
     bool iniciarGuiado = false,
     Future<void> Function(Map<String, dynamic>)? salvarTreino,
@@ -800,7 +835,11 @@ class _TelaDashboardState extends State<TelaDashboard>
       final result = await Navigator.push<Map<String, dynamic>>(
         context,
         MaterialPageRoute(
-          builder: (_) => TelaGps(treino: treino, iniciarGuiado: iniciarGuiado),
+          builder: (_) => TelaGps(
+            treino: treino,
+            iniciarGuiado: iniciarGuiado,
+            modalidade: modalidade,
+          ),
         ),
       );
       if (!mounted) return;
@@ -820,8 +859,10 @@ class _TelaDashboardState extends State<TelaDashboard>
           if (!mounted) return;
         }
         String? motivacao;
-        if ((result?['resumo'] as Map?)?['atividade']?['activity_type'] !=
-            'cycle') {
+        final atividade = ModalidadeAtividade.doRegistro(
+          result?['resumo'] as Map? ?? {},
+        );
+        if (atividade.pontuaCorrida) {
           var historico = <Map<String, dynamic>>[];
           if (ServicoArmazenamento.contaAtual == _conta) {
             try {
@@ -849,6 +890,9 @@ class _TelaDashboardState extends State<TelaDashboard>
             pace: result?['pace'] as String? ?? '',
             kcal: result?['kcal'] as String? ?? '—',
             motivacao: motivacao,
+            rotuloRitmo: atividade.pontuaCorrida
+                ? 'Pace médio'
+                : atividade.tituloFrequencia,
             onCompartilhar: result?['resumo'] is Map
                 ? () => Navigator.push(
                     context,
@@ -866,8 +910,7 @@ class _TelaDashboardState extends State<TelaDashboard>
         if (!mounted) return;
         if (progressoAntes != null &&
             ServicoArmazenamento.contaAtual == _conta &&
-            (result?['resumo'] as Map?)?['atividade']?['activity_type'] !=
-                'cycle') {
+            atividade.pontuaCorrida) {
           await _local();
           if (!mounted || ServicoArmazenamento.contaAtual != _conta) return;
           final progressoDepois = ProgressaoCorrida.fromMap(_dados!);
@@ -879,12 +922,14 @@ class _TelaDashboardState extends State<TelaDashboard>
           }
         }
         final contaResumo = ServicoArmazenamento.contaAtual;
-        final futuras = _conquistasAposCorrida(
-          kmAntes,
-          pendentesAntes,
-          locaisAntes,
-          contaResumo,
-        );
+        final futuras = !atividade.pontuaCorrida
+            ? null
+            : _conquistasAposCorrida(
+                kmAntes,
+                pendentesAntes,
+                locaisAntes,
+                contaResumo,
+              );
         if (result?['resumo'] is Map) {
           await Navigator.push(
             context,
@@ -1161,7 +1206,8 @@ class _TelaDashboardState extends State<TelaDashboard>
     try {
       final plano = await ServicoCompeticao().plano();
       final temPlanilhas =
-          !plano.pro && await ServicoPlanilhas(_conta).verificarAcesso();
+          !plano.pro &&
+          await ServicoPlanilhas(_conta).verificarAcesso() == true;
       if (mounted &&
           !_excluindoConta &&
           revisao == _revisaoBeneficiosPro &&
@@ -1516,7 +1562,7 @@ class _TelaDashboardState extends State<TelaDashboard>
                         child: IconButton(
                           tooltip: mensagemStrider(context, 'Fale com o Stri'),
                           onPressed: _abrirStri,
-                          icon: const AvatarStri(),
+                          icon: const AvatarStri(mostrarBorda: false),
                         ),
                       ),
                       if (!_guest)
@@ -1591,7 +1637,7 @@ class _TelaDashboardState extends State<TelaDashboard>
                         _ => _perfil(d),
                       }).map(
                         (child) => _aba == 0 || _aba == 5
-                            ? ContornosDestacados(child: child)
+                            ? SuperficiesSemContorno(child: child)
                             : child,
                       ),
                     ],
@@ -1676,16 +1722,11 @@ class _TelaDashboardState extends State<TelaDashboard>
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final start = today.subtract(Duration(days: now.weekday - 1));
-    final semana = _corridas
-        .where(
-          (r) =>
-              (r['atividade'] as Map?)?['activity_type'] != 'cycle' &&
-              !DateTime.parse(r['data'] as String).toLocal().isBefore(start) &&
-              DateTime.parse(
-                r['data'] as String,
-              ).toLocal().isBefore(start.add(const Duration(days: 7))),
-        )
-        .toList();
+    final semana = filtrarCorridasPeriodo(
+      _corridas,
+      start,
+      start.add(const Duration(days: 7)),
+    );
     final km = semana.fold<double>(
       0,
       (a, r) => a + (r['distanciaKm'] as num).toDouble(),
@@ -2151,11 +2192,14 @@ class _TelaDashboardState extends State<TelaDashboard>
     const SizedBox(height: 12),
     Builder(
       builder: (context) {
-        final segundos = _corridas.fold<int>(
+        final corridas = _corridas.where(
+          (r) => ModalidadeAtividade.doRegistro(r).pontuaCorrida,
+        );
+        final segundos = corridas.fold<int>(
           0,
           (total, r) => total + ((r['segundosTotais'] as num?)?.toInt() ?? 0),
         );
-        final km = _corridas.fold<double>(
+        final km = corridas.fold<double>(
           0,
           (total, r) => total + ((r['distanciaKm'] as num?)?.toDouble() ?? 0),
         );
@@ -2298,6 +2342,7 @@ class _TelaDashboardState extends State<TelaDashboard>
                     ),
                     const SizedBox(height: 20),
                     PremiumCard(
+                      borderColor: Colors.transparent,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -2543,7 +2588,7 @@ class _TelaDashboardState extends State<TelaDashboard>
                     leading: const BadgeRelevo(
                       child: Icon(
                         Icons.monitor_weight_outlined,
-                        color: StriderUI.primary,
+                        color: StriderUI.activeText,
                       ),
                     ),
                     title: const TextoStrider('Meus dados físicos'),
@@ -2643,6 +2688,7 @@ class _TelaDashboardState extends State<TelaDashboard>
   List<Map<String, dynamic>> _trofeusLocais() {
     double maior = 0, melhor = 0;
     for (final r in _corridas) {
+      if (!ModalidadeAtividade.doRegistro(r).pontuaCorrida) continue;
       final km = (r['distanciaKm'] as num).toDouble();
       if (km > maior) maior = km;
       if (km > 0) {

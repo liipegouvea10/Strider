@@ -68,9 +68,7 @@ void main() {
     expect(find.text('Conteúdo 5'), findsOneWidget);
   });
 
-  testWidgets('contorno neutro troca de aba sem preencher o fundo', (
-    tester,
-  ) async {
+  testWidgets('realce neutro troca de aba sem adicionar borda', (tester) async {
     final dispatcher = tester.platformDispatcher;
     final acessibilidade = dispatcher.accessibilityFeatures;
     dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
@@ -81,31 +79,31 @@ void main() {
     );
     await tester.pumpWidget(_app());
 
-    Finder contorno(String aba) => find.descendant(
+    Finder realce(String aba) => find.descendant(
       of: find.byTooltip(aba),
       matching: find.byType(AnimatedContainer),
     );
     Color cor(String aba) {
-      final widget = tester.widget<AnimatedContainer>(contorno(aba));
+      final widget = tester.widget<AnimatedContainer>(realce(aba));
       final caixa = widget.decoration! as BoxDecoration;
-      expect(caixa.color, isNull);
-      return (caixa.border! as Border).top.color;
+      expect(caixa.border, isNull);
+      return caixa.color!;
     }
 
-    expect(cor('Início'), const Color(0x38E0E0E0));
-    expect(cor('Feed').a, 0);
+    expect(cor('Início'), const Color(0x0DFFFFFF));
+    expect(cor('Feed'), Colors.transparent);
     await tester.tap(find.text('Feed'));
     await tester.pumpAndSettle();
-    expect(cor('Início').a, 0);
-    expect(cor('Feed'), const Color(0x38E0E0E0));
+    expect(cor('Início'), Colors.transparent);
+    expect(cor('Feed'), const Color(0x0DFFFFFF));
     expect(
-      tester.widget<AnimatedContainer>(contorno('Feed')).duration,
+      tester.widget<AnimatedContainer>(realce('Feed')).duration,
       const Duration(milliseconds: 160),
     );
 
     await tester.pumpWidget(_app(reduzirMovimento: true));
     expect(
-      tester.widget<AnimatedContainer>(contorno('Feed')).duration,
+      tester.widget<AnimatedContainer>(realce('Feed')).duration,
       Duration.zero,
     );
   });

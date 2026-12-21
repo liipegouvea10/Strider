@@ -123,7 +123,6 @@ class _TelaLojaProState extends State<TelaLojaPro> {
             ),
             child: SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              activeThumbColor: Colors.black,
               title: const Text(
                 'Usar 200 Moedas = R\$ 10 OFF',
                 style: TextStyle(fontWeight: FontWeight.bold),

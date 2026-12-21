@@ -33,7 +33,7 @@ class TelaStore extends StatelessWidget {
               padding: EdgeInsets.zero,
               accent: StriderUI.emphasis,
               child: ListTile(
-                leading: Icon(item.$1, color: StriderUI.emphasis),
+                leading: Icon(item.$1, color: StriderUI.activeText),
                 title: TextoStrider(item.$2),
                 subtitle: TextoStrider(item.$3),
                 trailing: const Icon(Icons.chevron_right),
@@ -51,7 +51,7 @@ class TelaStore extends StatelessWidget {
             child: ListTile(
               leading: const Icon(
                 Icons.calendar_month_outlined,
-                color: StriderUI.emphasis,
+                color: StriderUI.activeText,
               ),
               title: const TextoStrider('Planilhas Strider'),
               subtitle: const TextoStrider(

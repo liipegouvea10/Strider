@@ -11,6 +11,7 @@ import '../servico_feed.dart';
 import '../servico_social.dart';
 import '../ui/card_corrida.dart';
 import '../ui/strider_ui.dart';
+import '../ui/seletor_percurso_feed.dart';
 
 class TelaPublicarCorrida extends StatefulWidget {
   const TelaPublicarCorrida({super.key, this.runId});
@@ -30,7 +31,10 @@ class _TelaPublicarCorridaState extends State<TelaPublicarCorrida> {
   bool _consultando = false, _consultaPendente = false;
   int _consulta = 0;
   String _visibility = 'friends';
-  bool _shareRoute = false, _shareMap = false, _busy = false;
+  PercursoFeed _percursoFeed = PercursoFeed.oculto;
+  bool get _shareRoute => _percursoFeed != PercursoFeed.oculto;
+  bool get _shareMap => _percursoFeed == PercursoFeed.mapa;
+  bool _busy = false;
   @override
   void initState() {
     super.initState();
@@ -79,8 +83,7 @@ class _TelaPublicarCorridaState extends State<TelaPublicarCorrida> {
       _consultaPendente = false;
       _error = null;
       _photo = null;
-      _shareRoute = false;
-      _shareMap = false;
+      _percursoFeed = PercursoFeed.oculto;
       _visibility = 'friends';
       _titulo.text = atividade?['title'] as String? ?? '';
       _caption.text = atividade?['description'] as String? ?? '';
@@ -101,8 +104,11 @@ class _TelaPublicarCorridaState extends State<TelaPublicarCorrida> {
         setState(() {
           _postExistente = post['id'] as String;
           _visibility = post['visibility'] as String;
-          _shareMap = post['share_map'] == true;
-          _shareRoute = !_shareMap && post['share_route'] == true;
+          _percursoFeed = post['share_map'] == true
+              ? PercursoFeed.mapa
+              : post['share_route'] == true
+              ? PercursoFeed.tracado
+              : PercursoFeed.oculto;
           _region.text = post['region'] as String? ?? '';
         });
         return;
@@ -199,7 +205,7 @@ class _TelaPublicarCorridaState extends State<TelaPublicarCorrida> {
           'p_post': post,
           'p_visibility': _visibility,
           'p_region': _region.text.trim(),
-          'p_share_route': _shareRoute || _shareMap,
+          'p_share_route': _shareRoute,
           'p_share_map': _shareMap,
         });
         if (!mounted) return;
@@ -213,7 +219,7 @@ class _TelaPublicarCorridaState extends State<TelaPublicarCorrida> {
         'caption': legenda,
         'visibility': _visibility,
         'region': _region.text.trim(),
-        'share_route': _shareRoute || _shareMap,
+        'share_route': _shareRoute,
         if (_shareMap) 'share_map': true,
         if (photo != null) 'arquivo': photo,
       });
@@ -410,39 +416,12 @@ class _TelaPublicarCorridaState extends State<TelaPublicarCorrida> {
                           'Ex.: Rio de Janeiro / RJ. Não informe endereço.',
                     ),
                   ),
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: _shareMap,
+                  SeletorPercursoFeed(
+                    valor: _percursoFeed,
+                    permitirOcultar: true,
                     onChanged: _busy
                         ? null
-                        : (v) => setState(() {
-                            _shareMap = v ?? false;
-                            if (_shareMap) _shareRoute = false;
-                          }),
-                    title: const TextoStrider(
-                      'Mostrar o mapa da corrida no Feed',
-                    ),
-                    subtitle: const TextoStrider(
-                      'Inclui o mapa das ruas e o percurso GPS. O início e o fim da rota ficam ocultos.',
-                    ),
-                    controlAffinity: ListTileControlAffinity.leading,
-                  ),
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: _shareRoute,
-                    onChanged: _busy
-                        ? null
-                        : (v) => setState(() {
-                            _shareRoute = v ?? false;
-                            if (_shareRoute) _shareMap = false;
-                          }),
-                    title: const TextoStrider(
-                      'Compartilhar o traçado aproximado',
-                    ),
-                    subtitle: const TextoStrider(
-                      'No Feed, mostra só o desenho, com o início e o fim ocultos. O percurso ainda pode ser reconhecido.',
-                    ),
-                    controlAffinity: ListTileControlAffinity.leading,
+                        : (opcao) => setState(() => _percursoFeed = opcao),
                   ),
                   if (_error != null)
                     Padding(

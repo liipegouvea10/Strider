@@ -1,3 +1,5 @@
+import 'package:strider/modelos/modalidade_atividade.dart';
+
 import 'ui/moldura_premium.dart';
 import 'anticheat_corrida.dart';
 import 'dart:convert';
@@ -326,10 +328,11 @@ class ServicoArmazenamento {
         segundosTotais > 604800) {
       throw ArgumentError('O treino precisa ter distância e tempo válidos.');
     }
-    final cycling = atividade?['activity_type'] == 'cycle';
-    final motivo = cycling
-        ? null
-        : AntiCheatCorrida.validarMedia(distanciaKm, segundosTotais);
+    final modalidade = ModalidadeAtividade.de(atividade?['activity_type']);
+    final boost = modalidade.pontuaCorrida && usarBoost;
+    final motivo = modalidade.pontuaCorrida
+        ? AntiCheatCorrida.validarMedia(distanciaKm, segundosTotais)
+        : null;
     if (motivo != null) throw ArgumentError(motivo);
     final conta = _conta;
     final db = await _banco();
@@ -343,7 +346,8 @@ class ServicoArmazenamento {
       if (existente.isNotEmpty) {
         final anterior = jsonDecode(existente.single['dados'] as String) as Map;
         if (anterior['distanciaKm'] != distanciaKm ||
-            (anterior['boostSolicitado'] == true) != usarBoost ||
+            (anterior['boostSolicitado'] == true) != boost ||
+            ModalidadeAtividade.doRegistro(anterior) != modalidade ||
             anterior['segundosTotais'] != segundosTotais ||
             jsonEncode(anterior['rota']) != jsonEncode(rota)) {
           throw ArgumentError('O identificador já pertence a outro treino.');
@@ -352,7 +356,7 @@ class ServicoArmazenamento {
         return;
       }
       final corrida = <String, dynamic>{
-        if (usarBoost) 'boostSolicitado': true,
+        if (boost) 'boostSolicitado': true,
         'id': id,
         if (atividade != null) 'atividade': atividade,
         'data': (concluidaEm ?? DateTime.now()).toUtc().toIso8601String(),
@@ -375,7 +379,7 @@ class ServicoArmazenamento {
         'dados': jsonEncode(corrida),
       });
       if (conta != 'visitante') {
-        if (!cycling) {
+        if (modalidade.pontuaCorrida) {
           final upload = Map<String, dynamic>.from(corrida)
             ..remove('training_id')
             ..remove('training_steps');
@@ -392,7 +396,7 @@ class ServicoArmazenamento {
           });
         }
       }
-      if (!cycling) _recompensar(dados, distanciaKm);
+      if (modalidade.pontuaCorrida) _recompensar(dados, distanciaKm);
       await _gravar(tx, conta, dados);
       await _removerTreinoEmAndamento(tx, conta, id);
     });
@@ -404,6 +408,9 @@ class ServicoArmazenamento {
     final conta = _conta;
     final db = await _banco();
     await db.transaction((tx) async {
+      if (_conta != conta || _excluindo.contains(conta)) {
+        throw StateError('A conta mudou.');
+      }
       final rows = await tx.query(
         'corridas',
         where: 'conta = ? AND id = ?',
@@ -413,7 +420,11 @@ class ServicoArmazenamento {
       final dados = Map<String, dynamic>.from(
         jsonDecode(rows.single['dados'] as String) as Map,
       );
+      if (dados['_oculta'] == true) return;
       dados['_oculta'] = true;
+      if (conta != 'visitante') {
+        await _enfileirar(tx, conta, 'hide_activity', {'id': id});
+      }
       await tx.update(
         'corridas',
         {'dados': jsonEncode(dados)},
@@ -421,6 +432,8 @@ class ServicoArmazenamento {
         whereArgs: [conta, id],
       );
     });
+    dadosLocais.value++;
+    aoSalvar?.call();
   }
 
   static Future<List<Map<String, dynamic>>> carregarCorridas({
@@ -531,6 +544,16 @@ class ServicoArmazenamento {
           _excluindo.contains(conta)) {
         throw StateError('Entre na sua conta para publicar.');
       }
+      if (dados['run'] case final String atividadeId) {
+        final ocultas = await tx.query(
+          'corridas',
+          columns: ['id'],
+          where:
+              "conta = ? AND id = ? AND json_extract(dados, '\$._oculta') = 1",
+          whereArgs: [conta, atividadeId],
+        );
+        if (ocultas.isNotEmpty) throw StateError('Atividade indisponível.');
+      }
       await tx.insert('sync_fila', {
         'conta': conta,
         'id': id,
@@ -613,7 +636,7 @@ class ServicoArmazenamento {
           where: 'conta = ? AND erro IS NULL',
           whereArgs: [conta],
           orderBy:
-              "CASE WHEN tipo = 'pending_feed_posts' THEN 1 ELSE 0 END, seq",
+              "CASE tipo WHEN 'hide_activity' THEN 0 WHEN 'pending_feed_posts' THEN 2 ELSE 1 END, seq",
           limit: 1,
         );
         if (fila.isEmpty) break;
@@ -623,7 +646,22 @@ class ServicoArmazenamento {
           final dados = Map<String, dynamic>.from(
             jsonDecode(op['dados'] as String) as Map,
           );
-          await repo.enviar(conta, tipo, op['id'] as String, dados);
+          // A ocultação já invalida rascunhos antigos da mesma atividade.
+          var publicar = true;
+          if (dados['run'] case final String atividadeId
+              when tipo == filaFeed) {
+            final ocultas = await db.query(
+              'corridas',
+              columns: ['id'],
+              where:
+                  "conta = ? AND id = ? AND json_extract(dados, '\$._oculta') = 1",
+              whereArgs: [conta, atividadeId],
+            );
+            publicar = ocultas.isEmpty;
+          }
+          if (publicar) {
+            await repo.enviar(conta, tipo, op['id'] as String, dados);
+          }
           conferir();
           // Removida somente após confirmação. Timeout após commit será repetido com o mesmo ID.
           await db.delete(

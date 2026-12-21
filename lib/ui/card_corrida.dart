@@ -1,3 +1,5 @@
+import 'package:strider/modelos/modalidade_atividade.dart';
+
 import 'package:strider/l10n/texto_strider.dart';
 import 'acoes_publicacao.dart';
 import 'previa_comentario.dart';
@@ -5,7 +7,9 @@ import '../telas/detalhes_corrida.dart';
 import 'dart:math' as math;
 import 'midias_atividade.dart';
 import 'mapa_publicacao_feed.dart';
+import '../mapa/trechos_percurso.dart';
 import '../mapa/mapa_corrida_mapbox.dart' show coordenadasRotaMapbox;
+import '../mapa/marcadores_percurso.dart';
 import 'package:flutter/material.dart';
 import '../servico_social.dart';
 import 'strider_ui.dart';
@@ -105,14 +109,15 @@ class MiniRotaFeed extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     image: true,
-    label: 'Traçado aproximado da corrida, sem coordenadas de localização',
+    label:
+        'Traçado aproximado da corrida com início e fim do trecho visível, sem coordenadas de localização',
     child: ClipRRect(
       borderRadius: BorderRadius.circular(16),
       child: SizedBox(
         height: 160,
         width: double.infinity,
         child: CustomPaint(
-          painter: _PintorRota(points),
+          painter: _PintorRota(points, rotular: showLabel),
           child: showLabel
               ? const Align(
                   alignment: Alignment.bottomLeft,
@@ -136,8 +141,9 @@ class MiniRotaFeed extends StatelessWidget {
 }
 
 class _PintorRota extends CustomPainter {
-  _PintorRota(this.points);
+  _PintorRota(this.points, {required this.rotular});
   final List points;
+  final bool rotular;
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(
@@ -157,22 +163,34 @@ class _PintorRota extends CustomPainter {
     for (var y = 10.0; y < size.height; y += 32) {
       canvas.drawLine(Offset(0, y), Offset(size.width, y - 12), grid);
     }
+    final margemX = rotular ? 42.0 : 22.0;
+    final margemY = rotular ? 32.0 : 18.0;
     final valid = points
         .whereType<Map>()
         .where((p) => p['x'] is num && p['y'] is num)
         .map(
-          (p) => Offset(
-            24 +
-                (p['x'] as num).toDouble().clamp(0, 1) *
-                    math.max(0, size.width - 48),
-            18 +
-                (p['y'] as num).toDouble().clamp(0, 1) *
-                    math.max(0, size.height - 54),
+          (p) => (
+            p[chaveInicioTrecho] == 1,
+            Offset(
+              margemX +
+                  (p['x'] as num).toDouble().clamp(0, 1) *
+                      math.max(0, size.width - margemX * 2),
+              margemY +
+                  (p['y'] as num).toDouble().clamp(0, 1) *
+                      math.max(0, size.height - margemY - (rotular ? 54 : 18)),
+            ),
           ),
         )
         .toList();
     if (valid.length < 2) return;
-    final path = Path()..addPolygon(valid, false);
+    final path = Path();
+    for (final (i, (inicio, p)) in valid.indexed) {
+      if (i == 0 || inicio) {
+        path.moveTo(p.dx, p.dy);
+      } else {
+        path.lineTo(p.dx, p.dy);
+      }
+    }
     canvas.drawPath(
       path,
       Paint()
@@ -190,13 +208,35 @@ class _PintorRota extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..color = StriderUI.activeText,
     );
-    canvas.drawCircle(valid.first, 4, Paint()..color = StriderUI.activeText);
-    canvas.drawCircle(valid.last, 4, Paint()..color = StriderUI.secondary);
+    if ((valid.first.$2 - valid.last.$2).distance < 16) {
+      desenharMarcadorPercurso(
+        canvas,
+        valid.first.$2,
+        MarcadorPercurso.largadaEChegada,
+        rotular: rotular,
+        trechoVisivel: true,
+      );
+    } else {
+      desenharMarcadorPercurso(
+        canvas,
+        valid.first.$2,
+        MarcadorPercurso.largada,
+        rotular: rotular,
+        trechoVisivel: true,
+      );
+      desenharMarcadorPercurso(
+        canvas,
+        valid.last.$2,
+        MarcadorPercurso.chegada,
+        rotular: rotular,
+        trechoVisivel: true,
+      );
+    }
   }
 
   @override
   bool shouldRepaint(covariant _PintorRota oldDelegate) =>
-      oldDelegate.points != points;
+      oldDelegate.points != points || oldDelegate.rotular != rotular;
 }
 
 class CardCorrida extends StatefulWidget {
@@ -290,10 +330,12 @@ class _CardCorridaState extends State<CardCorrida> {
   @override
   Widget build(BuildContext context) {
     final p = widget.post;
+    final modalidade = ModalidadeAtividade.doRegistro(p);
     final resumir = widget.resumoNoFeed && p['post_type'] != 'social';
     final media = p['media'] as List? ?? const [];
     final fotoLegada = p['photo_path'] as String?;
     final pontos = p['route'] as List? ?? const [];
+    final temMidia = media.isNotEmpty || fotoLegada != null;
     final rotaFeed = resumir ? coordenadasRotaMapbox(p['feed_map']) : null;
     final temMapa = rotaFeed != null && rotaFeed.length >= 2;
     final abrirMapa = widget.onAbrirAnexo == null
@@ -344,7 +386,7 @@ class _CardCorridaState extends State<CardCorrida> {
                                     ? 'Clãs'
                                     : p['visibility'] == 'friends'
                                     ? 'Conexões mútuas'
-                                    : 'Comunidade'}',
+                                    : 'Comunidade'}${modalidade.pontuaCorrida ? '' : ' · ${mensagemStrider(context, modalidade.nome)}'}',
                                 style: const TextStyle(
                                   fontSize: 10,
                                   color: Colors.white54,
@@ -394,7 +436,15 @@ class _CardCorridaState extends State<CardCorrida> {
                             : null,
                       ),
                     ],
-                    if (media.isNotEmpty || fotoLegada != null) ...[
+                    if (!temMapa && !temMidia && pontos.length >= 2) ...[
+                      const SizedBox(height: 14),
+                      InkWell(
+                        onTap: abrirMapa,
+                        borderRadius: BorderRadius.circular(16),
+                        child: MiniRotaFeed(points: pontos),
+                      ),
+                    ],
+                    if (temMidia) ...[
                       SizedBox(height: temMapa ? 8 : 14),
                       Row(
                         children: [
@@ -436,8 +486,12 @@ class _CardCorridaState extends State<CardCorrida> {
                           'DISTÂNCIA · KM',
                         ),
                         _metrica(
-                          paceFeed(p['km'] as num, p['seconds'] as num),
-                          'PACE · MIN/KM',
+                          modalidade.usaVelocidade
+                              ? _ritmoAtividade(p, modalidade)
+                              : paceFeed(p['km'] as num, p['seconds'] as num),
+                          modalidade.usaVelocidade
+                              ? 'VELOCIDADE MÉDIA'
+                              : 'PACE · MIN/KM',
                         ),
                         _metrica(tempoFeed(p['seconds'] as num), 'TEMPO TOTAL'),
                       ],
@@ -514,10 +568,28 @@ class _CardCorridaState extends State<CardCorrida> {
         : PremiumCard(padding: EdgeInsets.zero, child: conteudo);
   }
 
+  String _ritmoAtividade(
+    Map<String, dynamic> p,
+    ModalidadeAtividade modalidade,
+  ) {
+    final km = p['km'] as num;
+    final segundos = p['seconds'] as num;
+    return modalidade.usaVelocidade
+        ? modalidade.ritmoOuVelocidade(
+            km,
+            ModalidadeAtividade.segundosEmMovimento(p, segundos),
+          )
+        : '${paceFeed(km, segundos)} /km';
+  }
+
   Widget _resumoCorrida(Map<String, dynamic> p) {
+    final modalidade = ModalidadeAtividade.doRegistro(p);
     final resumo = [
       ('${(p['km'] as num).toStringAsFixed(2)} km', 'DISTÂNCIA'),
-      ('${paceFeed(p['km'] as num, p['seconds'] as num)} /km', 'RITMO MÉDIO'),
+      (
+        _ritmoAtividade(p, modalidade),
+        modalidade.usaVelocidade ? 'VELOCIDADE MÉDIA' : 'RITMO MÉDIO',
+      ),
       (tempoFeed(p['seconds'] as num), 'TEMPO'),
     ];
     return LayoutBuilder(

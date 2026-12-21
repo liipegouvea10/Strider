@@ -10,8 +10,9 @@ import 'respostas_stri.dart';
 const _mascote = 'assets/stri/stri.png';
 
 class AvatarStri extends StatelessWidget {
-  const AvatarStri({super.key, this.tamanho = 34});
+  const AvatarStri({super.key, this.tamanho = 34, this.mostrarBorda = true});
   final double tamanho;
+  final bool mostrarBorda;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -20,7 +21,7 @@ class AvatarStri extends StatelessWidget {
     padding: const EdgeInsets.all(1),
     decoration: BoxDecoration(
       shape: BoxShape.circle,
-      border: Border.all(color: StriderUI.outline),
+      border: mostrarBorda ? Border.all(color: StriderUI.outline) : null,
     ),
     child: ClipOval(
       child: Transform.scale(
@@ -53,7 +54,9 @@ class DicaStri extends StatelessWidget {
     const fundo = Color(0xFF153428);
     final forma = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(13),
-      side: const BorderSide(color: Color(0xFF377153)),
+      side: SuperficiesSemContorno.de(context)
+          ? BorderSide.none
+          : const BorderSide(color: Color(0xFF377153)),
     );
     return Align(
       alignment: Alignment.centerRight,

@@ -8,11 +8,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
 import 'package:strider/ui/cores_strider.dart';
+import 'package:image/image.dart' as img;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('export official Strider emblem without blurred shadows', () async {
     const natal = bool.fromEnvironment('STRIDER_NATAL');
+    const soRelogio = bool.fromEnvironment('STRIDER_WATCH_ICON_ONLY');
+    const soGoogle = bool.fromEnvironment('STRIDER_GOOGLE_ICON_ONLY');
     final asset = await rootBundle.load('assets/brand/strider-runner.png');
     final codec = await ui.instantiateImageCodec(asset.buffer.asUint8List());
     final frame = await codec.getNextFrame();
@@ -23,10 +26,12 @@ void main() {
       bool adaptive = false,
       double escala = .76,
       bool original = false,
+      bool fundoTransparente = false,
+      bool semAlfa = false,
     }) async {
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
-      if (!adaptive) {
+      if (!adaptive && !fundoTransparente) {
         canvas.drawColor(const Color(0xFF111111), BlendMode.src);
       }
       final comTouca = natal && !original;
@@ -58,12 +63,17 @@ void main() {
       final picture = recorder.endRecording();
       final image = await picture.toImage(size, size);
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      await File(path).writeAsBytes(bytes!.buffer.asUint8List());
+      final png = bytes!.buffer.asUint8List();
+      await File(path).writeAsBytes(
+        semAlfa
+            ? img.encodePng(img.decodePng(png)!.convert(numChannels: 3))
+            : png,
+      );
       image.dispose();
       picture.dispose();
     }
 
-    if (!const bool.fromEnvironment('STRIDER_GOOGLE_ICON_ONLY')) {
+    if (!soGoogle && !soRelogio) {
       await render(
         'assets/brand/strider-icon.png',
         1024,
@@ -81,7 +91,28 @@ void main() {
         escala: natal ? .68 : .76,
       );
     }
-    await render('assets/store/strider-icon-google-512.png', 512, escala: .68);
+    if (!soRelogio) {
+      await render(
+        'assets/store/strider-icon-google-512.png',
+        512,
+        escala: .68,
+      );
+    }
+    if (!soGoogle) {
+      await render(
+        'ios/StriderWatch/Assets.xcassets/AppIcon.appiconset/icon.png',
+        1024,
+        escala: natal ? .59 : .66,
+        semAlfa: true,
+      );
+      await render(
+        'ios/StriderWatch/Assets.xcassets/StriderLogo.imageset/strider.png',
+        192,
+        escala: .92,
+        original: true,
+        fundoTransparente: true,
+      );
+    }
     runner.dispose();
     codec.dispose();
   });

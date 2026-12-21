@@ -255,12 +255,75 @@ void main() {
     expect(find.text('Pausar'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+    GeolocatorPlatform.instance = plataformaOriginal;
+    await tester.runAsync(() async {
+      await ServicoArmazenamento.gravarTreinoEmAndamento('visitante', {
+        'id': 'pedal-gps',
+        'iniciada': '2026-12-16T03:00:00Z',
+        'modalidade': 'cycle',
+        'kcal': 0.0,
+        'ms': 720000,
+        'km': 0.0,
+        'rota': [],
+        'parciais': ParciaisCorrida().checkpoint(),
+        'anticheat': [0, 0, 0, 0, null],
+      });
+      await tester.pumpWidget(app);
+      await ServicoArmazenamento.carregarTreinoEmAndamento('visitante');
+    });
+    await tester.pumpAndSettle();
+    GeolocatorPlatform.instance = rastreamento;
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Retomar'));
+      await ServicoArmazenamento.carregarTreinoEmAndamento('visitante');
+    });
+    await tester.pumpAndSettle();
+
+    Position fix(int segundo, double longitude) => Position(
+      latitude: -22.9,
+      longitude: longitude,
+      timestamp: DateTime.utc(2026, 12, 16, 3, 12, segundo),
+      accuracy: 4,
+      altitude: 20,
+      altitudeAccuracy: 2,
+      heading: 90,
+      headingAccuracy: 2,
+      speed: 4,
+      speedAccuracy: .2,
+    );
+    final streamPedal = rastreamento.streams.last;
+    for (final p in [
+      fix(0, -43.1700),
+      fix(15, -43.1694),
+      fix(45, -43.1500),
+      fix(60, -43.1494),
+    ]) {
+      await tester.runAsync(() async {
+        streamPedal.add(p);
+        await ServicoArmazenamento.carregarTreinoEmAndamento('visitante');
+      });
+      await tester.pump();
+    }
+    final km =
+        (Geolocator.distanceBetween(-22.9, -43.1700, -22.9, -43.1694) +
+            Geolocator.distanceBetween(-22.9, -43.1500, -22.9, -43.1494)) /
+        1000;
+    final rotaPedal = tester.widget<MapaCorridaMapbox>(mapa).rota;
+    expect(rotaPedal, hasLength(4));
+    expect(geometriaRotaMapbox(rotaPedal)['features'], hasLength(2));
+    final metricas = tester.widget<MetricasCorrida>(painel);
+    expect(metricas.tempoMovimento, '00:30');
+    expect(metricas.ritmo, '${(km * 3600 / 30).toStringAsFixed(1)} km/h');
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }
 
 class _GpsSimulado extends GeolocatorPlatform {
   final streams = <StreamController<Position>>[];
   bool ligado = true;
+
+  @override
+  Stream<ServiceStatus> getServiceStatusStream() => const Stream.empty();
 
   @override
   Future<bool> isLocationServiceEnabled() async => ligado;

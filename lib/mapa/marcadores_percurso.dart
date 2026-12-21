@@ -8,20 +8,14 @@ const corPercurso = verdeStrider;
 
 enum MarcadorPercurso { largada, chegada, largadaEChegada }
 
-Future<mb.StyleImage> imagemMarcadorPercurso(MarcadorPercurso tipo) async {
+Future<mb.StyleImage> imagemMarcadorPercurso(
+  MarcadorPercurso tipo, {
+  bool trechoVisivel = false,
+}) async {
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder)..scale(2);
   const centro = Offset(36, 27);
-  if (tipo == MarcadorPercurso.largadaEChegada) {
-    _desenharBandeira(canvas, centro.translate(-9, 0), largada: true);
-    _desenharBandeira(canvas, centro.translate(9, 0), largada: false);
-  } else {
-    _desenharBandeira(
-      canvas,
-      centro,
-      largada: tipo == MarcadorPercurso.largada,
-    );
-  }
+  desenharMarcadorPercurso(canvas, centro, tipo, trechoVisivel: trechoVisivel);
   final picture = recorder.endRecording();
   try {
     final image = await picture.toImage(144, 108);
@@ -35,7 +29,46 @@ Future<mb.StyleImage> imagemMarcadorPercurso(MarcadorPercurso tipo) async {
   }
 }
 
-void _desenharBandeira(Canvas canvas, Offset centro, {required bool largada}) {
+void desenharMarcadorPercurso(
+  Canvas canvas,
+  Offset centro,
+  MarcadorPercurso tipo, {
+  bool rotular = true,
+  bool trechoVisivel = false,
+}) {
+  if (tipo == MarcadorPercurso.largadaEChegada) {
+    _desenharBandeira(
+      canvas,
+      centro.translate(-9, 0),
+      largada: true,
+      rotular: rotular,
+      trechoVisivel: trechoVisivel,
+    );
+    _desenharBandeira(
+      canvas,
+      centro.translate(9, 0),
+      largada: false,
+      rotular: rotular,
+      trechoVisivel: trechoVisivel,
+    );
+  } else {
+    _desenharBandeira(
+      canvas,
+      centro,
+      largada: tipo == MarcadorPercurso.largada,
+      rotular: rotular,
+      trechoVisivel: trechoVisivel,
+    );
+  }
+}
+
+void _desenharBandeira(
+  Canvas canvas,
+  Offset centro, {
+  required bool largada,
+  required bool rotular,
+  required bool trechoVisivel,
+}) {
   const fundo = Color(0xF21E1E1E);
   final paint = Paint()..color = largada ? corPercurso : fundo;
   canvas.drawCircle(centro, 8, paint);
@@ -72,9 +105,12 @@ void _desenharBandeira(Canvas canvas, Offset centro, {required bool largada}) {
     }
   }
 
+  if (!rotular) return;
   final rotulo = TextPainter(
     text: TextSpan(
-      text: largada ? 'Largada' : 'Chegada',
+      text: trechoVisivel
+          ? (largada ? 'Início visível' : 'Fim visível')
+          : (largada ? 'Largada' : 'Chegada'),
       style: const TextStyle(
         color: Colors.white,
         fontSize: 10,

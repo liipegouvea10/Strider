@@ -49,15 +49,6 @@ class _AtividadeDeslizavelState extends State<AtividadeDeslizavel> {
         return false;
       }
       final id = widget.corrida['id'] as String;
-      if (conta != 'visitante') {
-        await ServicoSocial.instance.client.rpc(
-          'strider_hide_activity',
-          params: {'p_run': id},
-        );
-      }
-      if (ServicoArmazenamento.contaAtual != conta) {
-        throw StateError('A conta mudou.');
-      }
       await ServicoArmazenamento.ocultarAtividade(id);
       if (mounted) await widget.onExcluir();
     } catch (e) {

@@ -1,3 +1,5 @@
+import 'package:strider/modelos/modalidade_atividade.dart';
+
 import 'package:strider/l10n/texto_strider.dart';
 import 'package:flutter/material.dart';
 import '../servico_armazenamento.dart';
@@ -41,8 +43,7 @@ List<Map<String, dynamic>> filtrarHistorico(
     _ => null,
   };
   return corridas.where((r) {
-    if (!incluirPedal &&
-        (r['atividade'] as Map?)?['activity_type'] == 'cycle') {
+    if (!incluirPedal && !ModalidadeAtividade.doRegistro(r).pontuaCorrida) {
       return false;
     }
     final data = DateTime.tryParse(r['data'] ?? '')?.toLocal();
@@ -210,8 +211,13 @@ class _HistoricoEstatisticasState extends State<HistoricoEstatisticas> {
                   child: PremiumCard(
                     padding: EdgeInsets.zero,
                     child: ListTile(
+                      leading: Icon(
+                        ModalidadeAtividade.doRegistro(r).icone,
+                        color: StriderUI.emphasis,
+                      ),
                       title: Text(
-                        (r['atividade'] as Map?)?['title'] ?? 'Corrida',
+                        (r['atividade'] as Map?)?['title'] ??
+                            ModalidadeAtividade.doRegistro(r).nome,
                       ),
                       subtitle: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -223,7 +229,7 @@ class _HistoricoEstatisticasState extends State<HistoricoEstatisticas> {
                               children: [
                                 TextSpan(
                                   text:
-                                      '${(r['distanciaKm'] as num).toStringAsFixed(2)} km • ${tempoFeed(r['segundosTotais'])} • ${paceFeed(r['distanciaKm'], r['segundosTotais'])} /km',
+                                      '${(r['distanciaKm'] as num).toStringAsFixed(2)} km • ${tempoFeed(r['segundosTotais'])} • ${ModalidadeAtividade.doRegistro(r).ritmoOuVelocidade(r['distanciaKm'] as num, ModalidadeAtividade.segundosEmMovimento(r, r['segundosTotais'] as num))}',
                                   style: StriderUI.metricaCorrida.copyWith(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w600,
@@ -250,11 +256,7 @@ class _HistoricoEstatisticasState extends State<HistoricoEstatisticas> {
                         MaterialPageRoute<void>(
                           builder: (_) => DetalhesCorrida(
                             r,
-                            onPublicar:
-                                widget.onPublicar == null ||
-                                    (r['atividade']
-                                            as Map?)?['activity_type'] ==
-                                        'cycle'
+                            onPublicar: widget.onPublicar == null
                                 ? null
                                 : () => widget.onPublicar!(r['id'] as String),
                           ),

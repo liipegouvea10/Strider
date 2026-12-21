@@ -29,90 +29,235 @@ struct WatchRunView: View {
   @Environment(\.scenePhase) private var phase
   @State private var saveConfirmation = false
   @State private var discardConfirmation = false
-  private let accent = Color.white
+
+  private let green = Color(red: 32.0 / 255, green: 217.0 / 255, blue: 120.0 / 255)
+  private let surface = Color(white: 24.0 / 255)
+  private let background = Color(white: 8.0 / 255)
+
   private var distance: Double { manager.summary?.distance_m ?? manager.run?.distance_m ?? 0 }
   private var elapsed: Double { manager.summary.map { $0.active_ms / 1000 } ?? manager.seconds }
   private var pace: String {
     guard distance > 5, elapsed > 0 else { return "—" }
-    let s = Int((elapsed / (distance / 1000)).rounded()); return String(format: "%02d:%02d", s / 60, s % 60)
+    let seconds = Int((elapsed / (distance / 1000)).rounded())
+    return String(format: "%d:%02d", seconds / 60, seconds % 60)
   }
   private var heart: String {
-    if let r = manager.summary { return r.hr.isEmpty ? "—" : String(Int((r.hr.reduce(0) { $0 + $1.bpm } / Double(r.hr.count)).rounded())) }
+    if let run = manager.summary {
+      guard !run.hr.isEmpty else { return "—" }
+      return String(Int((run.hr.reduce(0) { $0 + $1.bpm } / Double(run.hr.count)).rounded()))
+    }
     return manager.heart.map { String(Int($0.rounded())) } ?? "—"
   }
-  private var energy: String { (manager.summary?.kcal ?? manager.run?.kcal).map { String(Int($0.rounded())) } ?? "—" }
-  private func clock(_ value: Double) -> String { let s = max(0, Int(value)); return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%02d:%02d", s / 60, s % 60) }
+  private var energy: String {
+    (manager.summary?.kcal ?? manager.run?.kcal).map { String(Int($0.rounded())) } ?? "—"
+  }
+
+  private var status: (title: String, icon: String, color: Color) {
+    if manager.summary != nil { return ("Concluída", "checkmark.circle.fill", green) }
+    if manager.run != nil && manager.paused { return ("Pausada", "pause.circle.fill", .yellow) }
+    if manager.gpsReady {
+      return (manager.run == nil ? "GPS pronto" : "Em corrida", "location.fill", green)
+    }
+    return ("Buscando GPS", "location", .secondary)
+  }
+
   var body: some View {
-    GeometryReader { proxy in
-      ScrollView {
-        VStack(spacing: 6) {
-          HStack(spacing: 4) {
-            Image(systemName: manager.paused && manager.run != nil ? "pause.fill" : "location.fill")
-            Text(manager.summary != nil ? "CONCLUÍDA" : manager.run == nil ? (manager.gpsReady ? "GPS PRONTO" : "BUSCANDO GPS") : manager.paused ? "PAUSADA" : "GPS")
-              .font(.custom("Rajdhani-Bold", size: 11)).lineLimit(1).minimumScaleFactor(0.7)
-            Button { voice.toggle() } label: { Image(systemName: voice.enabled ? "speaker.wave.2.fill" : "speaker.slash.fill").font(.system(size: 12)) }
-              .buttonStyle(.plain).accessibilityLabel(voice.enabled ? "Silenciar coach de voz" : "Ativar coach de voz")
-            Spacer(minLength: 1)
-            Image("StriderLogo").resizable().scaledToFit().frame(width: 19, height: 19)
-            Text(Date(), style: .time).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
-          }.foregroundStyle(manager.paused && manager.run != nil ? Color.gray : accent)
-          if manager.run == nil && manager.summary == nil {
-            Image("StriderLogo").resizable().scaledToFit().frame(width: 66, height: 66)
-            icon("play.fill", color: accent, enabled: manager.gpsReady && !transfer.owner.isEmpty) { manager.start() }
-            if transfer.owner.isEmpty { Text("Abra o Strider no iPhone para vincular sua conta.").font(.system(size: 11)).multilineTextAlignment(.center).foregroundStyle(.secondary) }
-          } else {
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-              Text(String(format: "%.2f", distance / 1000)).font(.custom("Rajdhani-Bold", size: min(62, proxy.size.width * 0.32))).minimumScaleFactor(0.6)
-              Text("KM").font(.custom("Rajdhani-Bold", size: 19))
-            }.lineLimit(1)
-            HStack(spacing: 5) { metric(pace, label: "/KM"); metric(clock(elapsed), label: "TEMPO") }
-            HStack(spacing: 7) {
-              sensor("heart.fill", value: heart, label: manager.summary == nil ? "BPM" : "BPM MÉD.", color: .red)
-              sensor("flame.fill", value: energy, label: "KCAL", color: accent)
-            }
-            if manager.summary != nil {
-              Text("Salva no relógio · \(transfer.pending) na fila").font(.system(size: 10)).foregroundStyle(.secondary)
-              icon("checkmark", color: accent) { manager.next() }
-            } else if manager.paused {
-              HStack(spacing: 10) {
-                icon("play.fill", color: accent) { manager.resume() }
-                icon("stop.fill", color: Color(red: 0.7, green: 0.12, blue: 0.23)) { saveConfirmation = true }
-              }
-              Button { discardConfirmation = true } label: { Image(systemName: "trash").font(.system(size: 12)) }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Descartar corrida")
-            } else { icon("pause.fill", color: accent) { manager.pause() } }
-          }
-          if voice.enabled && !voice.available { Text("Instale a voz português (Brasil) para usar offline.").font(.system(size: 9)).foregroundStyle(.secondary).multilineTextAlignment(.center) }
-          if let message = manager.message { Text(message).font(.system(size: 10)).multilineTextAlignment(.center).foregroundStyle(.secondary) }
-          if transfer.pending > 0 && manager.run == nil && manager.summary == nil { Text("\(transfer.pending) treino(s) aguardando sincronização").font(.system(size: 10)).multilineTextAlignment(.center).foregroundStyle(.secondary) }
-        }.padding(.horizontal, 9).padding(.bottom, 8)
-      }.background(Color.black).scrollIndicators(.hidden)
-    }.background(Color.black).toolbar(.hidden, for: .navigationBar)
-      .onAppear { manager.prepare(); voice.refresh() }
-      .onChange(of: phase) { _, next in if next == .active { manager.prepare() } }
-      .confirmationDialog("Salvar corrida?", isPresented: $saveConfirmation, titleVisibility: .visible) {
-        Button { manager.save() } label: { Image(systemName: "checkmark") }.accessibilityLabel("Salvar corrida")
-        Button(role: .cancel) {} label: { Image(systemName: "xmark") }.accessibilityLabel("Cancelar")
+    ScrollView {
+      VStack(spacing: 9) {
+        header
+        if manager.run == nil && manager.summary == nil {
+          readyView
+        } else {
+          metrics
+          workoutActions
+        }
+        if voice.enabled && !voice.available {
+          note("Instale a voz em português (Brasil) para ouvir o coach offline.")
+        }
+        if let message = manager.message { note(message) }
+        if transfer.pending > 0 && manager.run == nil && manager.summary == nil {
+          note("\(transfer.pending) treino(s) aguardando sincronização")
+        }
       }
-      .confirmationDialog("Descartar esta corrida?", isPresented: $discardConfirmation, titleVisibility: .visible) {
-        Button(role: .destructive) { manager.discard() } label: { Image(systemName: "trash") }.accessibilityLabel("Descartar corrida")
-        Button(role: .cancel) {} label: { Image(systemName: "xmark") }.accessibilityLabel("Cancelar")
+      .padding(.horizontal, 9)
+      .padding(.bottom, 8)
+    }
+    .background(background.ignoresSafeArea())
+    .scrollIndicators(.hidden)
+    .toolbar(.hidden, for: .navigationBar)
+    .onAppear { manager.prepare(); voice.refresh() }
+    .onChange(of: phase) { _, next in if next == .active { manager.prepare() } }
+    .confirmationDialog("Salvar corrida?", isPresented: $saveConfirmation, titleVisibility: .visible) {
+      Button("Salvar corrida") { manager.save() }
+      Button("Cancelar", role: .cancel) {}
+    }
+    .confirmationDialog("Descartar esta corrida?", isPresented: $discardConfirmation, titleVisibility: .visible) {
+      Button("Descartar corrida", role: .destructive) { manager.discard() }
+      Button("Cancelar", role: .cancel) {}
+    }
+  }
+
+  private var header: some View {
+    HStack(spacing: 5) {
+      Image("StriderLogo")
+        .resizable()
+        .scaledToFit()
+        .frame(width: 18, height: 18)
+        .accessibilityHidden(true)
+      Label(status.title, systemImage: status.icon)
+        .font(typeface(11, relativeTo: .caption2))
+        .foregroundStyle(status.color)
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+      Spacer(minLength: 0)
+      Button { voice.toggle() } label: {
+        Image(systemName: voice.enabled ? "speaker.wave.2.fill" : "speaker.slash.fill")
+          .font(.system(size: 13, weight: .semibold))
+          .foregroundStyle(voice.enabled ? green : .secondary)
+          .frame(width: 34, height: 32)
+          .contentShape(Rectangle())
       }
+      .buttonStyle(.plain)
+      .accessibilityLabel(voice.enabled ? "Silenciar coach de voz" : "Ativar coach de voz")
+    }
   }
-  private func icon(_ name: String, color: Color, enabled: Bool = true, action: @escaping () -> Void) -> some View {
-    Button { WKInterfaceDevice.current().play(.click); action() } label: {
-      Image(systemName: name).font(.system(size: 24, weight: .bold)).foregroundStyle(name == "stop.fill" ? Color.white : Color.black)
-        .frame(maxWidth: 88).frame(height: 43)
-        .background(LinearGradient(colors: [color.opacity(0.95), color.opacity(0.52)], startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 22))
-        .overlay(RoundedRectangle(cornerRadius: 22).stroke(color.opacity(0.85), lineWidth: 1.5)).shadow(color: color.opacity(0.22), radius: 5, y: 2)
-    }.buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.4)
-      .accessibilityLabel(name == "play.fill" ? (manager.run == nil ? "Iniciar corrida" : "Retomar corrida") : name == "pause.fill" ? "Pausar corrida" : name == "stop.fill" ? "Encerrar corrida" : "Concluir")
+
+  private var readyView: some View {
+    VStack(spacing: 9) {
+      Image("StriderLogo")
+        .resizable()
+        .scaledToFit()
+        .frame(width: 52, height: 52)
+        .accessibilityHidden(true)
+      Text("Corrida livre")
+        .font(typeface(19, bold: true, relativeTo: .headline))
+        .multilineTextAlignment(.center)
+      actionButton("Iniciar", image: "play.fill", enabled: manager.gpsReady && !transfer.owner.isEmpty) {
+        manager.start()
+      }
+      if transfer.owner.isEmpty {
+        note("Abra o Strider no iPhone para vincular sua conta.")
+      }
+    }
   }
-  private func metric(_ value: String, label: String) -> some View {
-    VStack(spacing: 0) { Text(value).font(.custom("Rajdhani-Bold", size: 25)).lineLimit(1).minimumScaleFactor(0.7); Text(label).font(.system(size: 10)).foregroundStyle(.secondary) }
-      .frame(maxWidth: .infinity).padding(.vertical, 3).background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 9))
-      .overlay(RoundedRectangle(cornerRadius: 9).stroke(accent.opacity(0.22)))
+
+  private var metrics: some View {
+    VStack(spacing: 7) {
+      let km = (distance / 1000).formatted(.number.precision(.fractionLength(2)))
+      VStack(spacing: 1) {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+          Text(km)
+            .font(typeface(37, bold: true, relativeTo: .largeTitle))
+            .monospacedDigit()
+          Text("km")
+            .font(typeface(13, relativeTo: .caption))
+            .foregroundStyle(.secondary)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.65)
+        Text("Distância")
+          .font(typeface(10, relativeTo: .caption2))
+          .foregroundStyle(.secondary)
+      }
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel("Distância: \(km) quilômetros")
+
+      HStack(spacing: 5) {
+        metric(pace, label: "Ritmo /km")
+        metric(clock(elapsed), label: "Tempo")
+      }
+      HStack(spacing: 5) {
+        metric(heart, label: manager.summary == nil ? "BPM" : "BPM médio", icon: "heart.fill", iconColor: .red)
+        metric(energy, label: "kcal", icon: "flame.fill", iconColor: green)
+      }
+    }
   }
-  private func sensor(_ name: String, value: String, label: String, color: Color) -> some View {
-    HStack(spacing: 2) { Image(systemName: name).foregroundStyle(color); Text(value).font(.custom("Rajdhani-Bold", size: 20)); Text(label).font(.system(size: 8)).foregroundStyle(.secondary) }.frame(maxWidth: .infinity).lineLimit(1).minimumScaleFactor(0.7)
+
+  @ViewBuilder
+  private var workoutActions: some View {
+    if manager.summary != nil {
+      note(transfer.pending > 0 ? "Salva no relógio · \(transfer.pending) na fila" : "Corrida salva")
+      actionButton("Concluir", image: "checkmark") { manager.next() }
+    } else if manager.paused {
+      HStack(spacing: 5) {
+        actionButton("Retomar", image: "play.fill") { manager.resume() }
+        actionButton("Encerrar", image: "stop.fill", secondary: true) { saveConfirmation = true }
+      }
+      Button("Descartar", systemImage: "trash") { discardConfirmation = true }
+        .font(typeface(11, relativeTo: .caption2))
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .accessibilityLabel("Descartar corrida")
+    } else {
+      actionButton("Pausar", image: "pause.fill") { manager.pause() }
+    }
+  }
+
+  private func actionButton(
+    _ title: String, image: String, enabled: Bool = true, secondary: Bool = false,
+    action: @escaping () -> Void
+  ) -> some View {
+    Button {
+      WKInterfaceDevice.current().play(.click)
+      action()
+    } label: {
+      Label(title, systemImage: image)
+        .font(typeface(12, bold: true, relativeTo: .caption))
+        .foregroundStyle(secondary ? Color.white : background)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .background(secondary ? surface : green, in: RoundedRectangle(cornerRadius: 13))
+    }
+    .buttonStyle(.plain)
+    .disabled(!enabled)
+    .opacity(enabled ? 1 : 0.45)
+  }
+
+  private func metric(_ value: String, label: String, icon: String? = nil, iconColor: Color = .secondary) -> some View {
+    VStack(spacing: 3) {
+      HStack(spacing: 3) {
+        if let icon {
+          Image(systemName: icon)
+            .font(.system(size: 9))
+            .foregroundStyle(iconColor)
+        }
+        Text(value)
+          .font(typeface(icon == nil ? 20 : 15, bold: true, relativeTo: .headline))
+          .monospacedDigit()
+      }
+      .lineLimit(1)
+      .minimumScaleFactor(0.65)
+      Text(label)
+        .font(typeface(9, relativeTo: .caption2))
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+    }
+    .frame(maxWidth: .infinity)
+    .padding(.horizontal, 4)
+    .padding(.vertical, 5)
+    .background(surface, in: RoundedRectangle(cornerRadius: 10))
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(label)
+    .accessibilityValue(value)
+  }
+
+  private func note(_ text: String) -> some View {
+    Text(text)
+      .font(typeface(10, relativeTo: .caption2))
+      .multilineTextAlignment(.center)
+      .foregroundStyle(.secondary)
+  }
+
+  private func typeface(_ size: CGFloat, bold: Bool = false, relativeTo style: Font.TextStyle) -> Font {
+    .custom(bold ? "StriderJakartaSans-Bold" : "StriderJakartaSans-SemiBold", size: size, relativeTo: style)
+  }
+
+  private func clock(_ value: Double) -> String {
+    let seconds = max(0, Int(value))
+    return seconds >= 3600
+      ? String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+      : String(format: "%02d:%02d", seconds / 60, seconds % 60)
   }
 }

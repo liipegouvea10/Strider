@@ -1,8 +1,78 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:strider/modelos/modalidade_atividade.dart';
 import 'package:strider/telas/tela_salvar_atividade.dart';
 
 void main() {
+  testWidgets('só compartilha mapa real quando selecionado para o Feed', (
+    t,
+  ) async {
+    Map<String, dynamic>? salvo;
+    for (final privado in [false, true]) {
+      await t.pumpWidget(
+        MaterialApp(
+          home: TelaSalvarAtividade(
+            key: ValueKey(privado),
+            rota: const [
+              {'lat': -22.9, 'lng': -43.1},
+              {'lat': -22.9, 'lng': -43.11},
+              {'lat': -22.9, 'lng': -43.12},
+              {'lat': -22.9, 'lng': -43.13},
+            ],
+            km: 3,
+            segundos: 900,
+            salvar: (valor) async => salvo = valor,
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      final mapa = find.widgetWithText(ChoiceChip, 'Mapa real');
+      final tracado = find.widgetWithText(ChoiceChip, 'Só traçado');
+      await t.ensureVisible(mapa);
+      expect(t.widget<ChoiceChip>(tracado).selected, isTrue);
+      await t.tap(mapa);
+      await t.pumpAndSettle();
+      expect(t.widget<ChoiceChip>(mapa).selected, isTrue);
+      if (privado) {
+        final visibilidade = find.byTooltip('Visibilidade da atividade');
+        await t.ensureVisible(visibilidade);
+        await t.tap(visibilidade);
+        await t.pumpAndSettle();
+        await t.tap(find.text('Somente eu'));
+        await t.pumpAndSettle();
+        expect(mapa, findsNothing);
+      }
+      await t.tap(find.widgetWithText(FilledButton, 'Salvar Atividade'));
+      await t.pump();
+      expect(salvo?['share_map'], privado ? isNull : isTrue);
+    }
+  });
+
+  testWidgets('pedalada exibe velocidade baseada no tempo em movimento', (
+    t,
+  ) async {
+    Map<String, dynamic>? salvo;
+    await t.pumpWidget(
+      MaterialApp(
+        home: TelaSalvarAtividade(
+          rota: const [],
+          modalidade: ModalidadeAtividade.ciclismo,
+          km: 5,
+          segundos: 1800,
+          segundosMovimento: 900,
+          salvar: (dados) async => salvo = dados,
+        ),
+      ),
+    );
+    expect(find.text('20.0 km/h'), findsOneWidget);
+    expect(find.text('Velocidade média'), findsOneWidget);
+    final salvar = find.widgetWithText(FilledButton, 'Salvar Atividade');
+    await t.ensureVisible(salvar);
+    await t.tap(salvar);
+    await t.pump();
+    expect(salvo?['activity_type'], 'cycle');
+  });
+
   testWidgets('descartar exige confirmação e não chama salvamento', (t) async {
     var saves = 0, discards = 0;
     await t.pumpWidget(

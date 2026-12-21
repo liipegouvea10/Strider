@@ -11,6 +11,7 @@ import '../compartilhamento/cartao_atividade.dart' show TracadoAdesivo;
 import '../ui/feedback_strider.dart' show reduzirAnimacoes;
 import 'configuracao_mapbox.dart';
 import 'marcadores_percurso.dart';
+import 'trechos_percurso.dart';
 import 'percurso_reproduzivel.dart';
 
 const _fonteReproducao = 'strider-route-replay';
@@ -44,6 +45,8 @@ class MapaCorridaMapbox extends StatefulWidget {
     this.preview = false,
     this.inclinacaoPrevia = 0,
     this.fallbackPrevia,
+    this.recarregarPrevia = true,
+    this.trechoVisivel = false,
     this.ornamentsAtBottom = false,
     this.gpsInterrompido = false,
     this.tituloReproducao,
@@ -53,6 +56,7 @@ class MapaCorridaMapbox extends StatefulWidget {
   final bool preview, preencherAltura, posicaoConfirmada;
   final double inclinacaoPrevia;
   final Widget? fallbackPrevia;
+  final bool recarregarPrevia, trechoVisivel;
   final String? tituloReproducao;
   final bool ornamentsAtBottom;
   final bool gpsInterrompido;
@@ -67,21 +71,26 @@ List<LatLng> coordenadasRotaMapbox(Object? rota) => [
     if (ponto['lat'] case final num lat)
       if (ponto['lng'] case final num lng)
         if (lat.abs() <= 90 && lng.abs() <= 180)
-          LatLng(lat.toDouble(), lng.toDouble()),
+          ponto[chaveInicioTrecho] == 1
+              ? InicioTrecho(lat.toDouble(), lng.toDouble())
+              : LatLng(lat.toDouble(), lng.toDouble()),
 ];
 
 Map<String, dynamic> geometriaRotaMapbox(List<LatLng> points) => {
   'type': 'FeatureCollection',
   'features': [
-    if (points.length >= 2)
-      {
-        'type': 'Feature',
-        'properties': <String, dynamic>{},
-        'geometry': {
-          'type': 'LineString',
-          'coordinates': points.map((p) => [p.longitude, p.latitude]).toList(),
+    for (final trecho in trechosPercurso(points))
+      if (trecho.length >= 2)
+        {
+          'type': 'Feature',
+          'properties': <String, dynamic>{},
+          'geometry': {
+            'type': 'LineString',
+            'coordinates': trecho
+                .map((p) => [p.longitude, p.latitude])
+                .toList(),
+          },
         },
-      },
   ],
 };
 
@@ -419,7 +428,10 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
             await map.addImage(
               tipo.name,
               2,
-              await imagemMarcadorPercurso(tipo),
+              await imagemMarcadorPercurso(
+                tipo,
+                trechoVisivel: widget.trechoVisivel,
+              ),
             );
           }
           await map.addLayer(
@@ -870,7 +882,7 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
             painter: TracadoAdesivo([
               for (final ponto in widget.rota)
                 Offset(ponto.longitude, -ponto.latitude),
-            ]),
+            ], inicios: iniciosDosTrechos(widget.rota)),
           ),
         );
       }
@@ -940,15 +952,16 @@ class _MapaCorridaMapboxState extends State<MapaCorridaMapbox>
             fit: StackFit.expand,
             children: [
               widget.fallbackPrevia!,
-              Positioned(
-                right: 8,
-                top: 8,
-                child: IconButton.filledTonal(
-                  onPressed: _repetir,
-                  icon: const Icon(Icons.refresh),
-                  tooltip: 'Tentar carregar o mapa novamente',
+              if (widget.recarregarPrevia)
+                Positioned(
+                  right: 8,
+                  top: 8,
+                  child: IconButton.filledTonal(
+                    onPressed: _repetir,
+                    icon: const Icon(Icons.refresh),
+                    tooltip: 'Tentar carregar o mapa novamente',
+                  ),
                 ),
-              ),
             ],
           )
         else if (widget.preencherAltura && (!_ready || _erro != null))
@@ -1084,7 +1097,7 @@ class _EstadoMapa extends StatelessWidget {
                     painter: TracadoAdesivo([
                       for (final ponto in rota)
                         Offset(ponto.longitude, -ponto.latitude),
-                    ]),
+                    ], inicios: iniciosDosTrechos(rota)),
                   ),
                 ),
               if (onRetry != null)

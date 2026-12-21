@@ -19,9 +19,23 @@ class ContornosDestacados extends InheritedWidget {
   bool updateShouldNotify(ContornosDestacados oldWidget) => false;
 }
 
+/// Removes decorative outlines without changing tap, focus or selection states.
+class SuperficiesSemContorno extends InheritedWidget {
+  const SuperficiesSemContorno({super.key, required super.child});
+
+  static bool de(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SuperficiesSemContorno>() !=
+      null;
+
+  @override
+  bool updateShouldNotify(SuperficiesSemContorno oldWidget) => false;
+}
+
 class StriderUI {
   static Color contorno(BuildContext context, Color original) =>
-      ContornosDestacados.de(context)
+      SuperficiesSemContorno.de(context)
+      ? Colors.transparent
+      : ContornosDestacados.de(context)
       ? original
       : original.withValues(alpha: .38);
   static double espessuraContorno(BuildContext context) =>
@@ -300,7 +314,16 @@ class StriderUI {
         linearTrackColor: surfaceRaised,
       ),
       switchTheme: SwitchThemeData(
-        trackColor: WidgetStateProperty.resolveWith(_selectedColor),
+        trackColor: WidgetStateProperty.resolveWith(
+          (states) => _selectedColor(states) ?? surfaceRaised,
+        ),
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return Colors.white38;
+          return states.contains(WidgetState.selected) ? bg : secondary;
+        }),
+        trackOutlineColor: WidgetStateProperty.resolveWith(
+          (states) => _selectedColor(states) ?? outline,
+        ),
       ),
       checkboxTheme: CheckboxThemeData(
         fillColor: WidgetStateProperty.resolveWith(_selectedColor),
@@ -646,17 +669,23 @@ class Metrica extends StatelessWidget {
   final String value, label;
   final Color color;
   final TextStyle? estiloValor;
+  final IconData? icone;
   const Metrica(
     this.value,
     this.label, {
     super.key,
     this.color = Colors.white,
     this.estiloValor,
+    this.icone,
   });
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
+      if (icone case final simbolo?) ...[
+        Icon(simbolo, size: 20, color: StriderUI.activeText),
+        const SizedBox(height: 6),
+      ],
       FittedBox(
         child: Text(
           value,
@@ -754,12 +783,14 @@ class BadgeRelevo extends StatelessWidget {
     super.key,
     required this.child,
     this.color = StriderUI.primary,
+    this.padding = const EdgeInsets.all(10),
   });
   final Widget child;
   final Color color;
+  final EdgeInsetsGeometry padding;
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(10),
+    padding: padding,
     decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(12),
       gradient: LinearGradient(

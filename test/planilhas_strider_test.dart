@@ -29,7 +29,8 @@ class _PlanilhaFixture extends ServicoPlanilhas {
   }
 
   @override
-  Future<bool> verificarAcesso() async => true;
+  Future<bool?> verificarAcesso() async => acesso;
+  bool? acesso = true;
 
   @override
   Future<List<PlanoTreino>> listar({bool apenasLocal = false}) async => [
@@ -46,6 +47,31 @@ TreinoPlanilha _corrida(String id, DateTime data) =>
     ]);
 
 void main() {
+  testWidgets('consulta indisponível permite tentar sem exibir oferta', (
+    t,
+  ) async {
+    final fixture = _PlanilhaFixture(
+      PlanoTreino(id, ObjetivoPlanilha.cinco, [
+        _corrida('sessao', DateTime.now()),
+      ]),
+    )..acesso = null;
+    await t.pumpWidget(
+      MaterialApp(
+        home: TelaPlanilhas(
+          conta: 'runner',
+          servico: fixture,
+          iniciar: (_, __) async {},
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Acesso à planilha indisponível'), findsOneWidget);
+    fixture.acesso = true;
+    await t.tap(find.text('Tentar novamente'));
+    await t.pumpAndSettle();
+    expect(find.text('Minha planilha'), findsOneWidget);
+  });
+
   testWidgets('atalhos e filtro da planilha funcionam com texto ampliado', (
     t,
   ) async {

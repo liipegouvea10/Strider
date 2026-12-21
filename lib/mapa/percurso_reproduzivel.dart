@@ -3,6 +3,8 @@ import 'dart:ui';
 
 import 'package:latlong2/latlong.dart';
 
+import 'trechos_percurso.dart';
+
 /// A distância na projeção Mercator mantém o ponto junto à linha do Mapbox.
 class PercursoReproduzivel {
   PercursoReproduzivel(List<LatLng> pontos)
@@ -18,7 +20,10 @@ class PercursoReproduzivel {
       final lat = ponto.latitude.clamp(-85.051129, 85.051129) * math.pi / 180;
       final posicao = Offset(x, math.log(math.tan(math.pi / 4 + lat / 2)));
       _distancias.add(
-        anterior == null ? 0 : _distancias.last + (posicao - anterior).distance,
+        anterior == null
+            ? 0
+            : _distancias.last +
+                  (ponto is InicioTrecho ? 0 : (posicao - anterior).distance),
       );
       _projecao.add(posicao);
     }

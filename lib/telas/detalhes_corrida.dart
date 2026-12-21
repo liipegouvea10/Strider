@@ -1,3 +1,5 @@
+import 'package:strider/modelos/modalidade_atividade.dart';
+
 import 'package:strider/l10n/texto_strider.dart';
 import '../ui/conquistas_periodo.dart';
 import '../compartilhamento/tela_compartilhar_atividade.dart';
@@ -44,6 +46,12 @@ class DetalhesCorrida extends StatelessWidget {
     final a = r['atividade'] as Map? ?? r,
         km = (r['distanciaKm'] ?? r['km'] ?? 0) as num,
         seg = (r['segundosTotais'] ?? r['seconds'] ?? 0) as num;
+    final modalidade = ModalidadeAtividade.doRegistro(r);
+    final movimento = ModalidadeAtividade.segundosEmMovimento(r, seg);
+    final unidade = modalidade.usaVelocidade ? 'km/h' : '/km';
+    String formatarParcial(num segundosPorKm) => modalidade.usaVelocidade
+        ? (segundosPorKm > 0 ? (3600 / segundosPorKm).toStringAsFixed(1) : '—')
+        : ritmo(segundosPorKm);
     final linhas = (a['splits'] as List? ?? [])
         .whereType<Map>()
         .where(
@@ -78,10 +86,10 @@ class DetalhesCorrida extends StatelessWidget {
     final titulo = [
       a['title'],
       r['caption'],
-      'Minha corrida',
+      modalidade.pontuaCorrida ? 'Minha corrida' : modalidade.nome,
     ].whereType<String>().firstWhere((texto) => texto.trim().isNotEmpty);
     final metrics = <(IconData, String, String)>[
-      (Icons.directions_run, 'Distância', '${km.toStringAsFixed(2)} km'),
+      (modalidade.icone, 'Distância', '${km.toStringAsFixed(2)} km'),
       (
         Icons.timer_outlined,
         'Tempo',
@@ -91,14 +99,21 @@ class DetalhesCorrida extends StatelessWidget {
       ),
       (
         Icons.speed_outlined,
-        'Ritmo médio',
-        km > 0 ? '${ritmo(seg / km)} /km' : '—',
+        modalidade.tituloFrequencia,
+        modalidade.ritmoOuVelocidade(km, movimento),
       ),
-      (
-        Icons.local_fire_department_outlined,
-        'Calorias',
-        kcal is num && kcal.isFinite ? '${kcal.round()} kcal' : '—',
-      ),
+      if (modalidade.usaVelocidade)
+        (
+          Icons.timer_outlined,
+          'Tempo em movimento',
+          a['moving_seconds'] is num ? tempoFeed(movimento) : '—',
+        )
+      else
+        (
+          Icons.local_fire_department_outlined,
+          'Calorias',
+          kcal is num && kcal.isFinite ? '${kcal.round()} kcal' : '—',
+        ),
       (
         Icons.landscape_outlined,
         'Elevação',
@@ -298,10 +313,12 @@ class DetalhesCorrida extends StatelessWidget {
                       width: width,
                       child: Column(
                         children: [
-                          const _LinhaParcial(
+                          _LinhaParcial(
                             km: 'Distância',
                             tempo: 'Tempo',
-                            ritmo: 'Ritmo /km',
+                            ritmo: modalidade.usaVelocidade
+                                ? 'Vel. km/h'
+                                : 'Ritmo /km',
                             elevacao: 'Elev.',
                             header: true,
                           ),
@@ -309,7 +326,7 @@ class DetalhesCorrida extends StatelessWidget {
                             _LinhaParcial(
                               km: '${distanciaParcial.format(l['m'] / 1000)} km',
                               tempo: tempoFeed(l['s']),
-                              ritmo: ritmo(l['s'] * 1000 / l['m']),
+                              ritmo: formatarParcial(l['s'] * 1000 / l['m']),
                               elevacao:
                                   l['e'] is num && (l['e'] as num).isFinite
                                   ? '${l['e'].round()} m'
@@ -332,18 +349,23 @@ class DetalhesCorrida extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             TextoStrider(
-              'Ritmo',
+              modalidade.usaVelocidade ? 'Velocidade' : 'Ritmo',
               key: const ValueKey('grafico-ritmo-titulo'),
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 12),
             if (serie.isEmpty)
-              const TextoStrider('Sem amostras de ritmo.')
+              TextoStrider(
+                modalidade.usaVelocidade
+                    ? 'Sem amostras de velocidade.'
+                    : 'Sem amostras de ritmo.',
+              )
             else
               _GraficoRitmo(
                 serie: serie,
-                ritmo: ritmo,
-                media: km > 0 && seg > 0 ? seg / km : null,
+                ritmo: formatarParcial,
+                unidade: unidade,
+                media: km > 0 && movimento > 0 ? movimento / km : null,
               ),
           ],
         ),
@@ -459,7 +481,7 @@ class _Metrica extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(item.$1, size: 14, color: StriderUI.primary),
+              Icon(item.$1, size: 14, color: StriderUI.activeText),
               const SizedBox(width: 4),
               Expanded(
                 child: TextoStrider(
@@ -536,7 +558,13 @@ class _LinhaParcial extends StatelessWidget {
 }
 
 class _GraficoRitmo extends StatefulWidget {
-  const _GraficoRitmo({required this.serie, required this.ritmo, this.media});
+  const _GraficoRitmo({
+    required this.serie,
+    required this.ritmo,
+    required this.unidade,
+    this.media,
+  });
+  final String unidade;
 
   final List<num> serie;
   final String Function(num) ritmo;
@@ -576,7 +604,7 @@ class _GraficoRitmoState extends State<_GraficoRitmo> {
               const SizedBox(width: 16, child: Divider(color: Colors.white54)),
               TextoStrider('Média da corrida', style: rotulo),
               Text(
-                '${widget.ritmo(media)} /km',
+                '${widget.ritmo(media)} ${widget.unidade}',
                 style: StriderUI.metricaCorrida.copyWith(fontSize: 14),
               ),
             ],
@@ -643,7 +671,7 @@ class _GraficoRitmoState extends State<_GraficoRitmo> {
             TextoStrider('Início', style: rotulo),
             if (amostra != null)
               Text(
-                '${widget.ritmo(serie[amostra])} /km',
+                '${widget.ritmo(serie[amostra])} ${widget.unidade}',
                 style: StriderUI.metricaCorrida.copyWith(
                   fontSize: 14,
                   color: StriderUI.activeText,

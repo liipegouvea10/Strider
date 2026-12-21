@@ -16,5 +16,5 @@
 <key>NSHealthUpdateUsageDescription</key><string>Registrar sua corrida no app Saúde quando você confirmar o salvamento.</string>
 <key>WKBackgroundModes</key><array><string>workout-processing</string></array>
 <key>UIBackgroundModes</key><array><string>location</string><string>audio</string></array>
-<key>UIAppFonts</key><array><string>Rajdhani-Bold.ttf</string></array>
+<key>UIAppFonts</key><array><string>StriderJakartaSans-SemiBold.ttf</string><string>StriderJakartaSans-Bold.ttf</string></array>
 </dict></plist>

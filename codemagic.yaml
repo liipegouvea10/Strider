@@ -29,6 +29,8 @@ workflows:
         script: |
           python3 scripts/ci/test_ios_launch.py
           python3 scripts/ci/preparar_ios.py
+      - name: Integrar o app Apple Watch ao Runner
+        script: bash scripts/ci/preparar_watch.sh
       - name: Instalar dependências
         script: flutter pub get
       - name: Compilar iOS sem assinatura
@@ -68,7 +70,12 @@ workflows:
           python3 scripts/ci/preparar_ios.py
       - name: Instalar dependências
         script: flutter pub get
-      - name: Aplicar os perfis do aplicativo e da Live Activity
+      - name: Integrar o app Apple Watch quando habilitado
+        script: |
+          if [ "${STRIDER_INCLUDE_WATCH:-false}" = "true" ]; then
+            bash scripts/ci/preparar_watch.sh
+          fi
+      - name: Aplicar os perfis de assinatura
         script: |
           xcode-project use-profiles \
             --custom-export-options='{"testFlightInternalTestingOnly": true}'
@@ -78,6 +85,23 @@ workflows:
             --build-number="$((36 + ${PROJECT_BUILD_NUMBER:-${BUILD_NUMBER:-1}}))" \
             --export-options-plist=/Users/builder/export_options.plist \
             --dart-define-from-file=build/ci/ios-runtime.json
+      - name: Confirmar o app do relógio no IPA
+        script: |
+          if [ "${STRIDER_INCLUDE_WATCH:-false}" = "true" ]; then
+            python3 - <<'PY'
+          from glob import glob
+          from zipfile import ZipFile
+          archives = glob("build/ios/ipa/*.ipa")
+          if not archives:
+              raise SystemExit("IPA não encontrado")
+          for path in archives:
+              with ZipFile(path) as archive:
+                  if not any(name.endswith("/Watch/StriderWatch.app/Info.plist")
+                             for name in archive.namelist()):
+                      raise SystemExit("StriderWatch não foi incorporado ao IPA")
+          print("StriderWatch incorporado ao IPA.")
+          PY
+          fi
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log

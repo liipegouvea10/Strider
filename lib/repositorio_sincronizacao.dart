@@ -1,3 +1,5 @@
+import 'package:strider/modelos/modalidade_atividade.dart';
+
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'servico_social.dart';
@@ -112,6 +114,10 @@ class RepositorioSupabase implements RepositorioSincronizacao {
                 'p_data': {...dados, 'details': details},
               },
             )
+            .timeout(const Duration(seconds: 20));
+      } else if (tipo == 'hide_activity') {
+        await cliente
+            .rpc('strider_hide_activity', params: {'p_run': dados['id']})
             .timeout(const Duration(seconds: 20));
       } else if (tipo == 'run') {
         await cliente
@@ -355,18 +361,26 @@ class RepositorioSupabase implements RepositorioSincronizacao {
             conferirUsuario();
             for (final row in rows) {
               final details = Map<String, dynamic>.from(row['details'] as Map);
+              final modalidade = ModalidadeAtividade.de(
+                details['activity_type'],
+              );
               final found = corridas.indexWhere(
                 (r) => r['id'] == row['run_id'],
               );
               if (found >= 0) {
                 corridas[found]['atividade'] = details;
-              } else if (details['activity_type'] == 'cycle') {
+              } else if (!modalidade.pontuaCorrida) {
                 corridas.add({
                   'id': row['run_id'],
                   'data': row['recorded_at'],
                   'distanciaKm': row['km'],
                   'segundosTotais': row['seconds'],
-                  'paceMedio': 'Ciclismo',
+                  'paceMedio': modalidade.ritmoOuVelocidade(
+                    row['km'] as num,
+                    ModalidadeAtividade.segundosEmMovimento({
+                      'atividade': details,
+                    }, row['seconds'] as num),
+                  ),
                   'rota': row['route'],
                   'atividade': details,
                 });
