@@ -4,8 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:strider/conquistas_recentes.dart';
 import 'package:strider/servico_armazenamento.dart';
+import 'package:strider/telas/tela_conquistas.dart';
 import 'package:strider/telas/tela_dashboard.dart';
+import 'package:strider/telas/tela_estante_trofeus.dart';
 import 'package:strider/ui/minha_conta.dart';
 import 'package:strider/stri/historico_stri.dart';
 import 'package:strider/modelos/progressao_corrida.dart';
@@ -81,7 +84,9 @@ void main() {
     expect(responderStri('Explique como fazer pão', contexto).topicos, isEmpty);
   });
 
-  testWidgets('Início exibe a dica do Stri só na primeira abertura', (t) async {
+  testWidgets('Início exibe a dica do Stri uma vez e Perfil abre troféus', (
+    t,
+  ) async {
     final bancoAnterior = databaseFactoryFfi;
     final pasta = await t.runAsync(() async {
       sqfliteFfiInit();
@@ -137,9 +142,65 @@ void main() {
 
     await abrirInicio();
     expect(find.byType(DicaStri), findsNothing);
+
+    final abrirTreino = find.byTooltip('Iniciar atividade GPS');
+    await t.runAsync(() async {
+      await t.tap(abrirTreino);
+      await ServicoArmazenamento.carregarTreinoEmAndamento('visitante');
+    });
+    await t.pumpAndSettle();
+    final corrida = find.widgetWithText(ListTile, 'Corrida livre');
+    final ciclismo = find.widgetWithText(ListTile, 'Ciclismo');
+    expect(find.widgetWithText(ListTile, 'Caminhada'), findsNothing);
+    expect(find.text('Corra, caminhe ou alterne os dois.'), findsOneWidget);
+    expect(t.widget<ListTile>(corrida).selected, isTrue);
+    expect(t.widget<ListTile>(ciclismo).selected, isFalse);
+    await t.tap(ciclismo);
+    await t.pumpAndSettle();
+    expect(t.widget<ListTile>(corrida).selected, isFalse);
+    expect(t.widget<ListTile>(ciclismo).selected, isTrue);
+    expect(find.text('Continuar'), findsOneWidget);
+    Navigator.of(t.element(find.text('Escolha seu treino'))).pop();
+    await t.pumpAndSettle();
+
     await t.tap(find.byTooltip('Fale com o Stri'));
     await t.pumpAndSettle();
     expect(find.byType(TelaStri), findsOneWidget);
+    Navigator.of(t.element(find.byType(TelaStri))).pop();
+    await t.pumpAndSettle();
+
+    await t.binding.setSurfaceSize(const Size(430, 850));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Perfil'));
+    await t.pumpAndSettle();
+    final trofeus = find.descendant(
+      of: find.byType(AbasPerfil3D),
+      matching: find.text('Troféus'),
+    );
+    await Scrollable.ensureVisible(t.element(trofeus), alignment: .4);
+    await t.tap(trofeus);
+    await t.pump(const Duration(milliseconds: 300));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.byType(TelaConquistas), findsOneWidget);
+    await t.runAsync(() async {
+      await ConquistasRecentes.para(ServicoArmazenamento.contaAtual).carregar();
+    });
+    await t.pump();
+    expect(find.widgetWithText(ChoiceChip, 'Todas'), findsOneWidget);
+    expect(find.byType(TelaEstanteTrofeus), findsNothing);
+
+    await t.tap(find.widgetWithText(ListTile, 'Estante de troféus'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    final estante = find.byType(TelaEstanteTrofeus);
+    expect(estante, findsOneWidget);
+    Navigator.of(t.element(estante)).pop();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.byType(TelaConquistas), findsOneWidget);
+
     await t.pumpWidget(const SizedBox.shrink());
     await t.pump();
   });

@@ -1,4 +1,5 @@
 import 'package:strider/modelos/modalidade_atividade.dart';
+import '../modelos/recordes_pessoais.dart';
 
 import 'package:strider/l10n/texto_strider.dart';
 import 'acoes_publicacao.dart';
@@ -332,6 +333,7 @@ class _CardCorridaState extends State<CardCorrida> {
     final p = widget.post;
     final modalidade = ModalidadeAtividade.doRegistro(p);
     final resumir = widget.resumoNoFeed && p['post_type'] != 'social';
+    final recordes = EsforcoRp.ler(p['personal_records']);
     final media = p['media'] as List? ?? const [];
     final fotoLegada = p['photo_path'] as String?;
     final pontos = p['route'] as List? ?? const [];
@@ -422,6 +424,29 @@ class _CardCorridaState extends State<CardCorrida> {
                           : null,
                       maxLines: widget.expandido ? null : 4,
                       overflow: widget.expandido ? null : TextOverflow.ellipsis,
+                    ),
+                  if (recordes.isNotEmpty)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: _abrir,
+                        icon: const Icon(
+                          Icons.military_tech_outlined,
+                          size: 18,
+                        ),
+                        style: TextButton.styleFrom(
+                          foregroundColor: const Color(0xFFF4CD79),
+                        ),
+                        label: recordes.length == 1
+                            ? Text(
+                                [
+                                  'RP',
+                                  distanciaRp(recordes.single.metros),
+                                  tempoRp(recordes.single.ms),
+                                ].join(' · '),
+                              )
+                            : Text('${recordes.length} RPs'),
+                      ),
                     ),
                   if (resumir) ...[
                     const SizedBox(height: 14),

@@ -61,7 +61,10 @@ class _SinoNotificacoesState extends State<SinoNotificacoes>
     icon: Badge(
       isLabelVisible: unread > 0,
       backgroundColor: StriderUI.primary,
-      child: const Icon(Icons.notifications_outlined),
+      child: const Icon(
+        Icons.notifications_outlined,
+        color: StriderUI.activeText,
+      ),
     ),
     onPressed: () async {
       await Navigator.push(
@@ -225,7 +228,7 @@ class _TelaNotificacoesState extends State<TelaNotificacoes> {
                     }
                   }
                 },
-          icon: const Icon(Icons.done_all),
+          icon: const Icon(Icons.done_all, color: StriderUI.activeText),
         ),
       ],
     ),
@@ -247,6 +250,7 @@ class _TelaNotificacoesState extends State<TelaNotificacoes> {
                     padding: const EdgeInsets.only(right: 8),
                     child: ChoiceChip(
                       label: Text(f.value),
+                      side: BorderSide.none,
                       selected: filter == f.key,
                       onSelected: (_) {
                         setState(() {
@@ -278,9 +282,10 @@ class _TelaNotificacoesState extends State<TelaNotificacoes> {
               child: ToqueStrider(
                 onTap: ocupados.contains(n['id']) ? null : () => acao(n),
                 child: PremiumCard(
-                  accent: n['read_at'] == null
-                      ? StriderUI.primary
-                      : Colors.white24,
+                  borderColor: Colors.transparent,
+                  gradientColors: n['read_at'] == null
+                      ? const [Color(0xFF18241E), StriderUI.surface]
+                      : null,
                   padding: const EdgeInsets.all(14),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -320,7 +325,7 @@ class _TelaNotificacoesState extends State<TelaNotificacoes> {
                                 Icons.calendar_month_outlined,
                               _ => Icons.bolt,
                             },
-                            color: StriderUI.emphasis,
+                            color: StriderUI.activeText,
                             size: 20,
                           ),
                         ],

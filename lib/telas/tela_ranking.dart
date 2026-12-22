@@ -43,15 +43,12 @@ class _TelaRankingState extends State<TelaRanking> {
     });
     try {
       final page = isClanRanking
-          ? await _service.ler('strider_clans_ranking', {
-              'p_period': _period,
-              'p_metric': _metric,
-              'p_offset': 0,
-            })
-          : await _service.ler('strider_ranking', {
+          ? await _paginaClas(0)
+          : await _service.ler('strider_ranking_by_activity', {
               'p_scope': _scope,
               'p_period': _period,
               'p_metric': _metric,
+              'p_activity': 'all',
             });
       if (mounted && version == _version) {
         setState(() {
@@ -70,6 +67,14 @@ class _TelaRankingState extends State<TelaRanking> {
     }
   }
 
+  Future<Map<String, dynamic>> _paginaClas(int offset) =>
+      _service.ler('strider_clans_ranking_by_activity', {
+        'p_period': _period,
+        'p_metric': _metric,
+        'p_activity': 'all',
+        'p_offset': offset,
+      });
+
   Future<void> _loadMoreClans() async {
     final offset = _nextOffset;
     if (!_isClanRanking || offset == null || _loading || _loadingMore) return;
@@ -79,11 +84,7 @@ class _TelaRankingState extends State<TelaRanking> {
       _moreError = null;
     });
     try {
-      final page = await _service.ler('strider_clans_ranking', {
-        'p_period': _period,
-        'p_metric': _metric,
-        'p_offset': offset,
-      });
+      final page = await _paginaClas(offset);
       if (!mounted || version != _version) return;
       final atuais = (_data?['items'] as List? ?? []).cast<Map>();
       final ids = atuais.map((c) => c['id']).toSet();
@@ -123,7 +124,7 @@ class _TelaRankingState extends State<TelaRanking> {
   static const metrics = {
     'distance': 'Maior Distância',
     'time': 'Tempo ativo',
-    'runs': 'Corridas',
+    'runs': 'Atividades',
   };
 
   Future<void> _filtrar() async {
@@ -266,7 +267,12 @@ class _TelaRankingState extends State<TelaRanking> {
                 children: [
                   OutlinedButton.icon(
                     onPressed: _filtrar,
-                    icon: const Icon(Icons.tune, size: 18),
+                    style: OutlinedButton.styleFrom(side: BorderSide.none),
+                    icon: const Icon(
+                      Icons.tune,
+                      color: StriderUI.activeText,
+                      size: 18,
+                    ),
                     label: const TextoStrider('Filtrar'),
                   ),
                   const SizedBox(width: 12),
@@ -316,6 +322,7 @@ class _TelaRankingState extends State<TelaRanking> {
                   itemBuilder: (context, index) {
                     if (items.isEmpty) {
                       return PremiumCard(
+                        borderColor: Colors.transparent,
                         child: Text(
                           _isClanRanking
                               ? mensagemStrider(
@@ -323,8 +330,14 @@ class _TelaRankingState extends State<TelaRanking> {
                                   'Ainda não há clãs no ranking.',
                                 )
                               : _scope == 'pro'
-                              ? 'Os atletas com assinatura PRO ativa aparecem aqui após registrar corridas.'
-                              : 'Ainda não há corridas neste período. Seja o primeiro!',
+                              ? mensagemStrider(
+                                  context,
+                                  'Atletas com PRO ativo aparecem aqui após sincronizar atividades elegíveis.',
+                                )
+                              : mensagemStrider(
+                                  context,
+                                  'Nenhuma atividade elegível neste período.',
+                                ),
                           style: const TextStyle(color: Colors.white60),
                         ),
                       );
@@ -346,7 +359,7 @@ class _TelaRankingState extends State<TelaRanking> {
                     }
                     if (index >= items.length) {
                       return const TextoStrider(
-                        'Períodos no horário de Brasília. Apenas corridas sincronizadas.',
+                        'Períodos no horário de Brasília. Contam atividades a pé elegíveis e sincronizadas.',
                         style: TextStyle(color: Colors.white38, fontSize: 10),
                       );
                     }
@@ -379,8 +392,11 @@ class _TelaRankingState extends State<TelaRanking> {
         medalha ?? (pinned ? StriderUI.activeText : StriderUI.secondary);
     final value = switch (_metric) {
       'time' => tempoFeed(p['seconds'] as num),
-      'runs' =>
-        "${p['runs']} ${mensagemStrider(context, 'Corridas').toLowerCase()}",
+      'runs' => mensagemStrider(
+        context,
+        p['runs'] == 1 ? '1 atividade' : '{count} atividades',
+        {'count': p['runs'] as num},
+      ),
       _ => "${(p['km'] as num).toStringAsFixed(2)} km",
     };
     final nome = p['name'] as String;
@@ -390,7 +406,7 @@ class _TelaRankingState extends State<TelaRanking> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: PremiumCard(
-        accent: corPosicao,
+        borderColor: Colors.transparent,
         gradientColors: position == 1 ? StriderUI.fundoPrimeiroLugar : null,
         padding: EdgeInsets.zero,
         child: InkWell(

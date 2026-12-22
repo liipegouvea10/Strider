@@ -167,6 +167,20 @@ void main() {
       await t.pumpAndSettle();
       final barra = find.byType(BarraComparativaDuelo);
       expect(barra, findsOneWidget);
+      expect(find.text('Seu lado'), findsNothing);
+      expect(find.text('Você'), findsNWidgets(2));
+      expect(
+        t
+            .widgetList<Text>(find.text('Você'))
+            .map((texto) => texto.style?.color),
+        everyElement(StriderUI.activeText),
+      );
+      expect(
+        t
+            .widgetList<PremiumCard>(find.byType(PremiumCard))
+            .map((card) => card.borderColor),
+        everyElement(Colors.transparent),
+      );
       expect(
         t.getCenter(find.text('Felipe')).dx < t.getCenter(find.text('Ana')).dx,
         lado == 0,
@@ -290,7 +304,7 @@ void main() {
     );
     await t.pumpAndSettle();
     expect(t.widget<Text>(find.text('VITÓRIA')).style?.color, verdeStrider);
-    await t.tap(find.byType(ArenaDueloCard));
+    await t.tap(find.text('VITÓRIA'));
     await t.pumpAndSettle();
     expect(find.text('Resultado do Duelo'), findsOneWidget);
     await t.scrollUntilVisible(

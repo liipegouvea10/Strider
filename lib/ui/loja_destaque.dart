@@ -24,7 +24,7 @@ class IconeLojaDestaque extends StatelessWidget {
         ),
         child: const Icon(
           Icons.shopping_bag_outlined,
-          color: StriderUI.emphasis,
+          color: StriderUI.activeText,
           size: 23,
         ),
       ),
@@ -43,7 +43,11 @@ class BannerLojaStrider extends StatelessWidget {
       children: [
         const Row(
           children: [
-            Icon(Icons.shopping_bag_rounded, color: StriderUI.emphasis, size: 28),
+            Icon(
+              Icons.shopping_bag_rounded,
+              color: StriderUI.emphasis,
+              size: 28,
+            ),
             SizedBox(width: 12),
             Expanded(
               child: TextoStrider(

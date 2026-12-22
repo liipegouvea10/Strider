@@ -51,11 +51,8 @@ void main() {
                   onConvidar: (_) async {
                     acoes.add('strider');
                   },
-                  onWhatsApp: (_) async {
-                    acoes.add('whatsapp');
-                  },
-                  onCopiar: (_) async {
-                    acoes.add('copiar');
+                  onGerarLink: (_) async {
+                    acoes.add('link');
                   },
                 ),
               ],
@@ -65,11 +62,11 @@ void main() {
       ),
     );
     expect(find.byType(TextFormField), findsNothing);
-    for (final label in ['Convidar no Strider', 'WhatsApp', 'Copiar link']) {
+    for (final label in ['Convidar no Strider', 'Gerar link de convite']) {
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
     }
-    expect(acoes, ['strider', 'whatsapp', 'copiar']);
+    expect(acoes, ['strider', 'link']);
     expect(tester.takeException(), isNull);
   });
 }

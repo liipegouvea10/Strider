@@ -1,7 +1,6 @@
 import '../modelos/modalidade_atividade.dart';
 import '../social/desafiar_corredor.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../ui/cores_strider.dart';
 import '../ui/card_corrida.dart' show tempoFeed;
 import 'package:strider/l10n/texto_strider.dart';
@@ -11,6 +10,9 @@ import '../stri/respostas_stri.dart';
 import '../stri/tela_stri.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'hierarquia_patentes.dart';
+import 'tela_conquistas.dart';
+import 'tela_recordes_pessoais.dart';
+import '../modelos/recordes_pessoais.dart';
 import 'tela_estante_trofeus.dart';
 import 'tela_planos.dart';
 import 'tela_privacidade.dart';
@@ -74,6 +76,7 @@ import 'tela_store.dart';
 import 'tela_feed.dart';
 import 'tela_amigos.dart';
 import 'tela_publicar_corrida.dart';
+import 'tela_explorar_clas.dart';
 import 'tela_ranking.dart';
 import '../servico_competicao.dart';
 import '../ui/resumo_home.dart';
@@ -515,11 +518,24 @@ class _TelaDashboardState extends State<TelaDashboard>
     return false;
   }
 
+  bool _loginConviteAberto = false;
+
   Future<void> _convite() async {
     final uri = ConvitesStrider.pendente.value;
     if (uri == null || !mounted) return;
-    if (!_contaObrigatoria()) return;
-    ConvitesStrider.pendente.value = null;
+    if (_guest) {
+      if (_loginConviteAberto) return;
+      _loginConviteAberto = true;
+      try {
+        await Navigator.of(
+          context,
+        ).push<void>(MaterialPageRoute(builder: (_) => const TelaLogin()));
+      } finally {
+        _loginConviteAberto = false;
+      }
+      return;
+    }
+    ConvitesStrider.consumir();
     final id = uri.pathSegments.isEmpty ? '' : uri.pathSegments.first;
     if (!RegExp(r'^[a-fA-F0-9-]{36}$').hasMatch(id)) {
       _toast('Convite inválido.');
@@ -545,7 +561,7 @@ class _TelaDashboardState extends State<TelaDashboard>
     if (uri.host == 'duel') {
       await Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => TelaDuelo(id: id)),
+        MaterialPageRoute(builder: (_) => TelaDuelo(id: id, porLink: true)),
       );
     } else {
       try {
@@ -626,6 +642,7 @@ class _TelaDashboardState extends State<TelaDashboard>
         return;
       }
       var opcoes = _opcoesPlanilha();
+      var selecionada = ModalidadeAtividade.corrida;
       final escolha =
           await showModalBottomSheet<
             ({
@@ -690,7 +707,10 @@ class _TelaDashboardState extends State<TelaDashboard>
                             borderColor: Colors.transparent,
                             child: Column(
                               children: [
-                                for (final m in ModalidadeAtividade.values) ...[
+                                for (final m in const [
+                                  ModalidadeAtividade.corrida,
+                                  ModalidadeAtividade.ciclismo,
+                                ]) ...[
                                   if (m != ModalidadeAtividade.corrida)
                                     const Divider(
                                       height: 1,
@@ -698,22 +718,39 @@ class _TelaDashboardState extends State<TelaDashboard>
                                       endIndent: 16,
                                     ),
                                   ListTile(
+                                    selected: m == selecionada,
+                                    selectedColor: verdeStrider,
+                                    selectedTileColor:
+                                        StriderUI.selectedSurface,
                                     leading: Icon(m.icone, color: verdeStrider),
                                     title: TextoStrider(
                                       m == ModalidadeAtividade.corrida
                                           ? 'Corrida livre'
                                           : m.nome,
                                     ),
-                                    trailing: const Icon(Icons.chevron_right),
-                                    onTap: () => Navigator.pop(sheet, (
-                                      modalidade: m,
-                                      treino: null,
-                                      agenda: false,
-                                    )),
+                                    subtitle: m == ModalidadeAtividade.corrida
+                                        ? const TextoStrider(
+                                            'Corra, caminhe ou alterne os dois.',
+                                          )
+                                        : null,
+                                    trailing: m == selecionada
+                                        ? const Icon(Icons.check_rounded)
+                                        : null,
+                                    onTap: () =>
+                                        atualizarSheet(() => selecionada = m),
                                   ),
                                 ],
                               ],
                             ),
+                          ),
+                          const SizedBox(height: 12),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(sheet, (
+                              modalidade: selecionada,
+                              treino: null,
+                              agenda: false,
+                            )),
+                            child: const TextoStrider('Continuar'),
                           ),
                           const SizedBox(height: 22),
                           const TextoStrider('Planilha Strider'),
@@ -859,6 +896,7 @@ class _TelaDashboardState extends State<TelaDashboard>
           if (!mounted) return;
         }
         String? motivacao;
+        List<RecordeAtingido> recordes = [];
         final atividade = ModalidadeAtividade.doRegistro(
           result?['resumo'] as Map? ?? {},
         );
@@ -874,10 +912,14 @@ class _TelaDashboardState extends State<TelaDashboard>
             }
           }
           if (!mounted || ServicoArmazenamento.contaAtual != _conta) return;
+          recordes = recordesDaAtividade(
+            historico,
+            result!['idCorrida'] as String,
+          );
           motivacao = mensagemMotivacaoCorrida(
             context,
             historico,
-            result!['idCorrida'] as String,
+            result['idCorrida'] as String,
             DateTime.now(),
           );
         }
@@ -890,6 +932,17 @@ class _TelaDashboardState extends State<TelaDashboard>
             pace: result?['pace'] as String? ?? '',
             kcal: result?['kcal'] as String? ?? '—',
             motivacao: motivacao,
+            recordes: recordes,
+            onAbrirRecordes: recordes.isEmpty
+                ? null
+                : () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => DetalhesCorrida(
+                        Map<String, dynamic>.from(result!['resumo'] as Map),
+                        recordesLocais: recordes,
+                      ),
+                    ),
+                  ),
             rotuloRitmo: atividade.pontuaCorrida
                 ? 'Pace médio'
                 : atividade.tituloFrequencia,
@@ -1040,7 +1093,7 @@ class _TelaDashboardState extends State<TelaDashboard>
     setState(() => _excluindoConta = true);
     try {
       await ServicoConta(_social.client).excluirPermanentemente();
-      ConvitesStrider.pendente.value = null;
+      ConvitesStrider.consumir();
       if (!mounted) return;
       Navigator.pushAndRemoveUntil(
         context,
@@ -1068,6 +1121,14 @@ class _TelaDashboardState extends State<TelaDashboard>
       MaterialPageRoute(builder: (_) => const TelaClanForm()),
     );
     _refresh();
+  }
+
+  Future<void> _explorarClas() async {
+    if (!_contaObrigatoria()) return;
+    await Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute(builder: (_) => const TelaExplorarClas()));
+    if (mounted) _refresh();
   }
 
   Future<void> _novoDuelo() async {
@@ -1104,10 +1165,7 @@ class _TelaDashboardState extends State<TelaDashboard>
     if (mounted) unawaited(_refresh());
   }
 
-  Future<void> _enviarLinkDuelo(
-    BuildContext origin, {
-    required bool copiar,
-  }) async {
+  Future<void> _enviarLinkDuelo(BuildContext origin) async {
     if (!_contaObrigatoria()) return;
     final conta = _social.uid;
     if (conta == null) return;
@@ -1156,17 +1214,40 @@ class _TelaDashboardState extends State<TelaDashboard>
     }
     if (!origin.mounted || id == null || _social.uid != conta) return;
     final link = ConvitesStrider.linkDuelo(id).toString();
+    final copiar = await showModalBottomSheet<bool>(
+      context: origin,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextoStrider(
+                'Link do duelo',
+                style: Theme.of(sheet).textTheme.titleLarge,
+              ),
+              ListTile(
+                leading: const Icon(Icons.copy_outlined, color: verdeStrider),
+                title: const TextoStrider('Copiar link'),
+                onTap: () => Navigator.pop(sheet, true),
+              ),
+              ListTile(
+                leading: const Icon(Icons.ios_share, color: verdeStrider),
+                title: const TextoStrider('Compartilhar'),
+                onTap: () => Navigator.pop(sheet, false),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!origin.mounted || copiar == null || _social.uid != conta) return;
     if (copiar) {
       await Clipboard.setData(ClipboardData(text: link));
       if (mounted) _toast(mensagemStrider(context, 'Link copiado'));
-      return;
-    }
-    final whatsapp = Uri.https('wa.me', '/', {
-      'text':
-          '${mensagemStrider(origin, 'Vem duelar comigo no Strider!')}\n$link',
-    });
-    if (!await launchUrl(whatsapp, mode: LaunchMode.externalApplication) &&
-        origin.mounted) {
+    } else {
       await compartilharConvite(origin, duel: id);
     }
   }
@@ -1799,7 +1880,7 @@ class _TelaDashboardState extends State<TelaDashboard>
           contentPadding: EdgeInsets.zero,
           leading: const Icon(
             Icons.calendar_month_outlined,
-            color: Color(0xFFEFEFEF),
+            color: StriderUI.activeText,
           ),
           title: const TextoStrider('Planilhas Strider'),
           subtitle: TextoStrider(
@@ -1837,12 +1918,18 @@ class _TelaDashboardState extends State<TelaDashboard>
       icon: const Icon(Icons.add),
       label: const TextoStrider('CRIAR CLÃ'),
     ),
+    const SizedBox(height: 8),
+    OutlinedButton.icon(
+      onPressed: _explorarClas,
+      style: OutlinedButton.styleFrom(side: BorderSide.none),
+      icon: const Icon(Icons.explore_outlined, color: StriderUI.activeText),
+      label: const TextoStrider('Explorar clãs'),
+    ),
     const SizedBox(height: 24),
     if (_clans.isEmpty)
       const PremiumCard(
-        child: TextoStrider(
-          'Os clãs aparecem aqui. Crie o primeiro ou entre na sua conta para participar.',
-        ),
+        borderColor: Colors.transparent,
+        child: TextoStrider('Você ainda não faz parte de um clã.'),
       ),
     ..._clans.map(
       (c) => Padding(
@@ -1976,13 +2063,16 @@ class _TelaDashboardState extends State<TelaDashboard>
     const SizedBox(height: 20),
     ArenaConvitesCard(
       onConvidar: _convidarNoStrider,
-      onWhatsApp: (origin) => _enviarLinkDuelo(origin, copiar: false),
-      onCopiar: (origin) => _enviarLinkDuelo(origin, copiar: true),
+      onGerarLink: _enviarLinkDuelo,
     ),
     const SizedBox(height: 24),
     TextButton.icon(
       onPressed: () => _abrirDestinoStri(DestinoStri.historicoDuelos),
-      icon: const Icon(Icons.history_rounded, size: 19),
+      icon: const Icon(
+        Icons.history_rounded,
+        color: StriderUI.activeText,
+        size: 19,
+      ),
       label: const TextoStrider('Histórico de Duelos'),
     ),
     FiltrosDuelos(
@@ -1992,7 +2082,7 @@ class _TelaDashboardState extends State<TelaDashboard>
     const SizedBox(height: 16),
     if (_duelosExibidos.isEmpty)
       const PremiumCard(
-        accent: StriderUI.secondary,
+        borderColor: Colors.transparent,
         child: TextoStrider(
           'Sua próxima disputa começa aqui. Publique um desafio aberto.',
         ),
@@ -2026,7 +2116,7 @@ class _TelaDashboardState extends State<TelaDashboard>
               _refresh();
             },
             child: PremiumCard(
-              accent: StriderUI.secondary,
+              borderColor: Colors.transparent,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -2179,9 +2269,15 @@ class _TelaDashboardState extends State<TelaDashboard>
       visualPerfil: true,
       onSelecionar: (_) {},
       onAbrirAtividades: _minhasAtividades,
-      onAbrirTrofeus: () => _abrirDestinoStri(DestinoStri.trofeus),
+      onAbrirTrofeus: _meusTrofeus,
     ),
-    const SizedBox(height: 18),
+    const SizedBox(height: 6),
+    ItemMinhaConta(
+      titulo: 'Recordes pessoais',
+      icone: Icons.military_tech_outlined,
+      onTap: _meusRecordes,
+    ),
+    const SizedBox(height: 12),
     PainelPatente(
       onAbrir: _historico,
       progressao: ProgressaoCorrida.fromMap(d),
@@ -2433,6 +2529,11 @@ class _TelaDashboardState extends State<TelaDashboard>
                           _minhasAtividades,
                         ),
                         item(
+                          'Recordes pessoais',
+                          Icons.military_tech_outlined,
+                          _meusRecordes,
+                        ),
+                        item(
                           'Estatísticas e evolução',
                           Icons.show_chart,
                           _historico,
@@ -2628,6 +2729,45 @@ class _TelaDashboardState extends State<TelaDashboard>
       MaterialPageRoute<void>(builder: (_) => const HistoricoEstatisticas()),
     );
     if (mounted) await _local();
+  }
+
+  Future<void> _meusRecordes() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const TelaRecordesPessoais()),
+    );
+  }
+
+  Future<void> _meusTrofeus() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const TextoStrider('Troféus')),
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PremiumCard(
+                  padding: EdgeInsets.zero,
+                  borderColor: Colors.transparent,
+                  child: ItemMinhaConta(
+                    titulo: 'Estante de troféus',
+                    icone: Icons.emoji_events_outlined,
+                    onTap: () => _abrirDestinoStri(DestinoStri.trofeus),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                TelaConquistas(
+                  embedded: true,
+                  visitante: _guest,
+                  localItems: _guest ? _trofeusLocais() : null,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _minhasAtividades() async {

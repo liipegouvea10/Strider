@@ -9,7 +9,6 @@ import 'package:path_provider/path_provider.dart';
 import '../ui/strider_ui.dart';
 import '../ui/midias_atividade.dart';
 import '../ui/card_corrida.dart';
-import '../ui/seletor_percurso_feed.dart';
 
 class TelaSalvarAtividade extends StatefulWidget {
   const TelaSalvarAtividade({
@@ -42,7 +41,6 @@ class _TelaSalvarAtividadeState extends State<TelaSalvarAtividade> {
   );
   String visibilidade = 'public';
   bool busy = false;
-  PercursoFeed _percursoFeed = PercursoFeed.tracado;
   String? erro;
   bool committed = false;
   Future<void> apagar(String path) async {
@@ -138,7 +136,8 @@ class _TelaSalvarAtividadeState extends State<TelaSalvarAtividade> {
         'effort': 'Moderado',
         'visibility': visibilidade,
         'muted': visibilidade == 'private',
-        if (_percursoFeed == PercursoFeed.mapa && visibilidade != 'private')
+        if (visibilidade != 'private' &&
+            coordenadasRotaMapbox(widget.rota).length >= 4)
           'share_map': true,
         'media': midias,
       });
@@ -236,7 +235,20 @@ class _TelaSalvarAtividadeState extends State<TelaSalvarAtividade> {
                   width: double.infinity,
                   child: FilledButton(
                     onPressed: busy ? null : confirmar,
-                    child: Text(busy ? 'Aguarde…' : 'Salvar Atividade'),
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      children: [
+                        if (!busy)
+                          const Icon(
+                            Icons.check_circle_outline_rounded,
+                            color: Color(0xFF087739),
+                            size: 20,
+                          ),
+                        TextoStrider(busy ? 'Aguarde…' : 'Salvar Atividade'),
+                      ],
+                    ),
                   ),
                 ),
                 TextButton(
@@ -315,15 +327,14 @@ class _TelaSalvarAtividadeState extends State<TelaSalvarAtividade> {
                       ),
               ),
             ),
-            if (visibilidade != 'private' && rota.length >= 4) ...[
-              const SizedBox(height: 16),
-              SeletorPercursoFeed(
-                valor: _percursoFeed,
-                onChanged: busy
-                    ? null
-                    : (opcao) => setState(() => _percursoFeed = opcao),
+            if (visibilidade != 'private' && rota.length >= 4)
+              const Padding(
+                padding: EdgeInsets.only(top: 10),
+                child: TextoStrider(
+                  'O mapa será compartilhado com início e fim do percurso ocultos.',
+                  style: TextStyle(color: StriderUI.secondary, fontSize: 12),
+                ),
               ),
-            ],
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -331,22 +342,27 @@ class _TelaSalvarAtividadeState extends State<TelaSalvarAtividade> {
               children: [
                 TextButton.icon(
                   onPressed: busy ? null : () => midia(false),
-                  icon: const Icon(Icons.add_a_photo_outlined, size: 20),
+                  icon: const Icon(
+                    Icons.add_a_photo_outlined,
+                    size: 20,
+                    color: StriderUI.activeText,
+                  ),
                   label: const TextoStrider('Foto'),
                 ),
                 TextButton.icon(
                   onPressed: busy ? null : () => midia(true),
-                  icon: const Icon(Icons.video_library_outlined, size: 20),
+                  icon: const Icon(
+                    Icons.video_library_outlined,
+                    size: 20,
+                    color: StriderUI.activeText,
+                  ),
                   label: const TextoStrider('Vídeo'),
                 ),
                 PopupMenuButton<String>(
                   enabled: !busy,
                   tooltip: 'Visibilidade da atividade',
                   initialValue: visibilidade,
-                  onSelected: (v) => setState(() {
-                    visibilidade = v;
-                    if (v == 'private') _percursoFeed = PercursoFeed.tracado;
-                  }),
+                  onSelected: (v) => setState(() => visibilidade = v),
                   itemBuilder: (_) => const [
                     PopupMenuItem(
                       value: 'private',

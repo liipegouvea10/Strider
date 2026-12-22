@@ -176,7 +176,7 @@ class TelaClanForm extends StatefulWidget {
 
 class _TelaClanFormState extends State<TelaClanForm> {
   final _requestId = const Uuid().v4();
-  late final TextEditingController _name;
+  late final TextEditingController _name, _cidade, _bairro, _descricao;
   late String _frame;
   String? _photo;
   bool _fotoAlterada = false;
@@ -185,6 +185,13 @@ class _TelaClanFormState extends State<TelaClanForm> {
   void initState() {
     super.initState();
     _name = TextEditingController(text: widget.clan?['name'] as String?);
+    _cidade = TextEditingController(text: widget.clan?['city'] as String?);
+    _bairro = TextEditingController(
+      text: widget.clan?['neighborhood'] as String?,
+    );
+    _descricao = TextEditingController(
+      text: widget.clan?['description'] as String?,
+    );
     _frame = widget.clan?['frame'] as String? ?? 'Neon';
     _photo = widget.clan?['photo_path'] as String?;
   }
@@ -192,6 +199,9 @@ class _TelaClanFormState extends State<TelaClanForm> {
   @override
   void dispose() {
     _name.dispose();
+    _cidade.dispose();
+    _bairro.dispose();
+    _descricao.dispose();
     super.dispose();
   }
 
@@ -232,10 +242,17 @@ class _TelaClanFormState extends State<TelaClanForm> {
       _erro(StateError('O nome precisa ter pelo menos 3 letras.'));
       return;
     }
+    if (_bairro.text.trim().isNotEmpty && _cidade.text.trim().isEmpty) {
+      _erro(StateError(mensagemStrider(context, 'Informe a cidade.')));
+      return;
+    }
     setState(() => _busy = true);
     try {
-      await ServicoSocial.instance.comando('strider_save_clan', {
+      await ServicoSocial.instance.comando('strider_save_clan_profile', {
         'p_name': _name.text.trim(),
+        'p_city': _cidade.text.trim(),
+        'p_neighborhood': _bairro.text.trim(),
+        'p_description': _descricao.text.trim(),
         'p_photo': widget.clan == null || _fotoAlterada ? _photo : null,
         'p_frame': _frame,
         'p_id': widget.clan?['id'] ?? _requestId,
@@ -279,6 +296,29 @@ class _TelaClanFormState extends State<TelaClanForm> {
           controller: _name,
           maxLength: 40,
           decoration: const InputDecoration(labelText: 'Nome do clã'),
+        ),
+        TextField(
+          controller: _cidade,
+          maxLength: 80,
+          decoration: InputDecoration(
+            labelText: mensagemStrider(context, 'Cidade (opcional)'),
+          ),
+        ),
+        TextField(
+          controller: _bairro,
+          maxLength: 80,
+          decoration: InputDecoration(
+            labelText: mensagemStrider(context, 'Bairro (opcional)'),
+          ),
+        ),
+        TextField(
+          controller: _descricao,
+          maxLength: 500,
+          minLines: 2,
+          maxLines: 4,
+          decoration: InputDecoration(
+            labelText: mensagemStrider(context, 'Descrição do clã (opcional)'),
+          ),
         ),
         const SizedBox(height: 24),
         const TextoStrider(
@@ -507,7 +547,8 @@ class _TelaCriarDueloState extends State<TelaCriarDuelo> {
 
 class TelaDuelo extends StatefulWidget {
   final String id;
-  const TelaDuelo({super.key, required this.id});
+  const TelaDuelo({super.key, required this.id, this.porLink = false});
+  final bool porLink;
   @override
   State<TelaDuelo> createState() => _TelaDueloState();
 }
@@ -715,7 +756,7 @@ class _TelaDueloState extends State<TelaDuelo> {
                     child: Text('$_error · Tentar novamente'),
                   ),
                 PremiumCard(
-                  accent: StriderUI.primary,
+                  borderColor: Colors.transparent,
                   child: Column(
                     children: [
                       TextoStrider(
@@ -850,6 +891,11 @@ class _TelaDueloState extends State<TelaDuelo> {
                       _busy ? 'CONFIRMANDO…' : 'ACEITAR DESAFIO',
                     ),
                   ),
+                  if (widget.porLink && d['invited_user'] == null)
+                    TextButton(
+                      onPressed: _busy ? null : () => Navigator.pop(context),
+                      child: const TextoStrider('Agora não'),
+                    ),
                   if (d['creator_id'] is String) ...[
                     const SizedBox(height: 16),
                     ResumoHistoricoDuelos(user: d['creator_id'] as String),
@@ -858,6 +904,7 @@ class _TelaDueloState extends State<TelaDuelo> {
                 if (d['status'] == 'open' &&
                     d['creator_id'] == ServicoSocial.instance.uid)
                   OutlinedButton(
+                    style: OutlinedButton.styleFrom(side: BorderSide.none),
                     onPressed: _busy ? null : () => _action(false),
                     child: TextoStrider(
                       d['invited_user'] == null

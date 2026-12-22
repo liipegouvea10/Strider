@@ -13,12 +13,15 @@ class TreinoConcluido extends StatelessWidget {
     this.motivacao,
     this.rotuloRitmo = 'Pace médio',
     this.onCompartilhar,
+    this.recordes = const [],
+    this.onAbrirRecordes,
   });
 
   final num km;
   final String tempo, pace, kcal, rotuloRitmo;
   final String? motivacao;
-  final VoidCallback? onCompartilhar;
+  final VoidCallback? onCompartilhar, onAbrirRecordes;
+  final List<RecordeAtingido> recordes;
 
   String get _paceExibido => pace
       .replaceAll("'", ':')
@@ -144,6 +147,29 @@ class TreinoConcluido extends StatelessWidget {
         textAlign: TextAlign.center,
         style: const TextStyle(color: Color(0xFFC2C2C2), fontSize: 13),
       ),
+      if (recordes.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        TextButton.icon(
+          onPressed: onAbrirRecordes,
+          icon: const Icon(
+            Icons.military_tech_outlined,
+            color: Color(0xFFF4CD79),
+          ),
+          label: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const TextoStrider('Novo recorde pessoal'),
+              for (final rp in recordes)
+                Text(
+                  [
+                    distanciaRp(rp.marca.metros),
+                    tempoRp(rp.marca.ms),
+                  ].join(' · '),
+                ),
+            ],
+          ),
+        ),
+      ],
       const SizedBox(height: 23),
       LayoutBuilder(
         builder: (context, box) {
@@ -181,7 +207,11 @@ class TreinoConcluido extends StatelessWidget {
       if (onCompartilhar != null) ...[
         TextButton.icon(
           onPressed: onCompartilhar,
-          icon: const Icon(Icons.ios_share_rounded, size: 18),
+          icon: const Icon(
+            Icons.ios_share_rounded,
+            color: _realceConclusao,
+            size: 18,
+          ),
           label: const TextoStrider('Compartilhar corrida'),
           style: TextButton.styleFrom(foregroundColor: Colors.white),
         ),
@@ -209,7 +239,6 @@ class _MetricaConclusao extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
     decoration: BoxDecoration(
       color: const Color(0xFF181818),
-      border: Border.all(color: const Color(0xFF292929)),
       borderRadius: BorderRadius.circular(15),
     ),
     child: Column(
@@ -217,7 +246,7 @@ class _MetricaConclusao extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(icone, color: Colors.white, size: 15),
+            Icon(icone, color: _realceConclusao, size: 15),
             const SizedBox(width: 6),
             Flexible(
               child: Text(

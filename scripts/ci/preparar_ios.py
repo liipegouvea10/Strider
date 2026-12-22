@@ -3,6 +3,8 @@ import json
 import os
 from pathlib import Path
 import re
+import plistlib
+from urllib.parse import urlsplit
 
 
 def prepare(root, environment):
@@ -26,6 +28,23 @@ def prepare(root, environment):
     ]
     values = {key: environment[key] for key in keys if environment.get(key)}
     values['FIREBASE_IOS_BUNDLE_ID'] = bundle
+    invite_page = environment.get('STRIDER_DUEL_INVITE_PAGE', '').strip()
+    if invite_page:
+        invite = urlsplit(invite_page)
+        if (invite.scheme != 'https' or not invite.hostname or invite.username
+                or invite.password or invite.port or not invite.path.startswith('/')
+                or invite.query or invite.fragment):
+            raise ValueError('STRIDER_DUEL_INVITE_PAGE deve ser uma página HTTPS sem parâmetros')
+        entitlements = root / 'ios/Runner/Runner.entitlements'
+        with entitlements.open('rb') as handle:
+            signature = plistlib.load(handle)
+        domains = signature.setdefault('com.apple.developer.associated-domains', [])
+        domain = 'applinks:' + invite.hostname
+        if domain not in domains:
+            domains.append(domain)
+        with entitlements.open('wb') as handle:
+            plistlib.dump(signature, handle)
+        values['STRIDER_DUEL_INVITE_PAGE'] = invite_page
     if environment.get('IOS_SIGNED_BUILD') == 'true':
         if not values.get('MAPBOX_ACCESS_TOKEN', '').startswith('pk.'):
             raise ValueError('Configure MAPBOX_ACCESS_TOKEN no grupo strider_ios do Codemagic')

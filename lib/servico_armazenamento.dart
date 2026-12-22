@@ -388,7 +388,10 @@ class ServicoArmazenamento {
         if (atividade != null) {
           await _enfileirar(tx, conta, 'activity', {
             'id': id,
-            'details': atividade,
+            'details': {
+              ...atividade,
+              if (treinoGuiado != null) 'guided_training': true,
+            },
             'km': distanciaKm,
             'seconds': segundosTotais,
             'route': rota,

@@ -24,6 +24,7 @@ class FiltrosDuelos extends StatelessWidget {
             child: ChoiceChip(
               visualDensity: VisualDensity.compact,
               showCheckmark: false,
+              side: BorderSide.none,
               label: Text(item.value),
               selected: valor == item.key,
               onSelected: (_) => onChanged(item.key),

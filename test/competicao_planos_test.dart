@@ -48,7 +48,9 @@ class FakeClansRanking extends FakeCompetition {
     Map<String, dynamic> params = const {},
   ]) async {
     rpcRanking = rpc;
-    if (rpc != 'strider_clans_ranking') return super.ler(rpc, params);
+    if (rpc != 'strider_clans_ranking_by_activity') {
+      return super.ler(rpc, params);
+    }
     last = params;
     final offset = params['p_offset'] as int;
     offsets.add(offset);
@@ -140,6 +142,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(service.last['p_scope'], 'global');
       expect(service.last['p_period'], 'month');
+      expect(service.last['p_activity'], 'all');
       expect(find.text('Mensal • Maior Distância'), findsOneWidget);
       expect(find.text('Você · Corredor'), findsOneWidget);
       expect(find.text('#11'), findsOneWidget);
@@ -150,13 +153,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Pace'), findsNothing);
       expect(find.text('Tempo ativo'), findsOneWidget);
-      expect(find.text('Corridas'), findsOneWidget);
+      expect(find.text('Atividades'), findsOneWidget);
+      expect(find.text('Caminhada'), findsNothing);
+      expect(find.text('Modalidade'), findsNothing);
       await tester.tap(find.text('Diário'));
       await tester.pumpAndSettle();
       expect(service.last['p_period'], 'month');
       await tester.tap(find.text('Aplicar Filtros'));
       await tester.pumpAndSettle();
       expect(service.last['p_period'], 'day');
+      expect(service.last['p_activity'], 'all');
       expect(find.text('Diário • Maior Distância'), findsOneWidget);
     },
   );
@@ -173,10 +179,11 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Clãs'));
     await t.pumpAndSettle();
-    expect(service.rpcRanking, 'strider_clans_ranking');
+    expect(service.rpcRanking, 'strider_clans_ranking_by_activity');
     expect(service.last, {
       'p_period': 'month',
       'p_metric': 'distance',
+      'p_activity': 'all',
       'p_offset': 0,
     });
     expect(find.text('Seu clã'), findsNothing);
@@ -197,20 +204,21 @@ void main() {
     await t.tap(find.text('Filtrar'));
     await t.pumpAndSettle();
     await t.tap(find.text('Semanal'));
-    await t.tap(find.text('Corridas'));
+    await t.tap(find.text('Atividades'));
     await t.tap(find.text('Aplicar Filtros'));
     await t.pumpAndSettle();
     expect(service.last, {
       'p_period': 'week',
       'p_metric': 'runs',
+      'p_activity': 'all',
       'p_offset': 0,
     });
-    expect(find.text('8 corridas'), findsOneWidget);
+    expect(find.text('8 atividades'), findsOneWidget);
     expect(find.text('Equipe do Litoral'), findsNothing);
 
     await t.tap(find.text('Global'));
     await t.pumpAndSettle();
-    expect(service.rpcRanking, 'strider_ranking');
+    expect(service.rpcRanking, 'strider_ranking_by_activity');
     expect(find.text('Você · Corredor'), findsOneWidget);
   });
 

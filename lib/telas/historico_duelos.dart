@@ -112,6 +112,7 @@ class _ResumoHistoricoDuelosState extends State<ResumoHistoricoDuelos> {
             ),
           ),
     child: PremiumCard(
+      borderColor: Colors.transparent,
       padding: const EdgeInsets.all(14),
       child: Column(
         children: [
@@ -235,10 +236,9 @@ class ArenaDueloCard extends StatelessWidget {
                   Container(
                     width: raio * 2,
                     height: raio * 2,
-                    decoration: BoxDecoration(
+                    decoration: const BoxDecoration(
                       color: StriderUI.surfaceRaised,
                       shape: BoxShape.circle,
-                      border: Border.all(color: StriderUI.outline),
                     ),
                     child: Icon(
                       Icons.person_add_alt_1_outlined,
@@ -338,7 +338,7 @@ class ArenaDueloCard extends StatelessWidget {
             (lado) => Padding(
               padding: const EdgeInsets.only(top: 4),
               child: TextoStrider(
-                ladoDaConta == lado ? 'Seu lado' : 'Adversário',
+                ladoDaConta == lado ? 'Você' : 'Adversário',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: ladoDaConta == lado
@@ -611,6 +611,7 @@ class _HistoricoDuelosState extends State<HistoricoDuelos> {
                       ),
                     ),
                     child: PremiumCard(
+                      borderColor: Colors.transparent,
                       child: Column(
                         children: [
                           Row(
@@ -671,7 +672,6 @@ class _ResultadoBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: color.withValues(alpha: .12),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withValues(alpha: .5)),
       ),
       child: Text(
         text,
@@ -881,6 +881,7 @@ class _AcompanharDueloState extends State<AcompanharDuelo> {
                     onExpired: finalizar,
                   ),
                   PremiumCard(
+                    borderColor: Colors.transparent,
                     accent: finalizado ? StriderUI.emphasis : StriderUI.primary,
                     child: Column(
                       children: [
@@ -1011,6 +1012,7 @@ class _ComparativoDuelo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => PremiumCard(
+    borderColor: Colors.transparent,
     padding: const EdgeInsets.all(16),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1028,7 +1030,10 @@ class _ComparativoDuelo extends StatelessWidget {
             2: FlexColumnWidth(),
           },
           border: const TableBorder(
-            horizontalInside: BorderSide(color: StriderUI.divider),
+            horizontalInside: BorderSide(
+              color: StriderUI.dividerSuave,
+              width: .65,
+            ),
           ),
           children: [
             TableRow(
@@ -1036,7 +1041,7 @@ class _ComparativoDuelo extends StatelessWidget {
                 const SizedBox.shrink(),
                 for (final label
                     in participante
-                        ? ['Seu lado', 'Adversário']
+                        ? ['Você', 'Adversário']
                         : ['Lado esquerdo', 'Lado direito'])
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
@@ -1045,7 +1050,7 @@ class _ComparativoDuelo extends StatelessWidget {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 11,
-                        color: label == 'Seu lado'
+                        color: label == 'Você'
                             ? StriderUI.activeText
                             : StriderUI.secondary,
                       ),
@@ -1106,6 +1111,7 @@ class _CorridaDoDuelo extends StatelessWidget {
     final duracao = corrida['seconds'] as num?;
     final titulo = corrida['title'] as String?;
     return PremiumCard(
+      borderColor: Colors.transparent,
       padding: EdgeInsets.zero,
       child: InkWell(
         onTap: onTap,

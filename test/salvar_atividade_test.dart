@@ -4,21 +4,26 @@ import 'package:strider/modelos/modalidade_atividade.dart';
 import 'package:strider/telas/tela_salvar_atividade.dart';
 
 void main() {
-  testWidgets('só compartilha mapa real quando selecionado para o Feed', (
+  testWidgets('salva mapa real automaticamente só com rota compartilhável', (
     t,
   ) async {
     Map<String, dynamic>? salvo;
-    for (final privado in [false, true]) {
+    const pontos = [
+      {'lat': -22.9, 'lng': -43.1},
+      {'lat': -22.9, 'lng': -43.11},
+      {'lat': -22.9, 'lng': -43.12},
+      {'lat': -22.9, 'lng': -43.13},
+    ];
+    for (final (privado, rotaCurta) in [
+      (false, false),
+      (true, false),
+      (false, true),
+    ]) {
       await t.pumpWidget(
         MaterialApp(
           home: TelaSalvarAtividade(
-            key: ValueKey(privado),
-            rota: const [
-              {'lat': -22.9, 'lng': -43.1},
-              {'lat': -22.9, 'lng': -43.11},
-              {'lat': -22.9, 'lng': -43.12},
-              {'lat': -22.9, 'lng': -43.13},
-            ],
+            key: ValueKey((privado, rotaCurta)),
+            rota: rotaCurta ? pontos.take(2).toList() : pontos,
             km: 3,
             segundos: 900,
             salvar: (valor) async => salvo = valor,
@@ -26,13 +31,7 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      final mapa = find.widgetWithText(ChoiceChip, 'Mapa real');
-      final tracado = find.widgetWithText(ChoiceChip, 'Só traçado');
-      await t.ensureVisible(mapa);
-      expect(t.widget<ChoiceChip>(tracado).selected, isTrue);
-      await t.tap(mapa);
-      await t.pumpAndSettle();
-      expect(t.widget<ChoiceChip>(mapa).selected, isTrue);
+      expect(find.byType(ChoiceChip), findsNothing);
       if (privado) {
         final visibilidade = find.byTooltip('Visibilidade da atividade');
         await t.ensureVisible(visibilidade);
@@ -40,11 +39,13 @@ void main() {
         await t.pumpAndSettle();
         await t.tap(find.text('Somente eu'));
         await t.pumpAndSettle();
-        expect(mapa, findsNothing);
       }
-      await t.tap(find.widgetWithText(FilledButton, 'Salvar Atividade'));
+      final salvar = find.widgetWithText(FilledButton, 'Salvar Atividade');
+      await t.ensureVisible(salvar);
+      await t.tap(salvar);
       await t.pump();
-      expect(salvo?['share_map'], privado ? isNull : isTrue);
+      expect(salvo?['visibility'], privado ? 'private' : 'public');
+      expect(salvo?['share_map'], privado || rotaCurta ? isNull : isTrue);
     }
   });
 

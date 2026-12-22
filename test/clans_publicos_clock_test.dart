@@ -5,6 +5,7 @@ import 'package:strider/ui/cronometro_duelo.dart';
 import 'package:strider/ui/strider_ui.dart';
 import 'package:strider/social/grupos_perfil.dart';
 import 'package:strider/telas/telas_social.dart';
+import 'package:strider/telas/tela_explorar_clas.dart';
 import 'package:strider/telas/tela_amigos.dart';
 import 'feed_amigos_test.dart' show FakeFeed;
 import 'clan_capacity_test.dart' show ClanConviteFake;
@@ -15,6 +16,7 @@ class GrupoFake extends FakeFeed {
   final events = StreamController<void>.broadcast();
   final actionsClan = <String>[];
   bool reviewed = false;
+  final buscas = <Map<String, dynamic>>[];
   @override
   String get owner => leader ? 'leader' : 'me';
   @override
@@ -28,6 +30,9 @@ class GrupoFake extends FakeFeed {
     'owner_name': 'Líder',
     'frame': 'Neon',
     'members': members,
+    'city': 'Rio de Janeiro',
+    'neighborhood': 'Leblon',
+    'description': 'Treinos na orla',
     'joined': leader,
     'can_manage': leader,
     'km_total': 9.2,
@@ -40,6 +45,12 @@ class GrupoFake extends FakeFeed {
     String fn, [
     Map<String, dynamic> params = const {},
   ]) async {
+    if (fn == 'strider_explore_clans') {
+      buscas.add(params);
+      return {
+        'items': [group],
+      };
+    }
     if (fn == 'strider_public_clan') return group;
     if (fn == 'strider_clan_stats') {
       return {
@@ -130,6 +141,58 @@ class GrupoFake extends FakeFeed {
 }
 
 void main() {
+  testWidgets(
+    'Explorar clãs consulta a região e abre a ficha para solicitar entrada',
+    (t) async {
+      final s = GrupoFake();
+      addTearDown(s.events.close);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: StriderUI.theme,
+          home: TelaExplorarClas(service: s),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(s.buscas.single['p_scope'], 'all');
+      expect(
+        find.text('Leblon, Rio de Janeiro · 3 integrantes'),
+        findsOneWidget,
+      );
+
+      await t.enterText(find.byType(TextField), 'Relâmpagos');
+      await t.testTextInput.receiveAction(TextInputAction.search);
+      await t.pumpAndSettle();
+      await t.tap(find.text('De quem sigo'));
+      await t.pumpAndSettle();
+      expect(s.buscas.last['p_search'], 'Relâmpagos');
+      expect(s.buscas.last['p_scope'], 'following');
+
+      await t.tap(find.text('Ordenar'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Mais próximos'));
+      await t.pumpAndSettle();
+      final campos = find.byType(TextFormField);
+      await t.enterText(campos.at(0), 'Rio de Janeiro');
+      await t.enterText(campos.at(1), 'Leblon');
+      await t.tap(find.text('Aplicar'));
+      await t.pumpAndSettle();
+      expect(s.buscas.last['p_sort'], 'nearby');
+      expect(s.buscas.last['p_city'], 'Rio de Janeiro');
+      expect(s.buscas.last['p_neighborhood'], 'Leblon');
+
+      await t.tap(find.text('Relâmpagos RJ'));
+      await t.pumpAndSettle();
+      expect(find.byType(TelaClan), findsOneWidget);
+      expect(find.text('Treinos na orla'), findsOneWidget);
+      final solicitar = find.text('Solicitar Entrada');
+      await t.ensureVisible(solicitar);
+      await t.tap(solicitar);
+      await t.pumpAndSettle();
+      expect(find.text('✓ Solicitação Enviada'), findsOneWidget);
+      await t.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   test('cronômetro formata dias, últimas 24h e não fica negativo', () {
     expect(
       textoTempoDuelo(

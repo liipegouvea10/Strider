@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 enum ModalidadeAtividade {
   corrida('run', 'Corrida', 'INICIAR CORRIDA', Icons.directions_run_rounded),
+  // Mantém a leitura de atividades e sessões já gravadas como caminhada.
   caminhada(
     'walk',
     'Caminhada',

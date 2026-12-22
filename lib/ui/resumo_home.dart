@@ -326,7 +326,7 @@ class _AtalhoHome extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icone, color: Colors.white, size: 25),
+              Icon(icone, color: StriderUI.activeText, size: 25),
               const SizedBox(height: 6),
               TextoStrider(
                 titulo,

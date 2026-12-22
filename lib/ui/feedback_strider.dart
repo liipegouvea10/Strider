@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'cores_strider.dart';
+import '../modelos/recordes_pessoais.dart';
 import 'package:flutter/services.dart';
 
 part 'treino_concluido.dart';

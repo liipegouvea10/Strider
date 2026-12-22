@@ -60,6 +60,18 @@
             android:foregroundServiceType="location"
             android:exported="false" />
             
+        <activity-alias
+            android:name=".DuelInvite"
+            android:targetActivity=".MainActivity"
+            android:enabled="${duelLinksEnabled}"
+            android:exported="true">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="${duelLinksHost}" android:path="${duelLinksPath}" />
+            </intent-filter>
+        </activity-alias>
         <service android:name="com.example.strider.watch.WatchReceiverService" android:exported="true">
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />

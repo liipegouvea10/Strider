@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Convite de duelo · Strider</title>
+  <meta name="description" content="Abra o Strider para ver o desafio e decidir se quer participar.">
+  <meta name="robots" content="noindex">
+  <style>
+    * { box-sizing: border-box; }
+    :root { color-scheme: dark; font: 1rem/1.5 system-ui, sans-serif; }
+    body { margin: 0; background: #0d0f0e; color: #f5f7f6; }
+    main { width: min(100% - 2rem, 32rem); margin: clamp(2.5rem, 10vh, 6rem) auto; }
+    header { color: #52e596; font-weight: 850; font-size: 1.25rem; }
+    h1 { font-size: clamp(1.8rem, 5vw, 2.5rem); line-height: 1.12; margin-block: 1rem; }
+    p, li { color: #c3cdc7; }
+    a { color: #64e9a1; }
+    .abrir { display: inline-block; border-radius: .85rem; background: #52e596;
+      color: #08130d; padding: .75rem 1.2rem; text-decoration: none; font-weight: 800; }
+    section { margin-top: 1.8rem; padding: 1.25rem; border-radius: 1.1rem; background: #171d19; }
+    h2 { margin: 0; font-size: 1.15rem; }
+    ol { padding-inline-start: 1.3rem; }
+    li + li { margin-top: .5rem; }
+    a:focus-visible { outline: 2px solid #f5f7f6; outline-offset: 4px; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>Strider</header>
+    <div id="convite" hidden>
+      <h1>Você recebeu um convite de duelo</h1>
+      <p>Abra o Strider para ver os detalhes e decidir se quer participar.</p>
+      <a id="abrir" class="abrir">Abrir no Strider</a>
+      <section aria-labelledby="instalar">
+        <h2 id="instalar">Primeira vez no Strider?</h2>
+        <ol>
+          <li>Baixe o Strider na <a href="https://play.google.com/store/apps/details?id=com.felipegouvea.strider">Google Play</a> ou na <a href="https://apps.apple.com/app/id6847224816">App Store</a>.</li>
+          <li>Abra o app e crie sua conta ou entre.</li>
+          <li>Volte a este link e toque em <strong>Abrir no Strider</strong> para ver o duelo.</li>
+        </ol>
+        <p>Se estiver no navegador de uma rede social e o botão não abrir o Strider, abra este convite no navegador do celular.</p>
+      </section>
+    </div>
+    <p id="invalido" hidden>Este link de duelo está incompleto. Peça um novo convite a quem enviou.</p>
+    <noscript>Ative o JavaScript para abrir o convite no Strider.</noscript>
+  </main>
+  <script>
+    const duelo = new URLSearchParams(location.search).get('duel');
+    if (duelo && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(duelo)) {
+      document.getElementById('abrir').href = 'strider://duel/' + duelo;
+      document.getElementById('convite').hidden = false;
+    } else {
+      document.getElementById('invalido').hidden = false;
+    }
+  </script>
+</body>
+</html>

@@ -1,4 +1,6 @@
 import 'package:strider/modelos/modalidade_atividade.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
+import '../modelos/recordes_pessoais.dart';
 
 import 'package:strider/l10n/texto_strider.dart';
 import '../ui/conquistas_periodo.dart';
@@ -17,6 +19,7 @@ class DetalhesCorrida extends StatelessWidget {
     this.r, {
     super.key,
     this.conquistas = const [],
+    this.recordesLocais = const [],
     this.conquistasFuturas,
     this.onConquistasExibidas,
     this.onPublicar,
@@ -27,6 +30,7 @@ class DetalhesCorrida extends StatelessWidget {
   final int paginaInicial;
   final bool mapaEmPerspectiva;
   final List<Map<String, dynamic>> conquistas;
+  final List<RecordeAtingido> recordesLocais;
   final Future<List<Map<String, dynamic>>>? conquistasFuturas;
   final ValueChanged<List<Map<String, dynamic>>>? onConquistasExibidas;
   final Map<String, dynamic> r;
@@ -70,6 +74,17 @@ class DetalhesCorrida extends StatelessWidget {
         .toList();
     final rota = coordenadasRotaMapbox(r['rota']);
     final tracado = r['route'] as List? ?? const [];
+    final records = [
+      for (final rp in recordesLocais)
+        (rp.marca, rp.anteriorMs as int?, _trechoRp(rota, rp.marca)),
+      for (final m in (r['personal_records'] as List? ?? []).whereType<Map>())
+        if (EsforcoRp.ler([m]).firstOrNull case final marca?)
+          (
+            marca,
+            (m['previous_ms'] as num?)?.toInt(),
+            coordenadasRotaMapbox(m['section']),
+          ),
+    ];
     final mapaComReproducao =
         rota.length >= 2 && ConfiguracaoMapbox.configurado;
     final distanciaParcial = NumberFormat(
@@ -257,6 +272,63 @@ class DetalhesCorrida extends StatelessWidget {
           ],
         ),
       ),
+      if (records.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: PremiumCard(
+            borderColor: Colors.transparent,
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const TextoStrider('Recordes pessoais'),
+                for (final (marca, anterior, trecho) in records)
+                  ExpansionTile(
+                    initiallyExpanded:
+                        records.length == 1 && trecho.length >= 2,
+                    tilePadding: EdgeInsets.zero,
+                    leading: const Icon(
+                      Icons.military_tech_outlined,
+                      color: Color(0xFFF4CD79),
+                    ),
+                    title: Text(
+                      [
+                        distanciaRp(marca.metros),
+                        tempoRp(marca.ms),
+                      ].join(' · '),
+                    ),
+                    subtitle: anterior == null
+                        ? null
+                        : Text(
+                            mensagemStrider(
+                              context,
+                              'Anterior {time} · Melhora {gain}',
+                              {
+                                'time': tempoRp(anterior),
+                                'gain': tempoRp(anterior - marca.ms),
+                              },
+                            ),
+                          ),
+                    children: [
+                      if (trecho.length >= 2 && ConfiguracaoMapbox.configurado)
+                        SizedBox(
+                          height: 170,
+                          child: MapaCorridaMapbox(
+                            posicao: trecho.first,
+                            rota: trecho,
+                            preview: true,
+                          ),
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Text(ritmoRp(marca)),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
       if (r['device_source'] is Map &&
           r['device_source']['kind'] == 'paired_watch')
         const Padding(
@@ -769,4 +841,29 @@ class _AreaRitmo extends CustomPainter {
       old.max != max ||
       old.media != media ||
       old.amostra != amostra;
+}
+
+List<LatLng> _trechoRp(List<LatLng> rota, EsforcoRp marca) {
+  if (rota.length < 2 ||
+      marca.fim > rota.length - 1 ||
+      marca.inicio < 0 ||
+      marca.fim <= marca.inicio) {
+    return [];
+  }
+  LatLng interpolar(double indice) {
+    final a = rota[indice.floor()], b = rota[indice.ceil()];
+    final fracao = indice - indice.floor();
+    var deltaLng = b.longitude - a.longitude;
+    if (deltaLng.abs() > 180) deltaLng -= deltaLng.sign * 360;
+    return LatLng(
+      a.latitude + (b.latitude - a.latitude) * fracao,
+      (a.longitude + deltaLng * fracao + 540) % 360 - 180,
+    );
+  }
+
+  return [
+    interpolar(marca.inicio),
+    for (var i = marca.inicio.floor() + 1; i < marca.fim; i++) rota[i],
+    interpolar(marca.fim),
+  ];
 }

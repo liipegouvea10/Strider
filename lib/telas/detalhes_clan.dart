@@ -713,6 +713,11 @@ class _DetalhesClanState extends State<DetalhesClan> {
   @override
   Widget build(BuildContext context) {
     final c = widget.clan, full = LotacaoClan.fromMap(c).cheio;
+    final regiao = [
+      c['neighborhood'],
+      c['city'],
+    ].whereType<String>().where((texto) => texto.isNotEmpty).join(', ');
+    final descricao = c['description'] as String? ?? '';
     final pending =
         _rows(center['requests']).length +
         _rows(center['invites']).where((i) => i['status'] == 'pending').length;
@@ -883,6 +888,19 @@ class _DetalhesClanState extends State<DetalhesClan> {
                       ],
                     ),
                   ),
+                  if (regiao.isNotEmpty || descricao.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    if (regiao.isNotEmpty)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(
+                          Icons.location_on_outlined,
+                          color: StriderUI.activeText,
+                        ),
+                        title: Text(regiao),
+                      ),
+                    if (descricao.isNotEmpty) Text(descricao),
+                  ],
                   if (stats['frame_km'] case final num km) ...[
                     const SizedBox(height: 16),
                     ProgressoMoldurasClan(

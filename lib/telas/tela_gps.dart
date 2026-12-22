@@ -1,4 +1,5 @@
 import '../modelos/modalidade_atividade.dart';
+import '../modelos/recordes_pessoais.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:strider/l10n/texto_strider.dart';
 import '../voz/coach_voz.dart';
@@ -135,6 +136,7 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
   int _kmVisualRecuperado = 0;
   DateTime? _iniciadaEm, _concluidaEm;
   LatLng? _ultimoPonto;
+  final _horariosGps = Map<LatLng, int>.identity();
   final Stopwatch _cronometro = Stopwatch();
   int _tempoRecuperadoMs = 0;
   int get _tempoAtivoMs => _tempoRecuperadoMs + _cronometro.elapsedMilliseconds;
@@ -193,6 +195,7 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
         'lat': ponto.latitude,
         'lng': ponto.longitude,
         if (ponto is InicioTrecho) chaveInicioTrecho: 1,
+        if (_horariosGps[ponto] case final ms?) 't_ms': ms.toDouble(),
       },
   ];
 
@@ -223,6 +226,15 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
         // Previously completed milestones must not replay after recovery.
         _kmVisualRecuperado = _distanciaKm.isFinite ? _distanciaKm.floor() : 0;
         _rotaPontos.addAll(rota);
+        final rotaSalva = dados['rota'] as List;
+        if (rotaSalva.length == rota.length) {
+          for (final (i, ponto) in rota.indexed) {
+            if ((rotaSalva[i] as Map)['t_ms'] case final num ms
+                when ms.isFinite) {
+              _horariosGps[ponto] = ms.toInt();
+            }
+          }
+        }
         if (rota.isNotEmpty) _posicaoAtual = rota.last;
         _parciais = parciais;
         if (dados['planilha'] case final Map planilha) {
@@ -490,6 +502,7 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
       _distanciaKm = 0.0;
       _parciais = ParciaisCorrida();
       _rotaPontos.clear();
+      _horariosGps.clear();
     });
 
     if (_modalidade.pontuaCorrida) _coach = CoachVoz.instance.novaSessao();
@@ -659,11 +672,14 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
                       position.altitudeAccuracy > 0 ? position.altitude : null,
                     );
                   }
-                  _rotaPontos.add(
-                    inicioTrecho && _rotaPontos.isNotEmpty
-                        ? InicioTrecho(novoPonto.latitude, novoPonto.longitude)
-                        : novoPonto,
-                  );
+                  final fix = inicioTrecho && _rotaPontos.isNotEmpty
+                      ? InicioTrecho(novoPonto.latitude, novoPonto.longitude)
+                      : novoPonto;
+                  _rotaPontos.add(fix);
+                  if (!_modalidade.usaVelocidade) {
+                    _horariosGps[fix] =
+                        position.timestamp.millisecondsSinceEpoch;
+                  }
                   _posicaoAtual = novoPonto;
                   _ultimoPonto = novoPonto;
                 });
@@ -812,9 +828,14 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
     setState(() => _salvando = true);
 
     final rotaSerializada = _rotaSerializada();
+    final esforcos = _modalidade.usaVelocidade
+        ? <EsforcoRp>[]
+        : melhoresEsforcos(rotaSerializada);
 
     atividade = {
       ...atividade,
+      if (esforcos.isNotEmpty)
+        'best_efforts': [for (final marca in esforcos) marca.toMap()],
       ..._parciais.resumo(_tempoParciaisMs),
       if (_modalidade.usaVelocidade && _tempoPedalMs >= 1000)
         'moving_seconds': (_tempoPedalMs ~/ 1000).clamp(1, _segundosTotais),

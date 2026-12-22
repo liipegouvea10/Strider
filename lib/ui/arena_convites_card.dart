@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:strider/l10n/texto_strider.dart';
 import 'cores_strider.dart';
 import 'strider_ui.dart';
@@ -8,11 +7,10 @@ class ArenaConvitesCard extends StatefulWidget {
   const ArenaConvitesCard({
     super.key,
     required this.onConvidar,
-    required this.onWhatsApp,
-    required this.onCopiar,
+    required this.onGerarLink,
   });
 
-  final Future<void> Function(BuildContext) onConvidar, onWhatsApp, onCopiar;
+  final Future<void> Function(BuildContext) onConvidar, onGerarLink;
 
   @override
   State<ArenaConvitesCard> createState() => _ArenaConvitesCardState();
@@ -43,6 +41,7 @@ class _ArenaConvitesCardState extends State<ArenaConvitesCard> {
 
   @override
   Widget build(BuildContext context) => PremiumCard(
+    borderColor: Colors.transparent,
     padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -63,24 +62,12 @@ class _ArenaConvitesCardState extends State<ArenaConvitesCard> {
           onTap: _ocupado ? null : () => _executar(widget.onConvidar),
         ),
         const Divider(height: 1),
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          children: [
-            TextButton.icon(
-              onPressed: _ocupado ? null : () => _executar(widget.onWhatsApp),
-              icon: const FaIcon(
-                FontAwesomeIcons.whatsapp,
-                size: 17,
-                color: verdeStrider,
-              ),
-              label: const Text('WhatsApp'),
-            ),
-            TextButton.icon(
-              onPressed: _ocupado ? null : () => _executar(widget.onCopiar),
-              icon: const Icon(Icons.link, size: 18),
-              label: const TextoStrider('Copiar link'),
-            ),
-          ],
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.link_rounded, color: verdeStrider),
+          title: const TextoStrider('Gerar link de convite'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _ocupado ? null : () => _executar(widget.onGerarLink),
         ),
       ],
     ),
