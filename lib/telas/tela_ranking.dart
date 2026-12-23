@@ -10,8 +10,13 @@ import '../ui/card_corrida.dart';
 import '../ui/strider_ui.dart';
 
 class TelaRanking extends StatefulWidget {
-  const TelaRanking({super.key, this.embedded = false, this.service});
-  final bool embedded;
+  const TelaRanking({
+    super.key,
+    this.embedded = false,
+    this.soClas = false,
+    this.service,
+  });
+  final bool embedded, soClas;
   final ServicoCompeticao? service;
   @override
   State<TelaRanking> createState() => _TelaRankingState();
@@ -23,7 +28,7 @@ class _TelaRankingState extends State<TelaRanking> {
   String? _error, _moreError;
   bool _loading = false, _loadingMore = false;
   int? _nextOffset;
-  bool get _isClanRanking => _scope == 'clan';
+  bool get _isClanRanking => widget.soClas;
   int _version = 0;
   Map<String, dynamic>? _data;
   @override
@@ -111,7 +116,6 @@ class _TelaRankingState extends State<TelaRanking> {
 
   static const scopes = {
     'following': 'Seguindo',
-    'clan': 'Clãs',
     'global': 'Global',
     'pro': 'Exclusivo PRO',
   };
@@ -230,37 +234,43 @@ class _TelaRankingState extends State<TelaRanking> {
       child: Scaffold(
         appBar: widget.embedded
             ? null
-            : AppBar(title: const TextoStrider('Ranking')),
+            : AppBar(
+                title: TextoStrider(
+                  _isClanRanking ? 'Placar de clãs' : 'Ranking',
+                ),
+              ),
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(18, 16, 18, 12),
-              child: TextoStrider(
-                'CONQUISTE SEU LUGAR.',
-                style: TextStyle(
-                  fontFamily: StriderUI.font,
-                  fontFeatures: [FontFeature.tabularFigures()],
-                  fontWeight: FontWeight.w700,
-                  fontSize: 22,
+            if (!_isClanRanking)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(18, 16, 18, 12),
+                child: TextoStrider(
+                  'CONQUISTE SEU LUGAR.',
+                  style: TextStyle(
+                    fontFamily: StriderUI.font,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                    fontWeight: FontWeight.w700,
+                    fontSize: 22,
+                  ),
                 ),
               ),
-            ),
-            TabBar(
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
-              indicatorColor: StriderUI.activeText,
-              indicatorWeight: 2,
-              labelColor: StriderUI.activeText,
-              unselectedLabelColor: Colors.white54,
-              tabs: scopes.values
-                  .map((v) => Tab(child: TextoStrider(v)))
-                  .toList(),
-              onTap: (i) {
-                setState(() => _scope = scopes.keys.elementAt(i));
-                _load();
-              },
-            ),
+            if (!_isClanRanking)
+              TabBar(
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                indicatorColor: StriderUI.activeText,
+                indicatorWeight: 2,
+                labelColor: StriderUI.activeText,
+                unselectedLabelColor: Colors.white54,
+                tabs: scopes.values
+                    .map((v) => Tab(child: TextoStrider(v)))
+                    .toList(),
+                onTap: (i) {
+                  setState(() => _scope = scopes.keys.elementAt(i));
+                  _load();
+                },
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
               child: Row(
@@ -313,7 +323,15 @@ class _TelaRankingState extends State<TelaRanking> {
                 child: ListView.builder(
                   key: ValueKey((_scope, _period, _metric)),
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 56),
+                  padding: EdgeInsets.fromLTRB(
+                    18,
+                    12,
+                    18,
+                    56 +
+                        (widget.embedded
+                            ? MediaQuery.paddingOf(context).bottom
+                            : 0),
+                  ),
                   itemCount: _loading || _error != null
                       ? 0
                       : items.isEmpty
@@ -407,7 +425,13 @@ class _TelaRankingState extends State<TelaRanking> {
       padding: const EdgeInsets.only(bottom: 12),
       child: PremiumCard(
         borderColor: Colors.transparent,
-        gradientColors: position == 1 ? StriderUI.fundoPrimeiroLugar : null,
+        gradientColors: [
+          for (final cor
+              in position == 1
+                  ? StriderUI.fundoPrimeiroLugar
+                  : StriderUI.cardGradient.colors)
+            Color.lerp(StriderUI.bg, cor, position == 1 ? .65 : .30)!,
+        ],
         padding: EdgeInsets.zero,
         child: InkWell(
           onTap: id == null

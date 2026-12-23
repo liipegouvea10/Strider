@@ -10,6 +10,7 @@ type Job = {
   recipient: string;
   actor_name: string;
   duel_id: string | null;
+  post_id?: string | null;
   kind?: string;
   session_id?: string;
   training_title?: string;
@@ -93,6 +94,20 @@ Deno.serve(async (request) => {
     for (const job of claim.data as Job[]) {
       const training = job.kind === "training_due" || job.kind === "training_missed";
       const workout = job.training_title || "Treino";
+      const actor = job.actor_name || "Corredor";
+      const activity = job.kind === "run";
+      const notification = activity
+        ? { title: "Nova atividade no Strider", body: `${actor} compartilhou uma atividade. Abra para conferir.` }
+        : training
+        ? job.kind === "training_due"
+          ? { title: "Hoje tem treino no Strider", body: `${workout}. Abra a planilha para começar.` }
+          : { title: "Seu treino ficou pendente", body: `${workout}. Consulte a planilha para reorganizar a semana.` }
+        : { title: "Novo Desafio no Strider!", body: `@${actor} convidou você para um duelo 1x1.` };
+      const destination = activity
+        ? { post_id: job.post_id! }
+        : training
+        ? { session_id: job.session_id! }
+        : { duel_id: job.duel_id! };
       let failure: string | null = job.tokens.length
         ? null
         : "No registered device";
@@ -110,15 +125,10 @@ Deno.serve(async (request) => {
               body: JSON.stringify({
                 message: {
                   token: device,
-                  notification: {
-                    title: training ? (job.kind === "training_due" ? "Hoje tem treino no Strider" : "Seu treino ficou pendente") : "Novo Desafio no Strider!",
-                    body: training ? (job.kind === "training_due" ? `${workout}. Abra a planilha para começar.` : `${workout}. Consulte a planilha para reorganizar a semana.`) : `@${
-                      job.actor_name || "Corredor"
-                    } convidou você para um duelo 1x1.`,
-                  },
+                  notification,
                   data: {
                     recipient: job.recipient,
-                    ...(training ? { session_id: job.session_id! } : { duel_id: job.duel_id! }),
+                    ...destination,
                     notification_id: job.id,
                   },
                   android: {

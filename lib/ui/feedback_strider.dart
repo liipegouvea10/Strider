@@ -1,6 +1,5 @@
 import 'package:strider/l10n/texto_strider.dart';
 import 'dart:async';
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'cores_strider.dart';
 import '../modelos/recordes_pessoais.dart';

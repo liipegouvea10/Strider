@@ -502,6 +502,72 @@ class GraficoEvolucaoCorridas extends StatelessWidget {
   }
 }
 
+class GraficoDistanciaSemanal extends StatelessWidget {
+  const GraficoDistanciaSemanal({super.key, required this.semanas});
+
+  final List<FaixaEvolucao> semanas;
+
+  @override
+  Widget build(BuildContext context) {
+    final valores = [for (final semana in semanas) semana.km];
+    final maior = valores.fold<double>(0, math.max);
+    final teto = maior == 0 ? 1.0 : maior.ceilToDouble();
+    final local = MaterialLocalizations.of(context);
+    final formatoKm = NumberFormat.decimalPatternDigits(
+      locale: IdiomaInterface.de(context).languageCode,
+      decimalDigits: 1,
+    );
+    const rotulo = TextStyle(fontSize: 11, color: StriderUI.secondary);
+    return Semantics(
+      container: true,
+      label: [
+        mensagemStrider(context, 'Últimas 8 semanas'),
+        for (final (i, semana) in semanas.indexed)
+          '${local.formatShortMonthDay(semana.inicio)}: ${formatoKm.format(valores[i])} km',
+      ].join('. '),
+      child: ExcludeSemantics(
+        child: Column(
+          children: [
+            const Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                TextoStrider('Últimas 8 semanas', style: rotulo),
+                Text('km', style: rotulo),
+              ],
+            ),
+            const SizedBox(height: 6),
+            SizedBox(
+              height: 65,
+              child: CustomPaint(
+                painter: _PintorEvolucao(
+                  valores: valores,
+                  minimo: 0,
+                  maximo: teto,
+                  selecao: semanas.length - 1,
+                  linha: false,
+                  media: null,
+                ),
+                child: const SizedBox.expand(),
+              ),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                for (final semana in [
+                  semanas.first,
+                  semanas[semanas.length ~/ 2],
+                  semanas.last,
+                ])
+                  Text(local.formatShortMonthDay(semana.inicio), style: rotulo),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 double _yEvolucao(double altura, double valor, double minimo, double maximo) =>
     altura -
     6 -

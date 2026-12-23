@@ -25,11 +25,11 @@ void main() {
     );
     Color? color(String label) => t.widget<Text>(find.text(label)).style?.color;
     expect(color('Início'), verdeStrider);
-    expect(color('Feed'), StriderUI.secondary);
-    await t.tap(find.text('Feed'));
+    expect(color('Duelos'), StriderUI.secondary);
+    await t.tap(find.text('Duelos'));
     await t.pumpAndSettle();
     expect(color('Início'), StriderUI.secondary);
-    expect(color('Feed'), verdeStrider);
+    expect(color('Duelos'), verdeStrider);
     final button = t.widget<FloatingActionButton>(
       find.byType(FloatingActionButton),
     );

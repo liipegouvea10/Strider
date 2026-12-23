@@ -74,6 +74,12 @@ do $$declare a uuid:='dddddddd-1111-4111-8111-000000000001';b uuid:='dddddddd-11
  perform public.strider_register_push('strider-test-device-00000000000000000001','android',false);
 end $$;
 reset role;
+do $$begin
+ if (select count(*)
+     from public.strider_push_outbox o join public.strider_notifications n on n.id=o.notification_id
+     where n.kind='run' and n.recipient='dddddddd-1111-4111-8111-000000000002')<>1
+ then raise exception 'Public activity push not queued exactly once';end if;
+end $$;
 update public.strider_posts set visibility='clan' where run_id='notify-run';
 set local role authenticated;
 do $$declare p uuid;begin
@@ -97,7 +103,10 @@ reset role;
 set local role service_role;
 do $$declare batch jsonb;id uuid;begin
  batch:=public.strider_claim_push();
- if jsonb_array_length(batch)<>1 or jsonb_array_length(batch->0->'tokens')<>1 then raise exception 'Push claim invalid';end if;
+ if jsonb_array_length(batch)<>1 or jsonb_array_length(batch->0->'tokens')<>1
+ or batch->0->>'kind' is distinct from 'duel_invite' then
+  raise exception 'Push claim invalid or private activity push leaked';
+ end if;
  if public.strider_claim_push()<>'[]'::jsonb then raise exception 'Concurrent push claim duplicated';end if;
  id:=(batch->0->>'id')::uuid;
  perform public.strider_finish_push(id,'Temporary test failure');

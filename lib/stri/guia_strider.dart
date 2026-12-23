@@ -52,8 +52,8 @@ const guiaStrider = [
     DestinoStri.inicio,
     'inicio home tela inicial menu painel atalhos boas vindas',
     [
-      'A Início reúne o resumo da semana e atalhos para planilhas, clãs, loja e conquistas.',
-      'Use a barra inferior para abrir Feed, Duelos, Ranking, Clãs e Perfil.',
+      'Início abre o Feed. A loja, o Stri e as notificações ficam no topo.',
+      'Use a barra inferior para abrir Início, Duelos, Ranking ou Perfil. O botão verde inicia uma atividade.',
     ],
   ),
   TopicoStri(
@@ -76,7 +76,7 @@ const guiaStrider = [
     'corrida atividade sumiu nao apareceu dados sincronizar importar historico salvo salvou mapa rota pace ritmo parcial elevacao calorias offline apagar excluir corrida relogio strider watch wear os apple watch',
     [
       'Abra uma atividade para ver o mapa, ritmo, tempo e parciais disponíveis.',
-      'Se a corrida foi salva offline, volte a ficar online e confira o status de sincronização na Início.',
+      'Se a corrida foi salva offline, volte a ficar online e confira o status de sincronização no Início.',
       'Para excluir uma atividade da sua lista, deslize o card e confirme.',
     ],
   ),
@@ -87,7 +87,7 @@ const guiaStrider = [
     DestinoStri.semana,
     'estatisticas semana mes mensal quilometragem total desempenho grafico resumo suas corridas',
     [
-      'Na Início, toque em Sua Semana.',
+      'No Perfil, toque em Sua semana.',
       'Use o seletor de período para ver distância, tempo, ritmo, calorias e atividades do intervalo.',
     ],
   ),
@@ -98,7 +98,7 @@ const guiaStrider = [
     DestinoStri.planilhas,
     'planilha calendario objetivo meta montar 5k 10k maratona folego rotina escolher horario manha tarde noite alterar planilha',
     [
-      'Abra Planilhas Strider e escolha seu objetivo, os dias disponíveis e o horário.',
+      'No Perfil, abra Planilhas Strider. Ao criar uma planilha, escolha seu objetivo, os dias disponíveis e o horário.',
       'Confira a agenda antes de ativar. A criação da planilha depende do acesso liberado na conta.',
     ],
   ),
@@ -121,7 +121,7 @@ const guiaStrider = [
     DestinoStri.feed,
     'feed publicar postar post fotos video comentar curtidas compartilhar corrida seguindo explorar',
     [
-      'Abra o Feed e use Explorar ou Seguindo para escolher o que quer ver.',
+      'Em Início, use Explorar ou Seguindo para escolher o que quer ver no Feed.',
       'Toque na caixa de publicação para escrever ou anexar mídia. Para publicar uma corrida existente, abra a atividade e use a opção de publicação.',
     ],
   ),
@@ -176,7 +176,7 @@ const guiaStrider = [
     DestinoStri.historicoDuelos,
     'historico de duelos resultados vitoria derrota empate resultado do duelo confrontos finalizados',
     [
-      'Abra o histórico para encontrar duelos concluídos.',
+      'Em Duelos, abra Histórico de Duelos para encontrar confrontos concluídos.',
       'Escolha um período e toque no duelo para conferir o resultado.',
     ],
   ),
@@ -187,7 +187,7 @@ const guiaStrider = [
     DestinoStri.clas,
     'cla clas grupo equipe guilda participar membros sair do cla solicitacao entrar convidar convite chat mensagem placar',
     [
-      'Use a aba Clãs para encontrar um grupo e abrir seus detalhes.',
+      'No Perfil, abra Clãs para explorar equipes ou consultar o placar coletivo.',
       'Na tela do clã, confira Placar e Membros. O chat e os avisos ficam nos ícones do cabeçalho, conforme sua participação.',
     ],
   ),
@@ -218,7 +218,7 @@ const guiaStrider = [
     'perfil meu perfil conta foto pessoal galeria perfil progresso atividades trofeus compartilhar perfil',
     [
       'Abra Perfil para ver progresso, atividades e troféus.',
-      'Os atalhos do perfil também levam ao clã e ao histórico de duelos.',
+      'No Perfil também ficam as planilhas, as molduras e os clãs.',
     ],
   ),
   TopicoStri(

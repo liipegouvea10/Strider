@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -7,6 +8,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:strider/conquistas_recentes.dart';
 import 'package:strider/servico_armazenamento.dart';
 import 'package:strider/telas/tela_conquistas.dart';
+import 'package:strider/telas/hierarquia_patentes.dart';
+import 'package:strider/ui/grafico_evolucao_corridas.dart';
 import 'package:strider/telas/tela_dashboard.dart';
 import 'package:strider/telas/tela_estante_trofeus.dart';
 import 'package:strider/ui/minha_conta.dart';
@@ -84,9 +87,13 @@ void main() {
     expect(responderStri('Explique como fazer pão', contexto).topicos, isEmpty);
   });
 
-  testWidgets('Início exibe a dica do Stri uma vez e Perfil abre troféus', (
+  testWidgets('Início exibe a dica uma vez e Perfil navega pelas quatro abas', (
     t,
   ) async {
+    const tts = MethodChannel('flutter_tts');
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(tts, (_) async => null);
+    addTearDown(() => messenger.setMockMethodCallHandler(tts, null));
     final bancoAnterior = databaseFactoryFfi;
     final pasta = await t.runAsync(() async {
       sqfliteFfiInit();
@@ -119,7 +126,11 @@ void main() {
         );
         for (
           var i = 0;
-          i < 5 && find.text('SUA SEMANA').evaluate().isEmpty;
+          i < 5 &&
+              find
+                  .text('Entre na sua conta para ver as publicações.')
+                  .evaluate()
+                  .isEmpty;
           i++
         ) {
           await ServicoArmazenamento.carregarDados();
@@ -130,7 +141,11 @@ void main() {
     }
 
     await abrirInicio();
-    expect(find.text('SUA SEMANA'), findsOneWidget);
+    expect(find.text('SUA SEMANA'), findsNothing);
+    expect(
+      find.text('Entre na sua conta para ver as publicações.'),
+      findsOneWidget,
+    );
     expect(find.byType(DicaStri), findsOneWidget);
     expect(find.byType(ConviteProStrider), findsNothing);
     expect(
@@ -142,6 +157,25 @@ void main() {
 
     await abrirInicio();
     expect(find.byType(DicaStri), findsNothing);
+
+    final logo = find.byWidgetPredicate(
+      (widget) => widget is Image && widget.semanticLabel == 'Strider',
+    );
+    final loja = find.byIcon(Icons.shopping_bag_outlined);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    for (final (largura, tamanho) in [(390.0, 26.0), (320.0, 24.0)]) {
+      t.view.physicalSize = Size(largura, 850);
+      await t.pumpAndSettle();
+      expect(IconTheme.of(t.element(loja)).size, tamanho);
+      expect(t.getCenter(logo).dx, closeTo(largura / 2, 1));
+      expect(t.getRect(loja).left, greaterThan(t.getRect(logo).right));
+      expect(t.takeException(), isNull);
+    }
+    t.view.resetPhysicalSize();
+    t.view.resetDevicePixelRatio();
+    await t.pumpAndSettle();
 
     final abrirTreino = find.byTooltip('Iniciar atividade GPS');
     await t.runAsync(() async {
@@ -174,15 +208,42 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Perfil'));
     await t.pumpAndSettle();
-    final trofeus = find.descendant(
-      of: find.byType(AbasPerfil3D),
-      matching: find.text('Troféus'),
+    final semana = find.text('Sua semana');
+    expect(semana, findsOneWidget);
+    await t.tap(semana);
+    await t.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Sua semana'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(
+      t
+          .widget<GraficoDistanciaSemanal>(find.byType(GraficoDistanciaSemanal))
+          .semanas,
+      hasLength(8),
     );
-    await Scrollable.ensureVisible(t.element(trofeus), alignment: .4);
-    await t.tap(trofeus);
-    await t.pump(const Duration(milliseconds: 300));
+    final seloPatente = find.byTooltip('Patente e progresso · Aspirante');
+    await t.tap(seloPatente);
+    await t.pumpAndSettle();
+    final painelPatente = find.text('SUA PATENTE').hitTestable();
+    expect(painelPatente, findsOneWidget);
+    await t.tap(painelPatente);
+    await t.pumpAndSettle();
+    expect(find.byType(HierarquiaPatentes), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+
+    Finder aba(String titulo) => find.descendant(
+      of: find.byType(PinnedHeaderSliver),
+      matching: find.text(titulo),
+    );
+
+    await t.tap(aba('Atividades'));
+    await t.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.text('Sua semana'), findsNothing);
+
+    await t.tap(aba('Troféus'));
     await t.pump();
-    await t.pump(const Duration(milliseconds: 400));
     expect(find.byType(TelaConquistas), findsOneWidget);
     await t.runAsync(() async {
       await ConquistasRecentes.para(ServicoArmazenamento.contaAtual).carregar();
@@ -200,6 +261,39 @@ void main() {
     await t.pump();
     await t.pump(const Duration(milliseconds: 400));
     expect(find.byType(TelaConquistas), findsOneWidget);
+    t.platformDispatcher.textScaleFactorTestValue = 1.7;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    await t.binding.setSurfaceSize(const Size(320, 760));
+    await t.pumpAndSettle();
+    await t.tap(aba('Mais'));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+
+    final clas = find.widgetWithText(ListTile, 'Clãs');
+    await Scrollable.ensureVisible(t.element(clas), alignment: .65);
+    await t.pumpAndSettle();
+    expect(aba('Mais').hitTestable(), findsOneWidget);
+    await t.tap(clas.hitTestable());
+    await t.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Clãs'), findsOneWidget);
+    expect(find.text('Explorar clãs'), findsOneWidget);
+    expect(find.text('Placar de clãs'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Início'));
+    await t.pumpAndSettle();
+    await t.binding.setSurfaceSize(const Size(430, 850));
+    t.platformDispatcher.clearTextScaleFactorTestValue();
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Minha conta'));
+    await t.pumpAndSettle();
+    final meuCla = find.widgetWithText(ListTile, 'Meu clã');
+    await t.scrollUntilVisible(meuCla, 180);
+    await t.tap(meuCla);
+    await t.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Clãs'), findsOneWidget);
+    expect(find.text('Explorar clãs'), findsOneWidget);
+    expect(find.text('Placar de clãs'), findsOneWidget);
 
     await t.pumpWidget(const SizedBox.shrink());
     await t.pump();

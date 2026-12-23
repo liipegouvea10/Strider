@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -11,12 +12,14 @@ class BarraAbasComContadores extends StatefulWidget {
     super.key,
     required this.conta,
     required this.servico,
+    required this.clasAbertos,
     required this.indice,
     required this.onSelecionar,
   });
 
   final String conta;
   final ServicoContadoresAbas servico;
+  final ValueListenable<bool> clasAbertos;
   final int indice;
   final ValueChanged<int> onSelecionar;
 
@@ -47,6 +50,7 @@ class _BarraAbasComContadoresState extends State<BarraAbasComContadores> {
         if (_ativo) _agendar();
       },
     );
+    widget.clasAbertos.addListener(_mudouAreaClas);
     _iniciar();
   }
 
@@ -86,16 +90,30 @@ class _BarraAbasComContadoresState extends State<BarraAbasComContadores> {
   @override
   void didUpdateWidget(covariant BarraAbasComContadores oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.clasAbertos != oldWidget.clasAbertos) {
+      oldWidget.clasAbertos.removeListener(_mudouAreaClas);
+      widget.clasAbertos.addListener(_mudouAreaClas);
+    }
     if (widget.indice == oldWidget.indice) return;
     for (final aba in AbaSocial.values) {
-      if (aba.indice == widget.indice) {
-        if (_novidades.remove(aba)?.ultima case final ultima?) {
-          _registrar(aba, ultima);
-        }
-        _agendar(aba);
+      if (aba != AbaSocial.clas && aba.indice == widget.indice) {
+        _marcarAberta(aba);
         break;
       }
     }
+  }
+
+  void _mudouAreaClas() {
+    if (widget.clasAbertos.value) {
+      setState(() => _marcarAberta(AbaSocial.clas));
+    }
+  }
+
+  void _marcarAberta(AbaSocial aba) {
+    if (_novidades.remove(aba)?.ultima case final ultima?) {
+      _registrar(aba, ultima);
+    }
+    _agendar(aba);
   }
 
   Future<void> _atualizar(AbaSocial aba) async {
@@ -107,8 +125,10 @@ class _BarraAbasComContadoresState extends State<BarraAbasComContadores> {
       if (!mounted || _lidas[aba] != vista) return;
       final aberta =
           _ativo &&
-          widget.indice == aba.indice &&
-          (ModalRoute.of(context)?.isCurrent ?? true);
+          (aba == AbaSocial.clas
+              ? widget.clasAbertos.value
+              : widget.indice == aba.indice &&
+                    (ModalRoute.of(context)?.isCurrent ?? true));
       if (aberta) {
         if (novas.ultima case final ultima?) _registrar(aba, ultima);
         if (_novidades.containsKey(aba)) {
@@ -141,6 +161,7 @@ class _BarraAbasComContadoresState extends State<BarraAbasComContadores> {
 
   @override
   void dispose() {
+    widget.clasAbertos.removeListener(_mudouAreaClas);
     _eventos?.cancel();
     _debounce?.cancel();
     _verificacao?.cancel();
@@ -154,7 +175,8 @@ class _BarraAbasComContadoresState extends State<BarraAbasComContadores> {
     onDestinationSelected: widget.onSelecionar,
     contadores: {
       for (final entrada in _novidades.entries)
-        if (entrada.key.indice != widget.indice)
+        if (entrada.key == AbaSocial.clas ||
+            entrada.key.indice != widget.indice)
           entrada.key.indice: entrada.value.total,
     },
   );

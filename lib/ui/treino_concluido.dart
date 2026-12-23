@@ -1,7 +1,6 @@
 part of 'feedback_strider.dart';
 
 const _realceConclusao = verdeStrider;
-const _tamanhoSelo = Size(152, 142);
 
 class TreinoConcluido extends StatelessWidget {
   const TreinoConcluido({
@@ -29,100 +28,25 @@ class TreinoConcluido extends StatelessWidget {
       .replaceFirst(RegExp(r'\s*/km$'), ' /km');
 
   @override
-  Widget build(BuildContext context) {
-    final reduzir = reduzirAnimacoes(context);
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      constraints: const BoxConstraints(maxWidth: 420),
-      child: TweenAnimationBuilder<double>(
-        key: ValueKey(reduzir),
-        tween: Tween(begin: reduzir ? 1 : 0, end: 1),
-        duration: reduzir ? Duration.zero : const Duration(milliseconds: 1860),
+  Widget build(BuildContext context) => Dialog(
+    backgroundColor: Colors.transparent,
+    surfaceTintColor: Colors.transparent,
+    elevation: 0,
+    insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+    constraints: const BoxConstraints(maxWidth: 420),
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(30),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF202020), Color(0xFF101010)],
+        ),
+      ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
         child: _conteudo(context),
-        builder: (context, progresso, conteudo) {
-          if (progresso == 1) {
-            return _painel(
-              const CustomPaint(
-                size: _tamanhoSelo,
-                painter: _SeloConclusao(1, 1, 1),
-              ),
-              conteudo!,
-            );
-          }
-
-          final entradaResumo = const Interval(
-            .77,
-            1,
-            curve: Curves.easeInOutCubic,
-          ).transform(progresso);
-          return Stack(
-            children: [
-              ExcludeSemantics(
-                child: IgnorePointer(
-                  child: Opacity(
-                    opacity: entradaResumo,
-                    child: _painel(
-                      SizedBox.fromSize(size: _tamanhoSelo),
-                      conteudo!,
-                    ),
-                  ),
-                ),
-              ),
-              Positioned.fill(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Align(
-                    alignment: Alignment(0, -entradaResumo),
-                    child: Transform.scale(
-                      scale: 1.60 - .60 * entradaResumo,
-                      child: CustomPaint(
-                        size: _tamanhoSelo,
-                        painter: _SeloConclusao(
-                          const Interval(
-                            .02,
-                            .37,
-                            curve: Curves.easeInOut,
-                          ).transform(progresso),
-                          const Interval(
-                            .16,
-                            .57,
-                            curve: Curves.easeInOutCubic,
-                          ).transform(progresso),
-                          const Interval(
-                            .42,
-                            .66,
-                            curve: Curves.easeInOutCubic,
-                          ).transform(progresso),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
       ),
-    );
-  }
-
-  Widget _painel(Widget selo, Widget conteudo) => DecoratedBox(
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(30),
-      border: Border.all(color: const Color(0xFF464646)),
-      gradient: const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Color(0xFF202020), Color(0xFF181818), Color(0xFF101010)],
-        stops: [0, .47, 1],
-      ),
-    ),
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [selo, conteudo]),
     ),
   );
 
@@ -277,195 +201,236 @@ class _MetricaConclusao extends StatelessWidget {
   );
 }
 
-class _SeloConclusao extends CustomPainter {
-  const _SeloConclusao(this.contorno, this.entrada, this.check);
+/// Entrada da tela de salvamento. O resumo só recebe foco após a celebração.
+class CelebracaoConclusaoAtividade extends StatefulWidget {
+  const CelebracaoConclusaoAtividade({super.key, required this.resumo});
 
-  final double contorno, entrada, check;
+  final Widget resumo;
 
-  List<Offset> _vertices(Offset centro, double raio) => List.generate(6, (i) {
-    final angulo = -math.pi / 2 + i * math.pi / 3;
-    return centro + Offset(math.cos(angulo), math.sin(angulo)) * raio;
-  });
+  @override
+  State<CelebracaoConclusaoAtividade> createState() =>
+      _CelebracaoConclusaoAtividadeState();
+}
 
-  Path _hexagono(Offset centro, double raio) =>
-      Path()..addPolygon(_vertices(centro, raio), true);
+class _CelebracaoConclusaoAtividadeState
+    extends State<CelebracaoConclusaoAtividade> {
+  bool _concluida = false;
+
+  void _mostrarResumo() {
+    if (mounted && !_concluida) setState(() => _concluida = true);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (reduzirAnimacoes(context)) _concluida = true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_concluida) return widget.resumo;
+    return Scaffold(
+      backgroundColor: const Color(0xFF080808),
+      body: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 1850),
+        onEnd: _mostrarResumo,
+        builder: (context, progresso, titulo) => Stack(
+          fit: StackFit.expand,
+          children: [
+            ExcludeSemantics(
+              child: CustomPaint(painter: _TrajetoConclusao(progresso)),
+            ),
+            ExcludeSemantics(
+              child: Stack(
+                children: [
+                  Align(
+                    alignment: const Alignment(.61, -.65),
+                    child: Transform.rotate(
+                      angle: -.2,
+                      child: Opacity(
+                        opacity:
+                            const Interval(.18, .49).transform(progresso) * .65,
+                        child: const CustomPaint(
+                          size: Size(30, 22),
+                          painter: _TenisConclusao(),
+                        ),
+                      ),
+                    ),
+                  ),
+                  for (final (alinhamento, atraso) in const [
+                    (Alignment(-.68, -.36), .16),
+                    (Alignment(.73, .22), .30),
+                    (Alignment(-.34, .68), .48),
+                  ])
+                    Align(
+                      alignment: alinhamento,
+                      child: _CurtidaConclusao(
+                        entrada: const Interval(
+                          .0,
+                          .34,
+                          curve: Curves.easeOut,
+                        ).transform((progresso - atraso).clamp(0.0, 1.0)),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            SafeArea(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 22),
+                      child: Transform.translate(
+                        offset: Offset(0, 16 * (1 - progresso)),
+                        child: Opacity(
+                          opacity: const Interval(
+                            .14,
+                            .43,
+                          ).transform(progresso),
+                          child: titulo,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.topRight,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: IconButton(
+                        onPressed: _mostrarResumo,
+                        tooltip: mensagemStrider(context, 'Pular animação'),
+                        icon: const Icon(Icons.close, color: Colors.white),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        child: const Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ExcludeSemantics(
+              child: CustomPaint(
+                size: Size(86, 60),
+                painter: _TenisConclusao(),
+              ),
+            ),
+            SizedBox(height: 16),
+            TextoStrider(
+              'Mandou bem!',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'PlusJakartaSans',
+                fontSize: 42,
+                height: 1.1,
+                fontWeight: FontWeight.w800,
+                color: Colors.white,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CurtidaConclusao extends StatelessWidget {
+  const _CurtidaConclusao({required this.entrada});
+
+  final double entrada;
+
+  @override
+  Widget build(BuildContext context) => Transform.translate(
+    offset: Offset(0, 20 * (1 - entrada)),
+    child: Opacity(
+      opacity: entrada * .58,
+      child: const Icon(Icons.thumb_up_outlined, size: 24, color: Colors.white),
+    ),
+  );
+}
+
+class _TrajetoConclusao extends CustomPainter {
+  const _TrajetoConclusao(this.progresso);
+
+  final double progresso;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (contorno == 0) return;
-    final centro = size.center(Offset.zero);
-    final reflexo = math.sin(math.pi * check);
-    final escala = .8 + .2 * contorno + .10 * math.sin(math.pi * contorno);
-    canvas.save();
-    canvas.translate(centro.dx, centro.dy);
-    canvas.scale(escala);
-    canvas.translate(-centro.dx, -centro.dy);
-
-    const claro = Color(0xFF9AFCC7);
-    const medio = Color(0xFF12834C);
-    const escuro = Color(0xFF06351F);
-    final halo = Rect.fromCircle(center: centro, radius: 75);
-    canvas.drawCircle(
-      centro,
-      75,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            _realceConclusao.withValues(alpha: .2 * entrada + .16 * reflexo),
-            _realceConclusao.withValues(alpha: .04 * entrada + .08 * reflexo),
-            Colors.transparent,
-          ],
-          stops: const [.2, .76, 1],
-        ).createShader(halo),
-    );
-    final orbita = Rect.fromCircle(center: centro, radius: 60);
-    final arco = _traco(1)
-      ..color = _realceConclusao.withValues(alpha: .28 * contorno);
-    canvas.drawArc(orbita, -.82, 1.44 * contorno, false, arco);
-    canvas.drawArc(orbita, 2.28, 1.5 * contorno, false, arco);
-
-    final separacao = 1 - entrada;
-    final inclinacao = contorno * separacao;
-    final base = centro + Offset(-7 * separacao, 7 + 15 * separacao);
-    final aro = centro + Offset(5 * separacao, -5 * separacao);
-    final face = centro + Offset(12 * separacao, -16 * separacao);
-
-    canvas.save();
-    canvas.translate(centro.dx, centro.dy);
-    canvas.transform(
-      (Matrix4.identity()
-            ..setEntry(3, 2, .003)
-            ..rotateX(.95 * inclinacao)
-            ..rotateY(-1.15 * inclinacao))
-          .storage,
-    );
-    canvas.translate(-centro.dx, -centro.dy);
-
-    final entradaBase = Curves.easeOut.transform(contorno);
+    final w = size.width;
+    final h = size.height;
+    final rota = Path()
+      ..moveTo(-w * .12, h * .71)
+      ..cubicTo(w * .08, h * .71, w * .12, h * .61, w * .29, h * .59)
+      ..cubicTo(w * .65, h * .54, w * .62, h * .31, w * 1.08, h * .24);
+    final medida = rota.computeMetrics().first;
+    final fim = medida.length * Curves.easeOutCubic.transform(progresso);
+    final trecho = medida.extractPath(0, fim);
+    final tinta = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
     canvas.drawPath(
-      _hexagono(base, 46),
-      Paint()..color = escuro.withValues(alpha: entradaBase),
+      trecho,
+      tinta
+        ..strokeWidth = 32
+        ..color = const Color(0x2422E788)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 16),
     );
-    if (separacao > 0) {
-      final verticesBase = _vertices(base, 46);
-      final verticesAro = _vertices(aro, 47);
-      for (var i = 0; i < verticesBase.length; i++) {
-        final proximo = (i + 1) % verticesBase.length;
-        final lado = Path()
-          ..addPolygon([
-            verticesBase[i],
-            verticesBase[proximo],
-            verticesAro[proximo],
-            verticesAro[i],
-          ], true);
-        final tom = Color.lerp(escuro, medio, i < 3 ? .47 : .2)!;
-        canvas.drawPath(
-          lado,
-          Paint()..color = tom.withValues(alpha: entrada * separacao),
-        );
-      }
-    }
-    final borda = Rect.fromCircle(center: aro, radius: 47);
-    final hexagono = _hexagono(aro, 47);
     canvas.drawPath(
-      hexagono,
-      Paint()
-        ..color = Colors.white.withValues(alpha: entrada)
+      trecho,
+      tinta
+        ..strokeWidth = 5
         ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [claro, _realceConclusao, medio, claro],
-          stops: [0, .28, .75, 1],
-        ).createShader(borda),
+          colors: [Color(0xFF07774B), verdeStrider, Color(0xFFB0FFD6)],
+        ).createShader(Offset.zero & size)
+        ..maskFilter = null,
     );
-    canvas.drawPath(
-      _hexagono(face, 42.5),
-      Paint()
-        ..color = Colors.white.withValues(alpha: entrada)
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [medio, escuro, Color(0xFF071E14)],
-          stops: [0, .69, 1],
-        ).createShader(Rect.fromCircle(center: face, radius: 47)),
-    );
-    canvas.drawPath(
-      _hexagono(face, 38),
-      _traco(1)..color = claro.withValues(alpha: .2 * entrada),
-    );
-    if (entrada < 1) {
-      final linha = hexagono.computeMetrics().single;
-      canvas.drawPath(
-        linha.extractPath(0, linha.length * contorno),
-        _traco(2.8)..color = claro.withValues(alpha: 1 - entrada),
-      );
-    }
+  }
 
-    if (check > 0) {
-      final perimetro = hexagono.computeMetrics().single;
-      final inicioReflexo = perimetro.length * .78 * check;
-      canvas.drawPath(
-        perimetro.extractPath(inicioReflexo, inicioReflexo + 24),
-        _traco(2)..color = claro.withValues(alpha: .72 * reflexo),
-      );
-      final caminho = Path()
-        ..moveTo(face.dx - 17, face.dy + 1)
-        ..lineTo(face.dx - 5.2, face.dy + 12)
-        ..lineTo(face.dx + 18, face.dy - 13);
-      final medida = caminho.computeMetrics().single;
-      final visivel = medida.extractPath(0, medida.length * check);
-      canvas.drawPath(
-        visivel.shift(const Offset(0, 2.3)),
-        _traco(8)..color = const Color(0x7A000000),
-      );
-      canvas.drawPath(
-        visivel,
-        _traco(6.8)
-          ..shader = const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Colors.white, _realceConclusao],
-          ).createShader(Rect.fromCenter(center: face, width: 45, height: 38)),
-      );
-    }
-    canvas.restore();
+  @override
+  bool shouldRepaint(_TrajetoConclusao antigo) => progresso != antigo.progresso;
+}
 
-    if (check > 0) {
-      final brilho = _traco(1.15)
-        ..color = _realceConclusao.withValues(alpha: .85 * check);
-      for (final (offset, raio) in const [
-        (Offset(-59, -28), 2.0),
-        (Offset(52, -36), 3.1),
-        (Offset(64, 17), 1.5),
-        (Offset(-48, 46), 1.4),
-        (Offset(37, 55), 1.8),
-      ]) {
-        final ponto = centro + offset * (.84 + .16 * check + .18 * reflexo);
-        final tamanho = raio * (1.6 * check + 1.2 * reflexo);
-        canvas.drawLine(
-          ponto - Offset(tamanho, 0),
-          ponto + Offset(tamanho, 0),
-          brilho,
-        );
-        canvas.drawLine(
-          ponto - Offset(0, tamanho),
-          ponto + Offset(0, tamanho),
-          brilho,
-        );
-      }
-    }
+class _TenisConclusao extends CustomPainter {
+  const _TenisConclusao();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 86, size.height / 60);
+    final tinta = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = 2.8;
+    final tenis = Path()
+      ..moveTo(9, 43)
+      ..lineTo(14, 19)
+      ..quadraticBezierTo(15, 15, 21, 18)
+      ..lineTo(28, 24)
+      ..quadraticBezierTo(34, 28, 37, 22)
+      ..lineTo(41, 13)
+      ..quadraticBezierTo(43, 9, 47, 13)
+      ..lineTo(59, 29)
+      ..quadraticBezierTo(64, 35, 73, 37)
+      ..quadraticBezierTo(81, 39, 81, 46)
+      ..quadraticBezierTo(81, 51, 72, 52)
+      ..lineTo(18, 52)
+      ..quadraticBezierTo(8, 52, 9, 43)
+      ..close();
+    canvas.drawPath(tenis, tinta);
+    canvas.drawLine(const Offset(11, 44), const Offset(80, 44), tinta);
+    canvas.drawLine(const Offset(43, 22), const Offset(50, 17), tinta);
+    canvas.drawLine(const Offset(48, 28), const Offset(55, 23), tinta);
+    canvas.drawLine(const Offset(54, 34), const Offset(61, 29), tinta);
     canvas.restore();
   }
 
-  Paint _traco(double largura) => Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = largura
-    ..strokeJoin = StrokeJoin.round
-    ..strokeCap = StrokeCap.round;
-
   @override
-  bool shouldRepaint(_SeloConclusao antigo) =>
-      antigo.contorno != contorno ||
-      antigo.entrada != entrada ||
-      antigo.check != check;
+  bool shouldRepaint(_TenisConclusao antigo) => false;
 }

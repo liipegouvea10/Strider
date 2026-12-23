@@ -25,7 +25,6 @@ class IconeLojaDestaque extends StatelessWidget {
         child: const Icon(
           Icons.shopping_bag_outlined,
           color: StriderUI.activeText,
-          size: 23,
         ),
       ),
     ),

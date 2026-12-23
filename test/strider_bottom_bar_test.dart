@@ -44,21 +44,17 @@ class _HarnessState extends State<_Harness> {
 }
 
 void main() {
-  testWidgets('seis abas continuam acessíveis e FAB abre atividade', (
+  testWidgets('quatro abas continuam acessíveis e FAB abre atividade', (
     tester,
   ) async {
     await tester.pumpWidget(_app());
-    for (final entry in [
-      'Início',
-      'Feed',
-      'Duelos',
-      'Ranking',
-      'Clãs',
-      'Perfil',
-    ].asMap().entries) {
-      await tester.tap(find.text(entry.value));
+    const destinos = {'Início': 0, 'Duelos': 2, 'Ranking': 3, 'Perfil': 5};
+    expect(find.text('Feed'), findsNothing);
+    expect(find.text('Clãs'), findsNothing);
+    for (final entry in destinos.entries) {
+      await tester.tap(find.text(entry.key));
       await tester.pumpAndSettle();
-      expect(find.text('Conteúdo ${entry.key}'), findsOneWidget);
+      expect(find.text('Conteúdo ${entry.value}'), findsOneWidget);
     }
     await tester.tap(find.byTooltip('Iniciar atividade GPS'));
     await tester.pumpAndSettle();
@@ -91,24 +87,24 @@ void main() {
     }
 
     expect(cor('Início'), const Color(0x0DFFFFFF));
-    expect(cor('Feed'), Colors.transparent);
-    await tester.tap(find.text('Feed'));
+    expect(cor('Duelos'), Colors.transparent);
+    await tester.tap(find.text('Duelos'));
     await tester.pumpAndSettle();
     expect(cor('Início'), Colors.transparent);
-    expect(cor('Feed'), const Color(0x0DFFFFFF));
+    expect(cor('Duelos'), const Color(0x0DFFFFFF));
     expect(
-      tester.widget<AnimatedContainer>(realce('Feed')).duration,
+      tester.widget<AnimatedContainer>(realce('Duelos')).duration,
       const Duration(milliseconds: 160),
     );
 
     await tester.pumpWidget(_app(reduzirMovimento: true));
     expect(
-      tester.widget<AnimatedContainer>(realce('Feed')).duration,
+      tester.widget<AnimatedContainer>(realce('Duelos')).duration,
       Duration.zero,
     );
   });
 
-  testWidgets('FAB fica entre três destinos de cada lado em tela pequena', (
+  testWidgets('FAB fica entre dois destinos de cada lado em tela pequena', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 640);
@@ -119,13 +115,22 @@ void main() {
     await tester.pumpAndSettle();
     final fab = tester.getRect(find.byType(FloatingActionButton));
     final bar = tester.getRect(find.byType(BottomAppBar));
+    final superficie = tester.getRect(
+      find.ancestor(
+        of: find.byType(BackdropFilter),
+        matching: find.byType(ClipRRect),
+      ),
+    );
+    expect(superficie.left, greaterThan(bar.left));
+    expect(superficie.right, lessThan(bar.right));
+    expect(fab.size, const Size.square(68));
     expect(fab.center.dx, closeTo(160, .1));
     expect(fab.top, lessThan(bar.top));
     expect(fab.bottom, greaterThan(bar.top));
-    for (final label in ['Início', 'Feed', 'Duelos']) {
+    for (final label in ['Início', 'Duelos']) {
       expect(tester.getRect(find.text(label)).right, lessThan(fab.left));
     }
-    for (final label in ['Ranking', 'Clãs', 'Perfil']) {
+    for (final label in ['Ranking', 'Perfil']) {
       expect(tester.getRect(find.text(label)).left, greaterThan(fab.right));
     }
     expect(tester.takeException(), isNull);

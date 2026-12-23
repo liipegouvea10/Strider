@@ -244,8 +244,9 @@ class CardCorrida extends StatefulWidget {
   const CardCorrida({
     super.key,
     required this.post,
-    required this.onCurtir,
-    required this.onComentarios,
+    this.onCurtir,
+    this.onComentarios,
+    this.subtitulo,
     this.onPerfil,
     this.onPerfilComentario,
     this.onCurtidas,
@@ -256,10 +257,11 @@ class CardCorrida extends StatefulWidget {
     this.acoesCabecalho,
     this.expandido = false,
     this.resumoNoFeed = false,
-  });
+  }) : assert(somenteLeitura || (onCurtir != null && onComentarios != null));
   final Map<String, dynamic> post;
-  final Future<Map<String, dynamic>> Function(bool) onCurtir;
-  final VoidCallback onComentarios;
+  final Future<Map<String, dynamic>> Function(bool)? onCurtir;
+  final VoidCallback? onComentarios;
+  final String? subtitulo;
   final VoidCallback? onPerfil, onCurtidas;
   final ValueChanged<String>? onPerfilComentario;
   final bool somenteLeitura;
@@ -291,7 +293,7 @@ class _CardCorridaState extends State<CardCorrida> {
   late int _likes;
   void _read() {
     _liked = widget.post['liked'] == true;
-    _likes = (widget.post['likes'] as num).toInt();
+    _likes = (widget.post['likes'] as num?)?.toInt() ?? 0;
   }
 
   @override
@@ -307,10 +309,11 @@ class _CardCorridaState extends State<CardCorrida> {
   }
 
   Future<void> _curtir() async {
-    if (_busy) return;
+    final curtir = widget.onCurtir;
+    if (_busy || curtir == null) return;
     setState(() => _busy = true);
     try {
-      final result = await widget.onCurtir(!_liked);
+      final result = await curtir(!_liked);
       if (mounted) {
         setState(() {
           _liked = result['liked'] == true;
@@ -331,6 +334,7 @@ class _CardCorridaState extends State<CardCorrida> {
   @override
   Widget build(BuildContext context) {
     final p = widget.post;
+    final comentar = widget.somenteLeitura ? null : widget.onComentarios;
     final modalidade = ModalidadeAtividade.doRegistro(p);
     final resumir = widget.resumoNoFeed && p['post_type'] != 'social';
     final recordes = EsforcoRp.ler(p['personal_records']);
@@ -384,11 +388,12 @@ class _CardCorridaState extends State<CardCorrida> {
                                 ),
                               ),
                               Text(
-                                '${quandoFeed(p['created_at'] as String)} · ${p['visibility'] == 'clan'
-                                    ? 'Clãs'
-                                    : p['visibility'] == 'friends'
-                                    ? 'Conexões mútuas'
-                                    : 'Comunidade'}${modalidade.pontuaCorrida ? '' : ' · ${mensagemStrider(context, modalidade.nome)}'}',
+                                widget.subtitulo ??
+                                    '${quandoFeed(p['created_at'] as String)} · ${p['visibility'] == 'clan'
+                                        ? 'Clãs'
+                                        : p['visibility'] == 'friends'
+                                        ? 'Conexões mútuas'
+                                        : 'Comunidade'}${modalidade.pontuaCorrida ? '' : ' · ${mensagemStrider(context, modalidade.nome)}'}',
                                 style: const TextStyle(
                                   fontSize: 10,
                                   color: Colors.white54,
@@ -557,17 +562,17 @@ class _CardCorridaState extends State<CardCorrida> {
                 ],
               ),
             ),
-            if (!widget.somenteLeitura &&
+            if (comentar != null &&
                 (p['comments_preview'] as List? ?? []).isNotEmpty)
               PreviaComentario(
                 comentario: Map<String, dynamic>.from(
                   (p['comments_preview'] as List).first as Map,
                 ),
-                onTap: widget.onComentarios,
+                onTap: comentar,
                 onPerfil: widget.onPerfilComentario,
                 semMoldura: widget.resumoNoFeed,
               ),
-            if (!widget.somenteLeitura) ...[
+            if (comentar != null) ...[
               if (widget.resumoNoFeed)
                 const SizedBox(height: 12)
               else
@@ -580,7 +585,7 @@ class _CardCorridaState extends State<CardCorrida> {
                 }),
                 onCurtir: _busy ? null : _curtir,
                 onCurtidas: widget.onCurtidas,
-                onComentarios: widget.onComentarios,
+                onComentarios: comentar,
                 onCompartilhar: widget.onCompartilhar,
               ),
             ],
@@ -599,12 +604,10 @@ class _CardCorridaState extends State<CardCorrida> {
   ) {
     final km = p['km'] as num;
     final segundos = p['seconds'] as num;
+    final movimento = ModalidadeAtividade.segundosEmMovimento(p, segundos);
     return modalidade.usaVelocidade
-        ? modalidade.ritmoOuVelocidade(
-            km,
-            ModalidadeAtividade.segundosEmMovimento(p, segundos),
-          )
-        : '${paceFeed(km, segundos)} /km';
+        ? modalidade.ritmoOuVelocidade(km, movimento)
+        : '${paceFeed(km, movimento)} /km';
   }
 
   Widget _resumoCorrida(Map<String, dynamic> p) {

@@ -23,6 +23,8 @@ import '../mapa/trechos_percurso.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:geolocator/geolocator.dart';
 import '../servico_armazenamento.dart';
+import '../social/servico_push.dart';
+import 'package:intl/intl.dart';
 import '../servico_perfil_fisico.dart';
 import '../modelos/dados_fisicos.dart';
 import '../calorias_corrida.dart';
@@ -866,6 +868,24 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
       rethrow;
     }
 
+    if (mounted && ServicoArmazenamento.contaAtual == _contaDaAtividade) {
+      final distancia = NumberFormat.decimalPatternDigits(
+        locale: IdiomaInterface.de(context).languageCode,
+        decimalDigits: 2,
+      ).format(kmRegistrado);
+      unawaited(
+        ServicoPush.notificarAtividadeSalva(
+          id: _idCorrida!,
+          titulo: mensagemStrider(context, 'Mandou bem!'),
+          corpo: mensagemStrider(
+            context,
+            'Atividade salva · {distance} km · {time}',
+            {'distance': distancia, 'time': tempoFormatado},
+          ),
+        ),
+      );
+    }
+
     _coach?.finalizar(kmRegistrado, _segundosTotais);
     // Primeiro garante a gravação local; a rede nunca é requisito para salvar.
     await _cancelarRastreamento();
@@ -939,16 +959,18 @@ class _TelaGpsState extends State<TelaGps> with WidgetsBindingObserver {
     final result = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) => TelaSalvarAtividade(
-          descartar: _descartarAtividade,
-          modalidade: _modalidade,
-          segundosMovimento: _tempoPedalMs ~/ 1000,
-          rota: _rotaSerializada(),
-          km: _distanciaKm,
-          segundos: _segundosTotais,
-          salvar: (details) async {
-            await _salvarTreinoESair(details);
-          },
+        builder: (_) => CelebracaoConclusaoAtividade(
+          resumo: TelaSalvarAtividade(
+            descartar: _descartarAtividade,
+            modalidade: _modalidade,
+            segundosMovimento: _tempoPedalMs ~/ 1000,
+            rota: _rotaSerializada(),
+            km: _distanciaKm,
+            segundos: _segundosTotais,
+            salvar: (details) async {
+              await _salvarTreinoESair(details);
+            },
+          ),
         ),
       ),
     );

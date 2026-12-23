@@ -63,6 +63,28 @@ abstract final class ServicoPush {
         );
   }
 
+  static Future<void> notificarAtividadeSalva({
+    required String id,
+    required String titulo,
+    required String corpo,
+  }) async {
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS)) {
+      return;
+    }
+    try {
+      if (!await _habilitadoNoApp()) return;
+      await _channel.invokeMethod<void>('workoutSaved', {
+        'id': id,
+        'title': titulo,
+        'body': corpo,
+      });
+    } catch (_) {
+      // A notificação não interfere no salvamento da atividade.
+    }
+  }
+
   static Future<void> abrirConfiguracoes() {
     final permissoes = PermissoesCorrida();
     return ios
@@ -121,6 +143,7 @@ abstract final class ServicoPush {
                         m.notification?.title ?? 'Novo Desafio no Strider!',
                     'body': m.notification?.body ?? '',
                     'duel': m.data['duel_id'],
+                    'post': m.data['post_id'],
                     'training': m.data['session_id'],
                   })
                   .catchError((_) {}),
@@ -162,6 +185,13 @@ abstract final class ServicoPush {
   static void _abrir(RemoteMessage message) {
     final dono = Supabase.instance.client.auth.currentUser?.id;
     if (dono == null || message.data['recipient'] != dono) return;
+    final post = message.data['post_id'];
+    if (post is String) {
+      ConvitesStrider.receber(
+        Uri(scheme: 'strider', host: 'post', path: '/$post'),
+      );
+      return;
+    }
     final treino = message.data['session_id'];
     if (treino is String) {
       ConvitesStrider.receber(

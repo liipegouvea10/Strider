@@ -1,10 +1,13 @@
+import 'dart:math' as math;
+
 import 'package:strider/modelos/modalidade_atividade.dart';
 
 import 'package:strider/l10n/texto_strider.dart';
 import 'package:flutter/material.dart';
+import '../mapa/mapa_corrida_mapbox.dart' show coordenadasRotaMapbox;
+import '../mapa/trechos_percurso.dart';
 import '../servico_armazenamento.dart';
 import '../ui/atividade_deslizavel.dart';
-import '../ui/strider_ui.dart';
 import '../ui/card_corrida.dart';
 import 'detalhes_corrida.dart';
 import '../ui/resumo_estatisticas_corrida.dart';
@@ -62,10 +65,17 @@ class HistoricoEstatisticas extends StatefulWidget {
   const HistoricoEstatisticas({
     super.key,
     this.minhasAtividades = false,
+    this.dadosEmbutidos,
     this.onPublicar,
   });
 
   final bool minhasAtividades;
+  final ({
+    List<Map<String, dynamic>> corridas,
+    Map<String, dynamic> perfil,
+    Future<void> Function() atualizar,
+  })?
+  dadosEmbutidos;
   final ValueChanged<String>? onPublicar;
 
   @override
@@ -74,27 +84,37 @@ class HistoricoEstatisticas extends StatefulWidget {
 
 class _HistoricoEstatisticasState extends State<HistoricoEstatisticas> {
   List<Map<String, dynamic>>? corridas;
+  Map<String, dynamic> perfil = const {};
   String periodo = 'Todo o histórico', busca = '';
   DateTimeRange? intervalo;
   String? erro;
+  int _revisao = 0;
   late final conta = ServicoArmazenamento.contaAtual;
   @override
   void initState() {
     super.initState();
-    carregar();
+    if (widget.dadosEmbutidos == null) carregar();
   }
 
   Future<void> carregar() async {
+    if (!mounted || conta != ServicoArmazenamento.contaAtual) return;
+    final revisao = ++_revisao;
     try {
       final r = await ServicoArmazenamento.carregarCorridas();
-      if (mounted && conta == ServicoArmazenamento.contaAtual) {
+      final autor = widget.minhasAtividades
+          ? await ServicoArmazenamento.carregarDados()
+          : const <String, dynamic>{};
+      if (mounted &&
+          revisao == _revisao &&
+          conta == ServicoArmazenamento.contaAtual) {
         setState(() {
           corridas = r;
+          perfil = autor;
           erro = null;
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && revisao == _revisao) {
         setState(() => erro = 'Não foi possível carregar o histórico.');
       }
     }
@@ -102,9 +122,12 @@ class _HistoricoEstatisticasState extends State<HistoricoEstatisticas> {
 
   @override
   Widget build(BuildContext context) {
+    final registros = conta == ServicoArmazenamento.contaAtual
+        ? widget.dadosEmbutidos?.corridas ?? corridas
+        : null;
     final lista =
         filtrarHistorico(
-          corridas ?? [],
+          registros ?? [],
           periodo,
           DateTime.now(),
           incluirPedal: widget.minhasAtividades,
@@ -122,6 +145,89 @@ class _HistoricoEstatisticasState extends State<HistoricoEstatisticas> {
             DateTime.parse(b['data']).compareTo(DateTime.parse(a['data'])),
       );
     }
+    final cabecalho = <Widget>[
+      if (widget.minhasAtividades) ...[
+        TextField(
+          onChanged: (texto) =>
+              setState(() => busca = texto.trim().toLowerCase()),
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.search),
+            hint: TextoStrider('Pesquisar atividades'),
+          ),
+        ),
+        const SizedBox(height: 16),
+      ],
+      if (!widget.minhasAtividades)
+        FiltrosEstatisticasCorrida(
+          periodo: periodo,
+          intervalo: intervalo,
+          aoSelecionar: (p) => setState(() => periodo = p),
+          aoEscolherIntervalo: (r) => setState(() {
+            intervalo = r;
+            periodo = 'Personalizado';
+          }),
+        )
+      else
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final p in ['Diário', 'Semanal', 'Mensal', 'Todo o histórico'])
+              ChoiceChip(
+                label: TextoStrider(p),
+                selected: periodo == p,
+                onSelected: (_) => setState(() => periodo = p),
+              ),
+          ],
+        ),
+      const SizedBox(height: 16),
+      if (!widget.minhasAtividades && registros != null && erro == null) ...[
+        ResumoEstatisticasCorrida(
+          atividades: [
+            for (final r in lista)
+              {
+                'km': r['distanciaKm'],
+                'seconds': r['segundosTotais'],
+                'kcal': (r['atividade'] as Map?)?['kcal'] ?? r['kcal'],
+              },
+          ],
+        ),
+        const SizedBox(height: 16),
+      ],
+      if (registros == null && erro == null) const LinearProgressIndicator(),
+      if (erro != null)
+        TextButton(onPressed: carregar, child: Text('$erro Tentar novamente')),
+      if (registros != null && lista.isEmpty)
+        TextoStrider(
+          busca.isNotEmpty
+              ? 'Nenhuma atividade encontrada.'
+              : widget.minhasAtividades
+              ? 'Nenhuma atividade neste período.'
+              : 'Nenhuma corrida neste período.',
+        ),
+    ];
+    final corpo = SliverPadding(
+      padding: widget.dadosEmbutidos != null
+          ? EdgeInsets.zero
+          : const EdgeInsets.all(18),
+      sliver: SliverList.builder(
+        itemCount:
+            cabecalho.length + (widget.minhasAtividades ? lista.length : 0),
+        itemBuilder: (context, indice) {
+          if (indice < cabecalho.length) return cabecalho[indice];
+          final i = indice - cabecalho.length;
+          final corrida = lista[i];
+          return Column(
+            key: ValueKey(corrida['id']),
+            children: [
+              if (i > 0) const Divider(height: 1, color: Colors.white12),
+              _atividade(context, corrida),
+            ],
+          );
+        },
+      ),
+    );
+    if (widget.dadosEmbutidos != null) return corpo;
     return Scaffold(
       appBar: AppBar(
         title: TextoStrider(
@@ -130,143 +236,104 @@ class _HistoricoEstatisticasState extends State<HistoricoEstatisticas> {
               : 'Estatísticas e evolução',
         ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(18),
-        children: [
-          if (widget.minhasAtividades) ...[
-            TextField(
-              onChanged: (texto) =>
-                  setState(() => busca = texto.trim().toLowerCase()),
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                hint: TextoStrider('Pesquisar atividades'),
-              ),
-            ),
-            const SizedBox(height: 16),
+      body: CustomScrollView(slivers: [corpo]),
+    );
+  }
+
+  Widget _atividade(BuildContext context, Map<String, dynamic> corrida) {
+    final perfilAtual = widget.dadosEmbutidos?.perfil ?? perfil;
+    final atividade = corrida['atividade'] as Map? ?? const {};
+    final id = corrida['id'] as String;
+    final data = corrida['data'] as String;
+    final modalidade = ModalidadeAtividade.doRegistro(corrida);
+    final rota = coordenadasRotaMapbox(corrida['rota']);
+    final passo = math.max(1, (rota.length / 200).ceil());
+    final amostra = [
+      for (final trecho in trechosPercurso(rota))
+        for (var i = 0; i < trecho.length; i++)
+          if (i % passo == 0 || i == trecho.length - 1) trecho[i],
+    ];
+    var minLat = double.infinity, minLng = double.infinity;
+    var maxLat = double.negativeInfinity, maxLng = double.negativeInfinity;
+    for (final ponto in amostra) {
+      minLat = math.min(minLat, ponto.latitude);
+      minLng = math.min(minLng, ponto.longitude);
+      maxLat = math.max(maxLat, ponto.latitude);
+      maxLng = math.max(maxLng, ponto.longitude);
+    }
+
+    void abrir([int pagina = 0]) {
+      if (conta != ServicoArmazenamento.contaAtual) return;
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => DetalhesCorrida(
+            corrida,
+            paginaInicial: pagina,
+            onPublicar: widget.onPublicar == null
+                ? null
+                : () => widget.onPublicar!(id),
+          ),
+        ),
+      );
+    }
+
+    return AtividadeDeslizavel(
+      corrida: corrida,
+      onExcluir: widget.dadosEmbutidos?.atualizar ?? carregar,
+      child: CardCorrida(
+        post: {
+          'name': perfilAtual['nome'] ?? mensagemStrider(context, 'Você'),
+          'avatar': perfilAtual['avatar'] ?? '🏃',
+          'frame': perfilAtual['molduraEquipada'],
+          'prestige': perfilAtual['prestigio'],
+          'caption':
+              atividade['title'] ?? mensagemStrider(context, modalidade.nome),
+          'post_type': 'activity',
+          'km': corrida['distanciaKm'],
+          'seconds': corrida['segundosTotais'],
+          'activity_type': modalidade.id,
+          'moving_seconds': atividade['moving_seconds'],
+          'media': atividade['media'] ?? corrida['media'],
+          'media_bucket': corrida['media_bucket'],
+          'photo_path': corrida['photo_path'],
+          'personal_records': corrida['personal_records'],
+          'feed_map': [
+            for (final p in amostra)
+              {
+                'lat': p.latitude,
+                'lng': p.longitude,
+                if (p is InicioTrecho) chaveInicioTrecho: 1,
+              },
           ],
-          if (!widget.minhasAtividades)
-            FiltrosEstatisticasCorrida(
-              periodo: periodo,
-              intervalo: intervalo,
-              aoSelecionar: (p) => setState(() => periodo = p),
-              aoEscolherIntervalo: (r) => setState(() {
-                intervalo = r;
-                periodo = 'Personalizado';
-              }),
-            )
-          else
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final p in [
-                  'Diário',
-                  'Semanal',
-                  'Mensal',
-                  'Todo o histórico',
-                ])
-                  ChoiceChip(
-                    label: TextoStrider(p),
-                    selected: periodo == p,
-                    onSelected: (_) => setState(() => periodo = p),
-                  ),
-              ],
+          'route': amostra.isEmpty
+              ? corrida['route']
+              : [
+                  for (final p in amostra)
+                    {
+                      'x': maxLng == minLng
+                          ? .5
+                          : (p.longitude - minLng) / (maxLng - minLng),
+                      'y': maxLat == minLat
+                          ? .5
+                          : (maxLat - p.latitude) / (maxLat - minLat),
+                      if (p is InicioTrecho) chaveInicioTrecho: 1,
+                    },
+                ],
+        },
+        subtitulo: [
+          dataHistorico(data),
+          if (!modalidade.pontuaCorrida)
+            mensagemStrider(context, modalidade.nome),
+          if (corrida['_sync'] == 'pendente')
+            mensagemStrider(
+              context,
+              'Salvo localmente • Aguardando sincronização',
             ),
-          const SizedBox(height: 16),
-          if (!widget.minhasAtividades && corridas != null && erro == null) ...[
-            ResumoEstatisticasCorrida(
-              atividades: [
-                for (final r in lista)
-                  {
-                    'km': r['distanciaKm'],
-                    'seconds': r['segundosTotais'],
-                    'kcal': (r['atividade'] as Map?)?['kcal'] ?? r['kcal'],
-                  },
-              ],
-            ),
-            const SizedBox(height: 16),
-          ],
-          if (corridas == null && erro == null) const LinearProgressIndicator(),
-          if (erro != null)
-            TextButton(
-              onPressed: carregar,
-              child: Text('$erro Tentar novamente'),
-            ),
-          if (corridas != null && lista.isEmpty)
-            TextoStrider(
-              busca.isNotEmpty
-                  ? 'Nenhuma atividade encontrada.'
-                  : widget.minhasAtividades
-                  ? 'Nenhuma atividade neste período.'
-                  : 'Nenhuma corrida neste período.',
-            ),
-          if (widget.minhasAtividades)
-            for (final r in lista)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: AtividadeDeslizavel(
-                  key: ValueKey(r['id']),
-                  corrida: r,
-                  onExcluir: carregar,
-                  child: PremiumCard(
-                    padding: EdgeInsets.zero,
-                    child: ListTile(
-                      leading: Icon(
-                        ModalidadeAtividade.doRegistro(r).icone,
-                        color: StriderUI.emphasis,
-                      ),
-                      title: Text(
-                        (r['atividade'] as Map?)?['title'] ??
-                            ModalidadeAtividade.doRegistro(r).nome,
-                      ),
-                      subtitle: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text.rich(
-                            TextSpan(
-                              text: '${dataHistorico(r['data'])}\n',
-                              children: [
-                                TextSpan(
-                                  text:
-                                      '${(r['distanciaKm'] as num).toStringAsFixed(2)} km • ${tempoFeed(r['segundosTotais'])} • ${ModalidadeAtividade.doRegistro(r).ritmoOuVelocidade(r['distanciaKm'] as num, ModalidadeAtividade.segundosEmMovimento(r, r['segundosTotais'] as num))}',
-                                  style: StriderUI.metricaCorrida.copyWith(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (widget.minhasAtividades &&
-                              r['_sync'] == 'pendente')
-                            const TextoStrider(
-                              'Salvo localmente • Aguardando sincronização',
-                              style: TextStyle(
-                                color: StriderUI.emphasis,
-                                fontSize: 10,
-                              ),
-                            ),
-                        ],
-                      ),
-                      isThreeLine: true,
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(
-                          builder: (_) => DetalhesCorrida(
-                            r,
-                            onPublicar: widget.onPublicar == null
-                                ? null
-                                : () => widget.onPublicar!(r['id'] as String),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-        ],
+        ].join(' · '),
+        somenteLeitura: true,
+        resumoNoFeed: true,
+        onAbrir: abrir,
+        onAbrirAnexo: abrir,
       ),
     );
   }

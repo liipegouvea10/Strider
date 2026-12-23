@@ -14,6 +14,7 @@ import '../ui/feedback_strider.dart';
 import '../social/tela_criar_post.dart';
 import '../social/acoes_publicacao.dart';
 import 'tela_amigos.dart';
+import 'tela_desafios.dart';
 import 'detalhes_corrida.dart';
 
 Future<void> _abrirPerfilFeed(
@@ -68,9 +69,15 @@ Future<void> abrirPublicacao(
 }
 
 class TelaFeed extends StatefulWidget {
-  const TelaFeed({super.key, this.service, this.embedded = false});
+  const TelaFeed({
+    super.key,
+    this.service,
+    this.embedded = false,
+    this.introducao,
+  });
   final ServicoFeed? service;
   final bool embedded;
+  final Widget? introducao;
   @override
   State<TelaFeed> createState() => _TelaFeedState();
 }
@@ -312,8 +319,18 @@ class _TelaFeedState extends State<TelaFeed> {
       onRefresh: () => _load(),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 36),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          10,
+          16,
+          36 + (widget.embedded ? MediaQuery.paddingOf(context).bottom : 0),
+        ),
         children: [
+          if (widget.introducao case final introducao?)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: introducao,
+            ),
           Row(
             children: [
               Expanded(
@@ -352,6 +369,7 @@ class _TelaFeedState extends State<TelaFeed> {
             ],
           ),
           const SizedBox(height: 12),
+          if (widget.embedded) const AtalhoDesafioFeed(),
           PremiumCard(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Row(

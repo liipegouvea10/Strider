@@ -64,8 +64,11 @@ void main() {
       ..adicionar(AbaSocial.clas, '03');
     addTearDown(s.eventos.close);
 
+    final clasAbertos = ValueNotifier(false);
+    addTearDown(clasAbertos.dispose);
+
     Widget app(String conta) {
-      var indice = 0;
+      var indice = 3;
       return MaterialApp(
         home: StatefulBuilder(
           builder: (context, setState) => Scaffold(
@@ -74,6 +77,7 @@ void main() {
               key: ValueKey(conta),
               conta: conta,
               servico: s,
+              clasAbertos: clasAbertos,
               indice: indice,
               onSelecionar: (i) => setState(() => indice = i),
             ),
@@ -103,38 +107,42 @@ void main() {
 
     await t.pumpWidget(app('conta-a'));
     await atualizar();
-    conferir('Feed', 2);
+    conferir('Início', 2);
     conferir('Duelos', 1);
-    conferir('Clãs', 3);
-    await abrir('Feed');
-    conferir('Feed', 0);
+    conferir('Perfil', 3);
+    await abrir('Início');
+    conferir('Início', 0);
     conferir('Duelos', 1);
-    conferir('Clãs', 3);
+    conferir('Perfil', 3);
     s.adicionar(AbaSocial.feed, '03');
     await atualizar();
     await abrir('Duelos');
-    conferir('Feed', 0);
+    conferir('Início', 0);
     conferir('Duelos', 0);
-    await abrir('Clãs');
-    conferir('Clãs', 0);
+    await abrir('Perfil');
+    conferir('Perfil', 3);
+    clasAbertos.value = true;
+    await atualizar();
+    conferir('Perfil', 0);
+    clasAbertos.value = false;
     s.adicionar(AbaSocial.feed, '04');
     s.adicionar(AbaSocial.duelos, '02');
     await atualizar();
-    conferir('Feed', 1);
+    conferir('Início', 1);
     conferir('Duelos', 1);
 
     await t.pumpWidget(const SizedBox.shrink());
     await t.pumpWidget(app('conta-a'));
     await atualizar();
-    conferir('Feed', 1);
+    conferir('Início', 1);
     conferir('Duelos', 1);
-    conferir('Clãs', 0);
+    conferir('Perfil', 0);
 
     await t.pumpWidget(app('conta-b'));
     await atualizar();
-    conferir('Feed', 4);
+    conferir('Início', 4);
     conferir('Duelos', 2);
-    conferir('Clãs', 3);
+    conferir('Perfil', 3);
     expect(t.takeException(), isNull);
   });
 

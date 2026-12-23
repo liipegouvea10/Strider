@@ -19,7 +19,7 @@ Deno.serve(async (req: Request) => {
   }
   if (req.method === "OPTIONS") return new Response(null, {headers});
   if (req.method === "GET" && url.pathname.endsWith("/invite")) {
-    const kind = url.searchParams.has("duel") ? "duel" : url.searchParams.has("profile") ? "profile" : url.searchParams.has("post") ? "post" : "clan";
+    const kind = url.searchParams.has("duel") ? "duel" : url.searchParams.has("profile") ? "profile" : url.searchParams.has("post") ? "post" : url.searchParams.has("challenge") ? "challenge" : "clan";
     const id = url.searchParams.get(kind) ?? "";
     if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id)) return new Response("Convite inválido", {status:400});
     const agent = req.headers.get("user-agent") ?? "";

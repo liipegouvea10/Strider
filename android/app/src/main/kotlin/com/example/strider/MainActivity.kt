@@ -97,20 +97,59 @@ class MainActivity : FlutterActivity() {
                 result.success(androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() && notificationChannel?.importance != android.app.NotificationManager.IMPORTANCE_NONE)
                 return@setMethodCallHandler
             }
+            if (call.method == "workoutSaved") {
+                val id = call.argument<String>("id")
+                val title = call.argument<String>("title")
+                val body = call.argument<String>("body")
+                if (id.isNullOrEmpty() || title.isNullOrEmpty() || body.isNullOrEmpty()) {
+                    result.error("invalid", "Invalid workout notification", null)
+                    return@setMethodCallHandler
+                }
+                if (!androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() ||
+                    (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                ) {
+                    result.success(null)
+                    return@setMethodCallHandler
+                }
+                val intent = packageManager.getLaunchIntentForPackage(packageName)
+                val pending = intent?.let {
+                    android.app.PendingIntent.getActivity(
+                        this, id.hashCode(), it,
+                        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+                    )
+                }
+                val notification = androidx.core.app.NotificationCompat.Builder(this, "strider_social_v1")
+                    .setSmallIcon(R.drawable.strider_emblem)
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setVisibility(androidx.core.app.NotificationCompat.VISIBILITY_PRIVATE)
+                    .setOnlyAlertOnce(true)
+                    .setAutoCancel(true)
+                    .setContentIntent(pending)
+                    .build()
+                socialManager.notify("workout-$id", 1, notification)
+                result.success(null)
+                return@setMethodCallHandler
+            }
             if (call.method != "show") { result.notImplemented(); return@setMethodCallHandler }
             val training = call.argument<String>("training")
-            val kind = if (training == null) "duel" else "training"
-            val duel = training ?: call.argument<String>("duel") ?: ""
-            if (!duel.matches(Regex("^[a-fA-F0-9-]{36}$"))) { result.error("invalid", "Invalid duel", null); return@setMethodCallHandler }
+            val post = call.argument<String>("post")
+            val kind = when {
+                training != null -> "training"
+                post != null -> "post"
+                else -> "duel"
+            }
+            val target = training ?: post ?: call.argument<String>("duel") ?: ""
+            if (!target.matches(Regex("^[a-fA-F0-9-]{36}$"))) { result.error("invalid", "Invalid notification target", null); return@setMethodCallHandler }
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) { result.success(null); return@setMethodCallHandler }
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("strider://$kind/$duel"), this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            val pending = android.app.PendingIntent.getActivity(this, duel.hashCode(), intent, android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("strider://$kind/$target"), this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            val pending = android.app.PendingIntent.getActivity(this, target.hashCode(), intent, android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
             val notification = androidx.core.app.NotificationCompat.Builder(this,"strider_social_v1")
                 .setSmallIcon(com.example.strider.R.drawable.strider_emblem)
                 .setContentTitle(call.argument<String>("title") ?: "Novo Desafio no Strider!")
                 .setContentText(call.argument<String>("body") ?: "")
                 .setAutoCancel(true).setContentIntent(pending).setColor(android.graphics.Color.LTGRAY).build()
-            socialManager.notify("$kind-$duel", 1, notification)
+            socialManager.notify("$kind-$target", 1, notification)
             result.success(null)
         }
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "strider/location_permissions")

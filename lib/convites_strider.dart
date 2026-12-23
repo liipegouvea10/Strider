@@ -46,7 +46,8 @@ class ConvitesStrider {
       try {
         final prefs = await SharedPreferences.getInstance();
         final salvo = interpretar(prefs.getString(_chaveDuelo) ?? '');
-        if (pendente.value == null && salvo?.host == 'duel') {
+        if (pendente.value == null &&
+            (salvo?.host == 'duel' || salvo?.host == 'challenge')) {
           pendente.value = salvo;
         }
       } catch (_) {
@@ -71,7 +72,9 @@ class ConvitesStrider {
     }
     final convite = interpretar(uri.toString());
     if (convite != null) {
-      if (convite.host == 'duel') _salvarDuelo(convite);
+      if (convite.host == 'duel' || convite.host == 'challenge') {
+        _salvarDuelo(convite);
+      }
       pendente.value = convite;
     }
   }
@@ -84,6 +87,14 @@ class ConvitesStrider {
           {'duel': id},
         );
 
+  static Uri linkDesafio(String id) => _paginaConfigurada
+      ? _paginaDuelo!.replace(queryParameters: {'challenge': id})
+      : Uri.https(
+          'kmocmybjhlcqxwujfbsq.supabase.co',
+          '/functions/v1/strider-public/invite',
+          {'challenge': id},
+        );
+
   static Uri? interpretar(String text) {
     final u = Uri.tryParse(text.trim());
     if (u == null) return null;
@@ -92,22 +103,25 @@ class ConvitesStrider {
         (u.host == 'duel' ||
             u.host == 'clan' ||
             u.host == 'profile' ||
-            u.host == 'post')) {
+            u.host == 'post' ||
+            u.host == 'challenge')) {
       convite = u;
     } else if (_paginaConfigurada &&
         u.scheme == 'https' &&
         u.authority == _paginaDuelo!.authority &&
         u.path == _paginaDuelo!.path &&
-        u.queryParameters['duel'] != null) {
+        (u.queryParameters.containsKey('duel') ||
+            u.queryParameters.containsKey('challenge'))) {
+      final kind = u.queryParameters.containsKey('duel') ? 'duel' : 'challenge';
       convite = Uri(
         scheme: 'strider',
-        host: 'duel',
-        path: "/${u.queryParameters['duel']}",
+        host: kind,
+        path: '/${u.queryParameters[kind]}',
       );
     } else if (u.scheme == 'https' &&
         u.host == 'kmocmybjhlcqxwujfbsq.supabase.co' &&
         u.path == '/functions/v1/strider-public/invite') {
-      for (final kind in ['duel', 'clan', 'profile', 'post']) {
+      for (final kind in ['duel', 'clan', 'profile', 'post', 'challenge']) {
         final id = u.queryParameters[kind];
         if (id != null) {
           convite = Uri(scheme: 'strider', host: kind, path: '/$id');

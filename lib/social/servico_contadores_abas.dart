@@ -5,9 +5,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../servico_feed.dart';
 
 enum AbaSocial {
-  feed(1),
+  feed(0),
   duelos(2),
-  clas(4);
+  clas(5);
 
   const AbaSocial(this.indice);
   final int indice;

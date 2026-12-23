@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:strider/social/servico_push.dart';
 import 'package:strider/l10n/texto_strider.dart';
 import 'package:strider/ui/feedback_strider.dart';
 import 'package:strider/ui/celebracao_trofeus.dart';
@@ -388,37 +390,72 @@ void main() {
     }
   });
 
-  testWidgets('o selo se forma com o painel inteiro oculto', (t) async {
+  testWidgets('celebração ocupa a tela e libera as métricas no fim', (t) async {
     final acesso = t.platformDispatcher.accessibilityFeatures;
     t.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: false);
     addTearDown(
       () => t.platformDispatcher.accessibilityFeaturesTestValue = acesso,
     );
-    await t.pumpWidget(
-      const MaterialApp(
-        home: TreinoConcluido(
-          km: 3,
-          tempo: '25:08',
-          pace: '8\'22"/km',
-          kcal: '220',
-        ),
+    const resumo = Scaffold(body: Text('3,42 km'));
+    Widget tela({bool semMovimento = false}) => MaterialApp(
+      home: MediaQuery(
+        data: MediaQueryData(disableAnimations: semMovimento),
+        child: const CelebracaoConclusaoAtividade(resumo: resumo),
       ),
     );
-    final painelOculto = find.ancestor(
-      of: find.text('Treino concluído!'),
-      matching: find.byWidgetPredicate(
-        (widget) => widget is Opacity && widget.opacity == 0,
-      ),
+    await t.pumpWidget(tela());
+    await t.pump(const Duration(milliseconds: 900));
+    expect(find.text('Mandou bem!').hitTestable(), findsOneWidget);
+    expect(find.text('3,42 km'), findsNothing);
+    final pintura = find.descendant(
+      of: find.byType(CelebracaoConclusaoAtividade),
+      matching: find.byType(CustomPaint),
     );
-    expect(painelOculto, findsOneWidget);
-    expect(find.text('Continuar').hitTestable(), findsNothing);
-    await t.pump(const Duration(milliseconds: 1300));
-    expect(painelOculto, findsOneWidget);
-    expect(find.text('Continuar').hitTestable(), findsNothing);
+    expect(t.getSize(pintura.first), t.getSize(find.byType(Scaffold)));
     await t.pumpAndSettle();
-    expect(painelOculto, findsNothing);
-    expect(find.text('Continuar').hitTestable(), findsOneWidget);
-    expect(find.text('8:22 /km'), findsOneWidget);
+    expect(find.text('Mandou bem!'), findsNothing);
+    expect(find.text('3,42 km'), findsOneWidget);
+
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pumpWidget(tela());
+    await t.tap(find.byTooltip('Pular animação'));
+    await t.pump();
+    expect(find.text('3,42 km'), findsOneWidget);
+
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pumpWidget(tela(semMovimento: true));
+    expect(find.text('3,42 km'), findsOneWidget);
+    expect(find.text('Mandou bem!'), findsNothing);
+  });
+
+  testWidgets('aviso da atividade respeita a preferência do aparelho', (
+    t,
+  ) async {
+    const canal = MethodChannel('strider/social_push');
+    final chamadas = <MethodCall>[];
+    final mensageiro = t.binding.defaultBinaryMessenger;
+    mensageiro.setMockMethodCallHandler(canal, (chamada) async {
+      chamadas.add(chamada);
+      return null;
+    });
+    addTearDown(() => mensageiro.setMockMethodCallHandler(canal, null));
+    SharedPreferences.setMockInitialValues({'strider_push_ativado': false});
+    Future<void> avisar() => ServicoPush.notificarAtividadeSalva(
+      id: 'atividade-teste',
+      titulo: 'Mandou bem!',
+      corpo: 'Atividade salva · 3,42 km · 18:15',
+    );
+    await avisar();
+    expect(chamadas, isEmpty);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('strider_push_ativado', true);
+    await avisar();
+    expect(chamadas.single.method, 'workoutSaved');
+    expect(chamadas.single.arguments, {
+      'id': 'atividade-teste',
+      'title': 'Mandou bem!',
+      'body': 'Atividade salva · 3,42 km · 18:15',
+    });
   });
 }

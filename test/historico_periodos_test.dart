@@ -9,7 +9,9 @@ import 'package:strider/telas/tela_conquistas.dart';
 import 'package:strider/ui/atalho_estante_trofeus.dart';
 import 'package:strider/ui/strider_ui.dart';
 import 'package:strider/telas/historico_estatisticas.dart';
+import 'package:strider/ui/card_corrida.dart';
 import 'package:strider/ui/conquistas_periodo.dart';
+import 'package:strider/ui/mapa_publicacao_feed.dart';
 import 'package:strider/servico_armazenamento.dart';
 import 'package:strider/servico_competicao.dart';
 import 'package:strider/ui/resumo_estatisticas_corrida.dart';
@@ -97,6 +99,16 @@ void main() {
     await t.runAsync(() async {
       pasta = await Directory.systemTemp.createTemp('strider-atividades-');
       await databaseFactory.setDatabasesPath(pasta!.path);
+      ServicoArmazenamento.identificarUsuario = () => 'outra-conta';
+      await ServicoArmazenamento.salvarCorrida(
+        id: 'other',
+        distanciaKm: 5,
+        segundosTotais: 1500,
+        paceMedio: '5:00/km',
+        rota: [],
+        atividade: {'title': 'Corrida de outra conta', 'activity_type': 'run'},
+      );
+      ServicoArmazenamento.identificarUsuario = () => 'conta-atual';
       for (final (id, titulo, data) in [
         ('recent', 'Corrida no parque', DateTime.now()),
         ('old', 'Treino na pista', DateTime(2020, 1, 12, 12)),
@@ -106,9 +118,18 @@ void main() {
           distanciaKm: 5,
           segundosTotais: 1500,
           paceMedio: '5:00/km',
-          rota: [],
+          rota: id == 'old'
+              ? [
+                  {'lat': -22.9, 'lng': -43.2},
+                  {'lat': -22.91, 'lng': -43.21},
+                ]
+              : [],
           concluidaEm: data,
-          atividade: {'title': titulo, 'activity_type': 'run'},
+          atividade: {
+            'title': titulo,
+            'activity_type': 'run',
+            if (id == 'recent') 'moving_seconds': 1200,
+          },
         );
       }
     });
@@ -129,6 +150,15 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Minhas atividades'), findsOneWidget);
     expect(find.text('Treino na pista'), findsOneWidget);
+    expect(find.text('Corrida de outra conta'), findsNothing);
+    final cards = t.widgetList<CardCorrida>(find.byType(CardCorrida)).toList();
+    expect(cards, hasLength(2));
+    expect(cards.every((c) => c.resumoNoFeed && c.somenteLeitura), isTrue);
+    expect(find.text('5.00 km'), findsNWidgets(2));
+    expect(find.text('4:00 /km'), findsOneWidget);
+    expect(find.text('5:00 /km'), findsOneWidget);
+    expect(find.textContaining('Aguardando sincronização'), findsNWidgets(2));
+    expect(find.byType(MapaPublicacaoFeed), findsOneWidget);
     expect(find.byType(ResumoEstatisticasCorrida), findsNothing);
     await t.runAsync(() async {
       Navigator.of(t.element(find.byType(HistoricoEstatisticas))).push(

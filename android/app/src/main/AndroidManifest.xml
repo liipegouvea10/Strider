@@ -51,7 +51,7 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
-            <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="strider" android:host="duel"/><data android:scheme="strider" android:host="clan"/><data android:scheme="strider" android:host="profile"/><data android:scheme="strider" android:host="post"/><data android:scheme="strider" android:host="billing"/><data android:scheme="strider" android:host="training"/></intent-filter>
+            <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="strider" android:host="duel"/><data android:scheme="strider" android:host="clan"/><data android:scheme="strider" android:host="profile"/><data android:scheme="strider" android:host="post"/><data android:scheme="strider" android:host="billing"/><data android:scheme="strider" android:host="training"/><data android:scheme="strider" android:host="challenge"/></intent-filter>
         </activity>
         
         <!-- Declaração do serviço de localização para o pacote geolocator rodar em background -->

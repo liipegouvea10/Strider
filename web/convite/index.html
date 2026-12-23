@@ -28,7 +28,7 @@
   <main>
     <header>Strider</header>
     <div id="convite" hidden>
-      <h1>Você recebeu um convite de duelo</h1>
+      <h1 id="titulo">Você recebeu um convite de duelo</h1>
       <p>Abra o Strider para ver os detalhes e decidir se quer participar.</p>
       <a id="abrir" class="abrir">Abrir no Strider</a>
       <section aria-labelledby="instalar">
@@ -36,18 +36,24 @@
         <ol>
           <li>Baixe o Strider na <a href="https://play.google.com/store/apps/details?id=com.felipegouvea.strider">Google Play</a> ou na <a href="https://apps.apple.com/app/id6847224816">App Store</a>.</li>
           <li>Abra o app e crie sua conta ou entre.</li>
-          <li>Volte a este link e toque em <strong>Abrir no Strider</strong> para ver o duelo.</li>
+          <li>Volte a este link e toque em <strong>Abrir no Strider</strong> para ver o convite.</li>
         </ol>
         <p>Se estiver no navegador de uma rede social e o botão não abrir o Strider, abra este convite no navegador do celular.</p>
       </section>
     </div>
-    <p id="invalido" hidden>Este link de duelo está incompleto. Peça um novo convite a quem enviou.</p>
+    <p id="invalido" hidden>Este link de convite está incompleto. Peça um novo convite a quem enviou.</p>
     <noscript>Ative o JavaScript para abrir o convite no Strider.</noscript>
   </main>
   <script>
-    const duelo = new URLSearchParams(location.search).get('duel');
-    if (duelo && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(duelo)) {
-      document.getElementById('abrir').href = 'strider://duel/' + duelo;
+    const params = new URLSearchParams(location.search);
+    const tipo = params.has('duel') ? 'duel' : 'challenge';
+    const id = params.get(tipo);
+    if (id && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id)) {
+      document.getElementById('abrir').href = 'strider://' + tipo + '/' + id;
+      if (tipo === 'challenge') {
+        document.title = 'Convite de desafio · Strider';
+        document.getElementById('titulo').textContent = 'Você recebeu um convite de desafio';
+      }
       document.getElementById('convite').hidden = false;
     } else {
       document.getElementById('invalido').hidden = false;
